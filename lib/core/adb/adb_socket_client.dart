@@ -1,0 +1,543 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'adb_device_parser.dart';
+import 'adb_protocol_exception.dart';
+import 'models/adb_device.dart';
+
+/// Connection status emitted by the persistent `host:track-devices-l` watcher.
+enum AdbTrackerStatus {
+  connecting,
+  connected,
+  reconnecting,
+  disconnected,
+}
+
+/// Snapshot event emitted by [AdbSocketClient.watchDevices].
+class AdbTrackerEvent {
+  const AdbTrackerEvent({
+    required this.status,
+    required this.devices,
+    this.errorMessage,
+  });
+
+  final AdbTrackerStatus status;
+  final List<AdbDeviceRaw> devices;
+  final String? errorMessage;
+}
+
+/// Low-level framed TCP connection to ADB server (default 127.0.0.1:5037).
+///
+/// Handles arbitrary TCP packet fragmentation and coalescing safely via an
+/// internal byte chunk queue so protocol reads never split or drop bytes.
+class AdbSocketConnection {
+  AdbSocketConnection(this._socket) {
+    _subscription = _socket.listen(
+      _onData,
+      onError: _onError,
+      onDone: _onDone,
+      cancelOnError: false,
+    );
+  }
+
+  final Socket _socket;
+  late final StreamSubscription<Uint8List> _subscription;
+
+  final Queue<Uint8List> _chunks = Queue<Uint8List>();
+  int _headOffset = 0;
+  int _bufferedBytes = 0;
+
+  bool _isDone = false;
+  bool _isClosed = false;
+  Object? _streamError;
+
+  int? _waitingByteCount;
+  bool _waitingForEof = false;
+  Completer<Uint8List>? _pendingCompleter;
+
+  static Uint8List encodeCommand(String command) {
+    final payload = utf8.encode(command);
+    final lengthHex = payload.length.toRadixString(16).padLeft(4, '0');
+    final header = ascii.encode(lengthHex);
+    final frame = Uint8List(header.length + payload.length);
+    frame.setRange(0, header.length, header);
+    frame.setRange(header.length, frame.length, payload);
+    return frame;
+  }
+
+  Future<void> sendCommand(
+    String command, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    if (_isClosed) {
+      throw const AdbException('Cannot send command on a closed ADB socket.');
+    }
+    _socket.add(encodeCommand(command));
+    await _socket.flush().timeout(
+      timeout,
+      onTimeout: () => throw AdbTimeoutException(
+        'Timed out flushing ADB command "$command".',
+      ),
+    );
+    await readStatus(timeout: timeout);
+  }
+
+  Future<void> readStatus({
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final statusBytes = await readExact(4, timeout: timeout);
+    final status = ascii.decode(statusBytes, allowInvalid: true);
+    if (status == 'OKAY') {
+      return;
+    }
+    if (status == 'FAIL') {
+      final errBytes = await readHexLengthPrefixed(timeout: timeout);
+      final errMsg = utf8.decode(errBytes, allowMalformed: true).trim();
+      throw AdbCommandFailedException(
+        errMsg.isEmpty ? 'ADB server returned FAIL.' : errMsg,
+      );
+    }
+    throw AdbException('Unexpected ADB protocol status: "$status".');
+  }
+
+  Future<Uint8List> readHexLengthPrefixed({Duration? timeout}) async {
+    final headerBytes = await readExact(4, timeout: timeout);
+    final hexLen = ascii.decode(headerBytes, allowInvalid: true);
+    final length = int.tryParse(hexLen, radix: 16);
+    if (length == null || length < 0) {
+      throw AdbException('Invalid ADB hex length header: "$hexLen".');
+    }
+    if (length == 0) {
+      return Uint8List(0);
+    }
+    return readExact(length, timeout: timeout);
+  }
+
+  Future<Uint8List> readExact(int count, {Duration? timeout}) {
+    if (count < 0) {
+      throw ArgumentError.value(count, 'count', 'Must be non-negative');
+    }
+    if (count == 0) {
+      return Future<Uint8List>.value(Uint8List(0));
+    }
+    if (_pendingCompleter != null) {
+      throw StateError('Concurrent reads on the same ADB socket are invalid.');
+    }
+    if (_bufferedBytes >= count) {
+      return Future<Uint8List>.value(_takeBytes(count));
+    }
+    if (_streamError != null) {
+      return Future<Uint8List>.error(
+        AdbException('ADB socket error while reading.', _streamError),
+      );
+    }
+    if (_isDone) {
+      return Future<Uint8List>.error(
+        AdbException(
+          'ADB socket closed unexpectedly (needed $count bytes, had $_bufferedBytes).',
+        ),
+      );
+    }
+
+    final completer = Completer<Uint8List>();
+    _waitingByteCount = count;
+    _waitingForEof = false;
+    _pendingCompleter = completer;
+
+    if (timeout == null) {
+      return completer.future;
+    }
+    return completer.future.timeout(
+      timeout,
+      onTimeout: () {
+        if (identical(_pendingCompleter, completer)) {
+          _clearPending();
+        }
+        throw AdbTimeoutException('Timed out reading $count bytes from ADB.');
+      },
+    );
+  }
+
+  Future<Uint8List> readToEnd({
+    Duration timeout = const Duration(seconds: 15),
+  }) {
+    if (_pendingCompleter != null) {
+      throw StateError('Concurrent reads on the same ADB socket are invalid.');
+    }
+    if (_streamError != null) {
+      return Future<Uint8List>.error(
+        AdbException('ADB socket error while reading stream.', _streamError),
+      );
+    }
+    if (_isDone) {
+      return Future<Uint8List>.value(_takeBytes(_bufferedBytes));
+    }
+
+    final completer = Completer<Uint8List>();
+    _waitingByteCount = null;
+    _waitingForEof = true;
+    _pendingCompleter = completer;
+
+    return completer.future.timeout(
+      timeout,
+      onTimeout: () {
+        if (identical(_pendingCompleter, completer)) {
+          _clearPending();
+        }
+        throw const AdbTimeoutException('Timed out reading ADB response stream.');
+      },
+    );
+  }
+
+  Future<void> close() async {
+    if (_isClosed) return;
+    _isClosed = true;
+    _isDone = true;
+
+    final pending = _pendingCompleter;
+    _clearPending();
+    if (pending != null && !pending.isCompleted) {
+      pending.completeError(const AdbException('ADB socket closed.'));
+    }
+
+    try {
+      await _subscription.cancel();
+    } catch (_) {}
+    try {
+      _socket.destroy();
+    } catch (_) {}
+  }
+
+  void _onData(Uint8List chunk) {
+    if (chunk.isEmpty) return;
+    _chunks.addLast(chunk);
+    _bufferedBytes += chunk.length;
+    _tryCompletePending();
+  }
+
+  void _onError(Object error, StackTrace stackTrace) {
+    _streamError = error;
+    final pending = _pendingCompleter;
+    _clearPending();
+    if (pending != null && !pending.isCompleted) {
+      pending.completeError(
+        AdbException('ADB socket transport error.', error),
+        stackTrace,
+      );
+    }
+  }
+
+  void _onDone() {
+    _isDone = true;
+    final pending = _pendingCompleter;
+    if (pending == null || pending.isCompleted) {
+      return;
+    }
+
+    if (_waitingForEof) {
+      _clearPending();
+      pending.complete(_takeBytes(_bufferedBytes));
+      return;
+    }
+
+    final needed = _waitingByteCount ?? 0;
+    if (_bufferedBytes >= needed) {
+      _clearPending();
+      pending.complete(_takeBytes(needed));
+    } else {
+      _clearPending();
+      pending.completeError(
+        AdbException(
+          'ADB socket closed before receiving $needed bytes (got $_bufferedBytes).',
+        ),
+      );
+    }
+  }
+
+  void _tryCompletePending() {
+    final pending = _pendingCompleter;
+    if (pending == null || pending.isCompleted || _waitingForEof) {
+      return;
+    }
+    final needed = _waitingByteCount;
+    if (needed != null && _bufferedBytes >= needed) {
+      _clearPending();
+      pending.complete(_takeBytes(needed));
+    }
+  }
+
+  void _clearPending() {
+    _pendingCompleter = null;
+    _waitingByteCount = null;
+    _waitingForEof = false;
+  }
+
+  Uint8List _takeBytes(int count) {
+    if (count == 0) return Uint8List(0);
+    final result = Uint8List(count);
+    var written = 0;
+
+    while (written < count && _chunks.isNotEmpty) {
+      final head = _chunks.first;
+      final available = head.length - _headOffset;
+      final toCopy = (count - written) < available ? (count - written) : available;
+
+      result.setRange(written, written + toCopy, head, _headOffset);
+      written += toCopy;
+      _bufferedBytes -= toCopy;
+      _headOffset += toCopy;
+
+      if (_headOffset >= head.length) {
+        _chunks.removeFirst();
+        _headOffset = 0;
+      }
+    }
+
+    return result;
+  }
+}
+
+/// High-level ADB client talking directly to the local ADB daemon on port 5037.
+class AdbSocketClient {
+  AdbSocketClient({
+    this.host = '127.0.0.1',
+    this.port = 5037,
+    this.adbPathProvider,
+  });
+
+  final String host;
+  final int port;
+  final String? Function()? adbPathProvider;
+
+  Future<void>? _startingServerFuture;
+
+  Future<AdbSocketConnection> openConnection({
+    bool autoStartServer = true,
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    try {
+      final socket = await Socket.connect(host, port, timeout: timeout);
+      return AdbSocketConnection(socket);
+    } on SocketException catch (e) {
+      if (!autoStartServer) {
+        throw AdbServerUnavailableException(
+          'Unable to connect to ADB server at $host:$port.',
+          e,
+        );
+      }
+      await _ensureServerStarted();
+      try {
+        final socket = await Socket.connect(host, port, timeout: timeout);
+        return AdbSocketConnection(socket);
+      } on SocketException catch (retryError) {
+        throw AdbServerUnavailableException(
+          'ADB server is still unreachable at $host:$port after start-server.',
+          retryError,
+        );
+      }
+    }
+  }
+
+  Future<void> _ensureServerStarted() {
+    final existing = _startingServerFuture;
+    if (existing != null) return existing;
+
+    final future = _startAdbServerImpl().whenComplete(() {
+      _startingServerFuture = null;
+    });
+    _startingServerFuture = future;
+    return future;
+  }
+
+  Future<void> _startAdbServerImpl() async {
+    final adbPath = adbPathProvider?.call();
+    if (adbPath == null || adbPath.isEmpty) {
+      throw const AdbServerUnavailableException(
+        'ADB server is not running and no adb executable path is configured.',
+      );
+    }
+    try {
+      final result = await Process.run(
+        adbPath,
+        const ['start-server'],
+        stdoutEncoding: const Utf8Codec(allowMalformed: true),
+        stderrEncoding: const Utf8Codec(allowMalformed: true),
+      ).timeout(const Duration(seconds: 10));
+
+      if (result.exitCode != 0) {
+        throw AdbServerUnavailableException(
+          'adb start-server failed (exit ${result.exitCode}): ${result.stderr}',
+        );
+      }
+    } on TimeoutException {
+      throw const AdbTimeoutException('Timed out waiting for adb start-server.');
+    } on ProcessException catch (e) {
+      throw AdbServerUnavailableException(
+        'Failed to launch adb start-server.',
+        e,
+      );
+    }
+  }
+
+  /// Queries ADB server protocol version via `host:version`.
+  Future<int> getServerVersion() async {
+    final conn = await openConnection();
+    try {
+      await conn.sendCommand('host:version');
+      final bytes = await conn.readHexLengthPrefixed(
+        timeout: const Duration(seconds: 5),
+      );
+      final hex = ascii.decode(bytes, allowInvalid: true).trim();
+      return int.tryParse(hex, radix: 16) ?? 0;
+    } finally {
+      await conn.close();
+    }
+  }
+
+  /// Connects to a wireless ADB endpoint (`host:port`) via 5037 protocol.
+  Future<String> connectWireless(String address) async {
+    final normalized = address.trim();
+    if (normalized.isEmpty) {
+      throw const AdbException('Wireless address cannot be empty.');
+    }
+    final conn = await openConnection();
+    try {
+      await conn.sendCommand(
+        'host:connect:$normalized',
+        timeout: const Duration(seconds: 12),
+      );
+      final bytes = await conn.readHexLengthPrefixed(
+        timeout: const Duration(seconds: 12),
+      );
+      return utf8.decode(bytes, allowMalformed: true).trim();
+    } finally {
+      await conn.close();
+    }
+  }
+
+  /// Disconnects a wireless ADB endpoint (`host:port`) via 5037 protocol.
+  Future<String> disconnectWireless(String address) async {
+    final normalized = address.trim();
+    final conn = await openConnection();
+    try {
+      await conn.sendCommand('host:disconnect:$normalized');
+      final bytes = await conn.readHexLengthPrefixed(
+        timeout: const Duration(seconds: 5),
+      );
+      return utf8.decode(bytes, allowMalformed: true).trim();
+    } finally {
+      await conn.close();
+    }
+  }
+
+  /// Executes a non-interactive shell command on [serial] over 5037 TCP.
+  Future<String> shell(
+    String serial,
+    String command, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final conn = await openConnection();
+    try {
+      await conn.sendCommand('host:transport:$serial', timeout: timeout);
+      await conn.sendCommand('shell:$command', timeout: timeout);
+      final bytes = await conn.readToEnd(timeout: timeout);
+      return utf8.decode(bytes, allowMalformed: true);
+    } finally {
+      await conn.close();
+    }
+  }
+
+  /// Opens a persistent `host:track-devices-l` stream with automatic backoff reconnect.
+  Stream<AdbTrackerEvent> watchDevices() {
+    late final StreamController<AdbTrackerEvent> controller;
+    var cancelled = false;
+    AdbSocketConnection? activeConnection;
+
+    Future<void> runLoop() async {
+      var retryDelay = const Duration(seconds: 1);
+
+      while (!cancelled) {
+        if (!controller.isClosed) {
+          controller.add(
+            AdbTrackerEvent(
+              status: retryDelay.inSeconds == 1
+                  ? AdbTrackerStatus.connecting
+                  : AdbTrackerStatus.reconnecting,
+              devices: const [],
+            ),
+          );
+        }
+
+        try {
+          final conn = await openConnection(autoStartServer: true);
+          if (cancelled) {
+            await conn.close();
+            break;
+          }
+          activeConnection = conn;
+
+          await conn.sendCommand('host:track-devices-l');
+          retryDelay = const Duration(seconds: 1);
+
+          while (!cancelled) {
+            final payloadBytes = await conn.readHexLengthPrefixed();
+            final payload = utf8.decode(payloadBytes, allowMalformed: true);
+            final devices = AdbDeviceParser.parseTrackDevicesLong(payload);
+
+            if (!controller.isClosed) {
+              controller.add(
+                AdbTrackerEvent(
+                  status: AdbTrackerStatus.connected,
+                  devices: devices,
+                ),
+              );
+            }
+          }
+        } catch (e) {
+          if (cancelled) break;
+          if (!controller.isClosed) {
+            controller.add(
+              AdbTrackerEvent(
+                status: AdbTrackerStatus.reconnecting,
+                devices: const [],
+                errorMessage: e.toString(),
+              ),
+            );
+          }
+          await Future<void>.delayed(retryDelay);
+          final nextSeconds = (retryDelay.inSeconds * 2).clamp(1, 8);
+          retryDelay = Duration(seconds: nextSeconds);
+        } finally {
+          final conn = activeConnection;
+          activeConnection = null;
+          if (conn != null) {
+            await conn.close();
+          }
+        }
+      }
+
+      if (!controller.isClosed) {
+        await controller.close();
+      }
+    }
+
+    controller = StreamController<AdbTrackerEvent>(
+      onListen: () {
+        unawaited(runLoop());
+      },
+      onCancel: () async {
+        cancelled = true;
+        final conn = activeConnection;
+        activeConnection = null;
+        if (conn != null) {
+          await conn.close();
+        }
+      },
+    );
+
+    return controller.stream;
+  }
+}
