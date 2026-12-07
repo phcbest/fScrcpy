@@ -1,0 +1,191 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/adb/adb_cli_runner.dart';
+import '../core/adb/adb_socket_client.dart';
+import '../core/binary/binary_info.dart';
+import '../core/binary/binary_manager.dart';
+import '../core/binary/runtime_manager.dart';
+import '../core/scrcpy/mirror_driver.dart';
+import '../core/scrcpy/scrcpy_cli_driver.dart';
+import '../core/scrcpy/scrcpy_launch_config.dart';
+import '../core/storage/app_settings_store.dart';
+import '../features/devices/device_registry_notifier.dart';
+import '../features/mirroring/mirror_session_notifier.dart';
+import '../features/settings/runtime_updater_notifier.dart';
+
+final appSettingsStoreProvider = Provider<AppSettingsStore>((ref) {
+  return AppSettingsStore();
+});
+
+final runtimeManagerProvider = Provider<RuntimeManager>((ref) {
+  return const RuntimeManager();
+});
+
+final binaryManagerProvider = Provider<BinaryManager>((ref) {
+  return BinaryManager(runtimeManager: ref.watch(runtimeManagerProvider));
+});
+
+class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
+  @override
+  Future<AppSettings> build() async {
+    return ref.read(appSettingsStoreProvider).load();
+  }
+
+  Future<void> setBinaryPaths({
+    String? adbPath,
+    String? scrcpyPath,
+  }) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final trimmedAdb = adbPath?.trim();
+    final trimmedScrcpy = scrcpyPath?.trim();
+
+    final updated = current.copyWith(
+      customAdbPath: trimmedAdb,
+      clearCustomAdbPath: trimmedAdb == null || trimmedAdb.isEmpty,
+      customScrcpyPath: trimmedScrcpy,
+      clearCustomScrcpyPath: trimmedScrcpy == null || trimmedScrcpy.isEmpty,
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setRuntimeUpdateSource({
+    String? mirrorPrefix,
+    String? customManifestUrl,
+  }) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final trimmedMirror = mirrorPrefix?.trim();
+    final trimmedManifest = customManifestUrl?.trim();
+
+    final updated = current.copyWith(
+      runtimeMirrorPrefix: trimmedMirror,
+      clearRuntimeMirrorPrefix: trimmedMirror == null || trimmedMirror.isEmpty,
+      runtimeCustomManifestUrl: trimmedManifest,
+      clearRuntimeCustomManifestUrl:
+          trimmedManifest == null || trimmedManifest.isEmpty,
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setDeviceAlias(String deviceUid, String? alias) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final nextAliases = Map<String, String>.of(current.deviceAliases);
+    final trimmed = alias?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      nextAliases.remove(deviceUid);
+    } else {
+      nextAliases[deviceUid] = trimmed;
+    }
+    final updated = current.copyWith(
+      deviceAliases: Map<String, String>.unmodifiable(nextAliases),
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setDeviceMirrorConfig(
+    String deviceUid,
+    ScrcpyLaunchConfig config,
+  ) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final nextConfigs =
+        Map<String, ScrcpyLaunchConfig>.of(current.deviceMirrorConfigs);
+    nextConfigs[deviceUid] = config;
+    final updated = current.copyWith(
+      deviceMirrorConfigs:
+          Map<String, ScrcpyLaunchConfig>.unmodifiable(nextConfigs),
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final updated = current.copyWith(themeMode: mode);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+}
+
+final appSettingsProvider =
+    AsyncNotifierProvider<AppSettingsNotifier, AppSettings>(
+  AppSettingsNotifier.new,
+);
+
+class EnvironmentStatusNotifier extends AsyncNotifier<EnvironmentStatus> {
+  @override
+  Future<EnvironmentStatus> build() async {
+    final settings = await ref.watch(appSettingsProvider.future);
+    return ref.read(binaryManagerProvider).inspect(
+          customAdbPath: settings.customAdbPath,
+          customScrcpyPath: settings.customScrcpyPath,
+        );
+  }
+
+  Future<void> refresh() async {
+    state = const AsyncLoading();
+    final settings =
+        ref.read(appSettingsProvider).asData?.value ?? const AppSettings();
+    state = await AsyncValue.guard(
+      () => ref.read(binaryManagerProvider).inspect(
+            customAdbPath: settings.customAdbPath,
+            customScrcpyPath: settings.customScrcpyPath,
+          ),
+    );
+  }
+}
+
+final environmentStatusProvider =
+    AsyncNotifierProvider<EnvironmentStatusNotifier, EnvironmentStatus>(
+  EnvironmentStatusNotifier.new,
+);
+
+String? _resolveAdbExecutable(Ref ref) {
+  final env = ref.read(environmentStatusProvider).asData?.value;
+  if (env != null && env.adb.isAvailable) {
+    return env.adb.path;
+  }
+  final custom = ref.read(appSettingsProvider).asData?.value.customAdbPath;
+  if (custom != null && custom.isNotEmpty) {
+    return custom;
+  }
+  return 'adb';
+}
+
+final adbSocketClientProvider = Provider<AdbSocketClient>((ref) {
+  return AdbSocketClient(adbPathProvider: () => _resolveAdbExecutable(ref));
+});
+
+final adbCliRunnerProvider = Provider<AdbCliRunner>((ref) {
+  return AdbCliRunner(adbPathProvider: () => _resolveAdbExecutable(ref));
+});
+
+final mirrorDriverProvider = Provider<MirrorSessionDriver>((ref) {
+  return ScrcpyCliDriver(
+    scrcpyPathProvider: () {
+      final env = ref.read(environmentStatusProvider).asData?.value;
+      if (env != null && env.scrcpy.isAvailable) {
+        return env.scrcpy.path;
+      }
+      return null;
+    },
+    adbPathProvider: () => _resolveAdbExecutable(ref),
+  );
+});
+
+final deviceRegistryProvider =
+    NotifierProvider<DeviceRegistryNotifier, DeviceRegistryState>(
+  DeviceRegistryNotifier.new,
+);
+
+final mirrorSessionsProvider =
+    NotifierProvider<MirrorSessionNotifier, Map<String, MirrorSessionRecord>>(
+  MirrorSessionNotifier.new,
+);
+
+final runtimeUpdaterProvider =
+    NotifierProvider<RuntimeUpdaterNotifier, RuntimeUpdaterState>(
+  RuntimeUpdaterNotifier.new,
+);
