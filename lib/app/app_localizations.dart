@@ -219,6 +219,7 @@ class AppStrings {
   String get actBack => isEn ? 'Back' : '返回';
   String get actHome => isEn ? 'Home' : '主页';
   String get actRecent => isEn ? 'Recents' : '最近应用';
+  String get actNotifications => isEn ? 'Notifications' : '下拉通知栏';
   String get actVolUp => isEn ? 'Volume +' : '音量 +';
   String get actVolDown => isEn ? 'Volume -' : '音量 -';
   String get actPower => isEn ? 'Power / Wake' : '电源 / 亮息屏';
@@ -269,6 +270,29 @@ class AppStrings {
   String get maxFpsLabel => isEn ? 'Max FPS' : '帧率上限';
   String get codecFieldLabel => isEn ? 'Video Codec' : '视频编码器';
   String get initialWindowSizeLabel => isEn ? 'Initial Window Size' : '初始窗口尺寸';
+  String get mouseBindLabel => isEn ? 'Mouse Shortcuts' : '鼠标快捷映射';
+  String mouseBindPresetTitle(ScrcpyMouseBindPreset preset) => switch (preset) {
+        ScrcpyMouseBindPreset.standard =>
+          isEn ? 'Standard (R:Back · M:Home)' : '标准模式（右返回 · 中主页）',
+        ScrcpyMouseBindPreset.recentsOnMiddle =>
+          isEn ? '3-Button (R:Back · M:Recents)' : '三键模式（右返回 · 中多任务）',
+        ScrcpyMouseBindPreset.passthrough =>
+          isEn ? 'Passthrough (Games / Shift+Nav)' : '原生透传（游戏 · Shift 导航）',
+      };
+  String get shortcutsGuideBtn => isEn ? 'Controls Guide' : '操作指南';
+  String get shortcutsGuideTitle =>
+      isEn ? 'Mirroring Controls & Mouse Shortcuts' : '投屏高效操作指南';
+  String get shortcutsFirstTimeBanner => isEn
+      ? 'Quick tip for your first mirror session — adjust anytime in Settings Center -> Shortcuts & Controls.'
+      : '首次投屏小贴士：记住这几个鼠标快捷键，操控流畅度翻倍（后续可随时在「设置中心 -> 快捷键与操作」修改或重看）。';
+  String get shortcutsMouseSection =>
+      isEn ? 'Mouse Navigation (Zero-Latency Native)' : '鼠标快捷导航（原生零延迟）';
+  String get shortcutsWindowSection =>
+      isEn ? 'Window & Companion Bar Tricks' : '窗口与伴生工具栏技巧';
+  String get shortcutsKeyboardSection =>
+      isEn ? 'Keyboard Shortcuts (Inside Mirror Window)' : '常用键盘快捷键（投屏窗口内）';
+  String get gotItBtn => isEn ? 'Got It' : '知道了';
+  String get dismissHintTip => isEn ? 'Hide quick hint bar' : '收起快捷提示条';
   String get autoFitDisplay =>
       isEn ? 'Auto-fit (~72% height)' : '自适应屏幕 (~72% 屏高)';
   String get compactWindow => isEn ? 'Compact (640 px)' : '紧凑 (640 px)';
@@ -276,6 +300,8 @@ class AppStrings {
   String get largeWindow => isEn ? 'Large (1000 px)' : '大屏 (1000 px)';
   String get nativeWindow => isEn ? 'Unlimited (Native)' : '不限制 (跟随原画)';
   String get chipSideToolbar => isEn ? 'Right Side Toolbar' : '右侧快捷工具栏';
+  String get chipAutoHideTop =>
+      isEn ? 'Top-Edge Auto-Hide' : '贴顶自动隐藏';
   String get chipRememberWindow =>
       isEn ? 'Remember Window Bounds' : '记忆窗口尺寸与位置';
   String savedBoundsChip(int w, int h) =>
@@ -392,9 +418,23 @@ class AppStrings {
   // Settings Center
   String get navGeneral => isEn ? 'General & Window' : '通用与窗口';
   String get navCapture => isEn ? 'Capture & Record' : '截图与录屏';
+  String get navShortcuts => isEn ? 'Shortcuts & Controls' : '快捷键与操作';
   String get navAppearance => isEn ? 'Appearance & Color' : '外观与配色';
   String get navRuntime => isEn ? 'Runtime & Updates' : '运行时与热升级';
   String get navPaths => isEn ? 'Custom Paths' : '自定义路径';
+
+  // Settings Center: Shortcuts & Controls
+  String get shortcutsMouseSettingsTitle =>
+      isEn ? 'Global Mouse Navigation Mapping' : '全局鼠标快捷映射';
+  String get shortcutsMouseSettingsDesc => isEn
+      ? 'Applies uniformly to all devices via native scrcpy --mouse-bind. Changes take effect on the next mirror launch.'
+      : '全局统一应用于所有设备（基于 scrcpy 原生 --mouse-bind 零延迟映射），修改后在下次启动投屏时生效。';
+  String get shortcutsReopenGuideTitle =>
+      isEn ? 'First-Time Mirroring Guide' : '投屏操作引导';
+  String get shortcutsReopenGuideDesc => isEn
+      ? 'Automatically shown only on your first mirror session. You can reopen it here anytime.'
+      : '仅在首次启动投屏时自动弹出一次，后续可随时在此重新查看完整指引。';
+  String get reopenGuideBtn => isEn ? 'Preview Guide' : '查看引导弹窗';
 
   // Settings Center: Capture & Recording
   String get captureDirTitle => isEn ? 'Capture Save Directory' : '截图与录屏保存路径';

@@ -70,6 +70,8 @@ class AppSettings {
     this.copyScreenshotToClipboard = true,
     this.recordWithAudio = true,
     this.recordFormat = 'mp4',
+    this.mouseBindPreset = ScrcpyMouseBindPreset.standard,
+    this.hasSeenMirrorGuide = false,
     this.deviceAliases = const {},
     this.deviceMirrorConfigs = const {},
     this.themeMode = ThemeMode.system,
@@ -86,6 +88,8 @@ class AppSettings {
   final bool copyScreenshotToClipboard;
   final bool recordWithAudio;
   final String recordFormat;
+  final ScrcpyMouseBindPreset mouseBindPreset;
+  final bool hasSeenMirrorGuide;
   final Map<String, String> deviceAliases;
   final Map<String, ScrcpyLaunchConfig> deviceMirrorConfigs;
   final ThemeMode themeMode;
@@ -111,6 +115,8 @@ class AppSettings {
     bool? copyScreenshotToClipboard,
     bool? recordWithAudio,
     String? recordFormat,
+    ScrcpyMouseBindPreset? mouseBindPreset,
+    bool? hasSeenMirrorGuide,
     Map<String, String>? deviceAliases,
     Map<String, ScrcpyLaunchConfig>? deviceMirrorConfigs,
     ThemeMode? themeMode,
@@ -136,6 +142,8 @@ class AppSettings {
           copyScreenshotToClipboard ?? this.copyScreenshotToClipboard,
       recordWithAudio: recordWithAudio ?? this.recordWithAudio,
       recordFormat: recordFormat ?? this.recordFormat,
+      mouseBindPreset: mouseBindPreset ?? this.mouseBindPreset,
+      hasSeenMirrorGuide: hasSeenMirrorGuide ?? this.hasSeenMirrorGuide,
       deviceAliases: deviceAliases ?? this.deviceAliases,
       deviceMirrorConfigs: deviceMirrorConfigs ?? this.deviceMirrorConfigs,
       themeMode: themeMode ?? this.themeMode,
@@ -155,6 +163,8 @@ class AppSettings {
       'copyScreenshotToClipboard': copyScreenshotToClipboard,
       'recordWithAudio': recordWithAudio,
       'recordFormat': recordFormat,
+      'mouseBindPreset': mouseBindPreset.id,
+      'hasSeenMirrorGuide': hasSeenMirrorGuide,
       'deviceAliases': deviceAliases,
       'deviceMirrorConfigs': deviceMirrorConfigs.map(
         (key, value) => MapEntry(key, value.toJson()),
@@ -224,6 +234,9 @@ class AppSettings {
           ? json['recordWithAudio'] as bool
           : true,
       recordFormat: recordFormat,
+      mouseBindPreset:
+          ScrcpyMouseBindPreset.parse(json['mouseBindPreset']?.toString()),
+      hasSeenMirrorGuide: json['hasSeenMirrorGuide'] == true,
       deviceAliases: Map<String, String>.unmodifiable(aliases),
       deviceMirrorConfigs:
           Map<String, ScrcpyLaunchConfig>.unmodifiable(mirrorConfigs),

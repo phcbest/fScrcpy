@@ -162,6 +162,22 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
   }
+
+  Future<void> setMouseBindPreset(ScrcpyMouseBindPreset preset) async {
+    final current = state.value ?? const AppSettings();
+    if (current.mouseBindPreset == preset) return;
+    final updated = current.copyWith(mouseBindPreset: preset);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> markMirrorGuideSeen() async {
+    final current = state.value ?? const AppSettings();
+    if (current.hasSeenMirrorGuide) return;
+    final updated = current.copyWith(hasSeenMirrorGuide: true);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
 }
 
 final appSettingsProvider =

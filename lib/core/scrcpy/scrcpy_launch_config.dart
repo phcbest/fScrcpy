@@ -16,6 +16,28 @@ enum ScrcpyVideoCodec {
   }
 }
 
+/// Curated `--mouse-bind` presets mapping secondary mouse buttons to Android
+/// navigation actions (primary clicks : Shift+clicks).
+enum ScrcpyMouseBindPreset {
+  /// Right=Back, Middle=Home, X1=Recents, X2=Notifications; Shift+Right=Recents, Shift+Middle=Notifications.
+  standard('standard', 'bhsn:sn++'),
+
+  /// Right=Back, Middle=Recents (ideal for 3-button mice), X1=Home; Shift+Right=Home, Shift+Middle=Notifications.
+  recentsOnMiddle('recentsOnMiddle', 'bshn:hn++'),
+
+  /// Forward secondary clicks directly to Android apps/games; Shift+clicks trigger nav.
+  passthrough('passthrough', '++++:bhsn');
+
+  const ScrcpyMouseBindPreset(this.id, this.cliValue);
+  final String id;
+  final String cliValue;
+
+  static ScrcpyMouseBindPreset parse(String? raw) {
+    return values.where((v) => v.id == raw).firstOrNull ??
+        ScrcpyMouseBindPreset.standard;
+  }
+}
+
 /// Strongly-typed mirroring configuration persisted per normalized device UID.
 class ScrcpyLaunchConfig {
   const ScrcpyLaunchConfig({
@@ -39,6 +61,7 @@ class ScrcpyLaunchConfig {
     this.initialWindowHeight = autoWindowHeight,
     this.rememberWindowBounds = true,
     this.showSideToolbar = true,
+    this.autoHideOnTopEdge = true,
     this.savedWindowX,
     this.savedWindowY,
     this.savedWindowWidth,
@@ -102,6 +125,7 @@ class ScrcpyLaunchConfig {
   final int initialWindowHeight;
   final bool rememberWindowBounds;
   final bool showSideToolbar;
+  final bool autoHideOnTopEdge;
   final int? savedWindowX;
   final int? savedWindowY;
   final int? savedWindowWidth;
@@ -134,6 +158,7 @@ class ScrcpyLaunchConfig {
     int? initialWindowHeight,
     bool? rememberWindowBounds,
     bool? showSideToolbar,
+    bool? autoHideOnTopEdge,
     int? savedWindowX,
     int? savedWindowY,
     int? savedWindowWidth,
@@ -161,6 +186,7 @@ class ScrcpyLaunchConfig {
       initialWindowHeight: initialWindowHeight ?? this.initialWindowHeight,
       rememberWindowBounds: rememberWindowBounds ?? this.rememberWindowBounds,
       showSideToolbar: showSideToolbar ?? this.showSideToolbar,
+      autoHideOnTopEdge: autoHideOnTopEdge ?? this.autoHideOnTopEdge,
       savedWindowX:
           clearSavedWindowBounds ? null : (savedWindowX ?? this.savedWindowX),
       savedWindowY:
@@ -180,6 +206,7 @@ class ScrcpyLaunchConfig {
       initialWindowHeight: initialWindowHeight,
       rememberWindowBounds: rememberWindowBounds,
       showSideToolbar: showSideToolbar,
+      autoHideOnTopEdge: autoHideOnTopEdge,
       savedWindowX: savedWindowX,
       savedWindowY: savedWindowY,
       savedWindowWidth: savedWindowWidth,
@@ -208,6 +235,7 @@ class ScrcpyLaunchConfig {
         'initialWindowHeight': initialWindowHeight,
         'rememberWindowBounds': rememberWindowBounds,
         'showSideToolbar': showSideToolbar,
+        'autoHideOnTopEdge': autoHideOnTopEdge,
         'savedWindowX': savedWindowX,
         'savedWindowY': savedWindowY,
         'savedWindowWidth': savedWindowWidth,
@@ -244,6 +272,9 @@ class ScrcpyLaunchConfig {
       showSideToolbar: json['showSideToolbar'] is bool
           ? json['showSideToolbar'] as bool
           : true,
+      autoHideOnTopEdge: json['autoHideOnTopEdge'] is bool
+          ? json['autoHideOnTopEdge'] as bool
+          : true,
       savedWindowX: asInt(json['savedWindowX']),
       savedWindowY: asInt(json['savedWindowY']),
       savedWindowWidth: asInt(json['savedWindowWidth']),
@@ -261,6 +292,7 @@ class ScrcpyArgsBuilder {
     required String serial,
     required String windowTitle,
     required ScrcpyCapability capability,
+    ScrcpyMouseBindPreset mouseBindPreset = ScrcpyMouseBindPreset.standard,
     int? suggestedAutoWindowHeight,
   }) {
     final args = <String>[
@@ -321,6 +353,9 @@ class ScrcpyArgsBuilder {
     if (config.powerOffOnClose) args.add('--power-off-on-close');
     if (config.forceAdbForward) args.add('--force-adb-forward');
     if (config.noControl) args.add('--no-control');
+    if (capability.supportsMouseBind && !config.noControl) {
+      args.add('--mouse-bind=${mouseBindPreset.cliValue}');
+    }
 
     if (capability.supportsNewDisplay && config.useNewDisplay) {
       final spec = config.newDisplaySpec.trim();

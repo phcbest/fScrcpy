@@ -9,12 +9,15 @@ import '../../core/adb/device_quick_actions.dart';
 import '../../core/binary/binary_info.dart';
 import '../../core/binary/runtime_manager.dart';
 import '../../core/binary/runtime_models.dart';
+import '../../core/scrcpy/scrcpy_launch_config.dart';
 import '../../core/storage/app_settings_store.dart';
+import '../mirroring/mirror_shortcuts_guide_dialog.dart';
 import 'runtime_updater_notifier.dart';
 
 enum SettingsSection {
   general,
   capture,
+  shortcuts,
   appearance,
   runtime,
   paths,
@@ -223,6 +226,15 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                       ),
                       const SizedBox(height: 4),
                       _NavTile(
+                        icon: Icons.keyboard_command_key_rounded,
+                        label: s.navShortcuts,
+                        selected: _section == SettingsSection.shortcuts,
+                        onTap: () => setState(
+                          () => _section = SettingsSection.shortcuts,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      _NavTile(
                         icon: Icons.palette_outlined,
                         label: s.navAppearance,
                         selected: _section == SettingsSection.appearance,
@@ -264,6 +276,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                         _buildGeneralSection(context, s, settings),
                       SettingsSection.capture =>
                         _buildCaptureSection(context, s, settings),
+                      SettingsSection.shortcuts =>
+                        _buildShortcutsSection(context, s, settings),
                       SettingsSection.appearance =>
                         _buildAppearanceSection(context, s, settings),
                       SettingsSection.runtime => _RuntimeUpdaterSection(
@@ -552,6 +566,277 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                     notifier.setRecordPreferences(recordWithAudio: v),
               ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildShortcutsSection(
+    BuildContext context,
+    AppStrings s,
+    AppSettings settings,
+  ) {
+    final notifier = ref.read(appSettingsProvider.notifier);
+    final colorScheme = Theme.of(context).colorScheme;
+    final isEn = s.isEn;
+    final preset = settings.mouseBindPreset;
+
+    final mouseBindings = switch (preset) {
+      ScrcpyMouseBindPreset.standard => <(String, String, IconData)>[
+          (
+            isEn ? 'Right Click' : '鼠标右键',
+            isEn ? 'Back (or wake screen)' : '返回上一页（熄屏时亮屏）',
+            Icons.arrow_back_rounded,
+          ),
+          (
+            isEn ? 'Middle Click' : '滚轮按下 (中键)',
+            isEn ? 'Home' : '回到桌面 (Home)',
+            Icons.home_outlined,
+          ),
+          (
+            isEn ? 'Shift + Right / Side 4' : 'Shift + 右键 / 侧键 4',
+            isEn ? 'Recents / App Switch' : '多任务切换 (最近应用)',
+            Icons.crop_square_rounded,
+          ),
+          (
+            isEn ? 'Shift + Middle / Side 5' : 'Shift + 中键 / 侧键 5',
+            isEn ? 'Expand Notifications' : '下拉展开通知栏',
+            Icons.notifications_none_rounded,
+          ),
+        ],
+      ScrcpyMouseBindPreset.recentsOnMiddle => <(String, String, IconData)>[
+          (
+            isEn ? 'Right Click' : '鼠标右键',
+            isEn ? 'Back (or wake screen)' : '返回上一页（熄屏时亮屏）',
+            Icons.arrow_back_rounded,
+          ),
+          (
+            isEn ? 'Middle Click' : '滚轮按下 (中键)',
+            isEn ? 'Recents / App Switch' : '多任务切换（三键无侧键单手神器）',
+            Icons.crop_square_rounded,
+          ),
+          (
+            isEn ? 'Shift + Right / Side 4' : 'Shift + 右键 / 侧键 4',
+            isEn ? 'Home' : '回到桌面 (Home)',
+            Icons.home_outlined,
+          ),
+          (
+            isEn ? 'Shift + Middle / Side 5' : 'Shift + 中键 / 侧键 5',
+            isEn ? 'Expand Notifications' : '下拉展开通知栏',
+            Icons.notifications_none_rounded,
+          ),
+        ],
+      ScrcpyMouseBindPreset.passthrough => <(String, String, IconData)>[
+          (
+            isEn ? 'Right / Middle Click' : '右键 / 中键直接点击',
+            isEn ? 'Forward directly to Android app/game' : '原样透传给手机游戏或远程 App',
+            Icons.sports_esports_outlined,
+          ),
+          (
+            isEn ? 'Shift + Right Click' : 'Shift + 鼠标右键',
+            isEn ? 'Back' : '返回上一页 (Back)',
+            Icons.arrow_back_rounded,
+          ),
+          (
+            isEn ? 'Shift + Middle Click' : 'Shift + 滚轮中键',
+            isEn ? 'Home' : '回到桌面 (Home)',
+            Icons.home_outlined,
+          ),
+          (
+            isEn ? 'Shift + Side 4' : 'Shift + 侧键 4',
+            isEn ? 'Recents / App Switch' : '多任务切换 (最近应用)',
+            Icons.crop_square_rounded,
+          ),
+        ],
+    };
+
+    final keyboardItems = <(String, String)>[
+      ('Alt + B', isEn ? 'Back' : '返回'),
+      ('Alt + H', isEn ? 'Home' : '主页'),
+      ('Alt + S', isEn ? 'Recents' : '多任务'),
+      ('Alt + O', isEn ? 'Phone Screen Off' : '熄屏投屏'),
+      ('Alt + Shift + O', isEn ? 'Wake Phone Screen' : '点亮手机屏幕'),
+      ('Alt + F', isEn ? 'Toggle Fullscreen' : '全屏切换'),
+      ('Alt + R', isEn ? 'Rotate Screen' : '旋转屏幕'),
+      ('Alt + ↑ / ↓', isEn ? 'Volume + / -' : '音量加 / 减'),
+      ('Alt + N', isEn ? 'Notifications' : '展开通知栏'),
+      ('Ctrl + C / V', isEn ? 'Sync Clipboard' : '电脑手机双向剪贴板'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SettingsGroupCard(
+          title: s.shortcutsMouseSettingsTitle,
+          description: s.shortcutsMouseSettingsDesc,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SegmentedButton<ScrcpyMouseBindPreset>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: ScrcpyMouseBindPreset.standard,
+                    label: Text(isEn ? 'Standard' : '标准模式（推荐）'),
+                  ),
+                  ButtonSegment(
+                    value: ScrcpyMouseBindPreset.recentsOnMiddle,
+                    label: Text(isEn ? '3-Button (M=Recents)' : '三键（中键多任务）'),
+                  ),
+                  ButtonSegment(
+                    value: ScrcpyMouseBindPreset.passthrough,
+                    label: Text(isEn ? 'Game Passthrough' : '游戏透传'),
+                  ),
+                ],
+                selected: <ScrcpyMouseBindPreset>{preset},
+                onSelectionChanged: (sel) {
+                  if (sel.isNotEmpty) notifier.setMouseBindPreset(sel.first);
+                },
+              ),
+              const SizedBox(height: 12),
+              Container(
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < mouseBindings.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 1,
+                          color: colorScheme.outlineVariant
+                              .withValues(alpha: 0.45),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              mouseBindings[i].$3,
+                              size: 16,
+                              color: colorScheme.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.surface,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: colorScheme.outlineVariant,
+                                ),
+                              ),
+                              child: Text(
+                                mouseBindings[i].$1,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                mouseBindings[i].$2,
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SettingsGroupCard(
+          title: s.shortcutsKeyboardSection,
+          description: isEn
+              ? 'Built-in scrcpy shortcuts active whenever the mirroring window is focused.'
+              : '投屏窗口获得焦点时直接生效的常用键盘快捷键。',
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final item in keyboardItems)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surface,
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(color: colorScheme.outlineVariant),
+                        ),
+                        child: Text(
+                          item.$1,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        item.$2,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SettingsGroupCard(
+          title: s.shortcutsReopenGuideTitle,
+          description: s.shortcutsReopenGuideDesc,
+          child: OutlinedButton.icon(
+            onPressed: () {
+              showDialog<void>(
+                context: context,
+                builder: (_) => MirrorShortcutsGuideDialog(
+                  initialPreset: settings.mouseBindPreset,
+                  isFirstTime: false,
+                  onSelectPreset: (next) => notifier.setMouseBindPreset(next),
+                ),
+              );
+            },
+            icon: const Icon(Icons.mouse_outlined, size: 16),
+            label: Text(s.reopenGuideBtn),
           ),
         ),
       ],

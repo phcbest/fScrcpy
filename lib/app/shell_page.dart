@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +14,7 @@ import '../features/devices/wireless_connect_dialog.dart';
 import '../features/mirroring/mirror_config_panel.dart';
 import '../features/mirroring/mirror_console_panel.dart';
 import '../features/mirroring/mirror_session_notifier.dart';
+import '../features/mirroring/mirror_shortcuts_guide_dialog.dart';
 import '../features/settings/settings_center_page.dart';
 import 'app_localizations.dart';
 import 'app_typography.dart';
@@ -145,7 +148,27 @@ class _ShellPageState extends ConsumerState<ShellPage>
         ScrcpyLaunchConfig.dailyDev();
 
     try {
+      final hasSeenGuide = settings?.hasSeenMirrorGuide ?? false;
       await sessionsNotifier.startMirroring(device, config);
+      if (!hasSeenGuide && mounted) {
+        final preset =
+            settings?.mouseBindPreset ?? ScrcpyMouseBindPreset.standard;
+        unawaited(ref.read(appSettingsProvider.notifier).markMirrorGuideSeen());
+        unawaited(
+          showDialog<void>(
+            context: context,
+            builder: (_) => MirrorShortcutsGuideDialog(
+              initialPreset: preset,
+              isFirstTime: true,
+              onSelectPreset: (nextPreset) {
+                ref
+                    .read(appSettingsProvider.notifier)
+                    .setMouseBindPreset(nextPreset);
+              },
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
