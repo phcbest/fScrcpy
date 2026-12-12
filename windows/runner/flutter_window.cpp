@@ -55,6 +55,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (scrcpy_overlay_manager_ &&
+      scrcpy_overlay_manager_->HandleMainWindowMessage(hwnd, message, wparam,
+                                                       lparam)) {
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

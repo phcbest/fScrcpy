@@ -25,8 +25,11 @@ class MirrorOverlayBridge {
 
   final StreamController<MirrorToolbarActionEvent> _actionController =
       StreamController<MirrorToolbarActionEvent>.broadcast();
+  final StreamController<void> _trayExitController =
+      StreamController<void>.broadcast();
 
   Stream<MirrorToolbarActionEvent> get actions => _actionController.stream;
+  Stream<void> get trayExitRequests => _trayExitController.stream;
 
   bool get isSupported => Platform.isWindows;
 
@@ -82,7 +85,55 @@ class MirrorOverlayBridge {
     } catch (_) {}
   }
 
+  Future<void> setLocale({required bool isEn}) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('setLocale', <String, Object>{
+        'isEn': isEn,
+      });
+    } on MissingPluginException {
+      // Safe no-op during tests.
+    } catch (_) {}
+  }
+
+  /// Hides the main window from taskbar and shows a Windows system tray icon.
+  Future<bool> minimizeToTray() async {
+    if (!isSupported) return false;
+    try {
+      await _channel.invokeMethod<void>('minimizeToTray');
+      return true;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> restoreFromTray() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('restoreFromTray');
+    } on MissingPluginException {
+      // Safe no-op during tests.
+    } catch (_) {}
+  }
+
+  Future<void> forceExitApp() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('forceExitApp');
+    } on MissingPluginException {
+      // Safe no-op during tests.
+    } catch (_) {}
+  }
+
   Future<void> _handleNativeCall(MethodCall call) async {
+    if (call.method == 'onTrayExitRequested') {
+      if (!_trayExitController.isClosed) {
+        _trayExitController.add(null);
+      }
+      return;
+    }
     if (call.method == 'onToolbarAction' && call.arguments is Map) {
       final map = call.arguments as Map;
       final sessionId = map['sessionId']?.toString();
@@ -98,5 +149,6 @@ class MirrorOverlayBridge {
   Future<void> dispose() async {
     _channel.setMethodCallHandler(null);
     await _actionController.close();
+    await _trayExitController.close();
   }
 }

@@ -3,6 +3,7 @@
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <array>
@@ -16,6 +17,11 @@ constexpr wchar_t kToolbarClassName[] = L"FSCRCPY_COMPANION_TOOLBAR";
 constexpr UINT_PTR kDiscoveryTimerId = 1;
 constexpr UINT_PTR kSyncTimerId = 2;
 constexpr int kMaxDiscoveryAttempts = 120;
+constexpr UINT kTrayCallbackMsg = WM_APP + 101;
+constexpr UINT kTrayIconId = 1;
+constexpr UINT kTrayCmdShow = 1001;
+constexpr UINT kTrayCmdExit = 1002;
+constexpr UINT kTrayCmdHide = 1003;
 
 #ifndef DWMWA_WINDOW_CORNER_PREFERENCE
 #define DWMWA_WINDOW_CORNER_PREFERENCE 33
@@ -28,24 +34,31 @@ constexpr int kMaxDiscoveryAttempts = 120;
 struct ToolbarButtonDef {
   const char* action;
   const wchar_t* glyph;
-  const wchar_t* tooltip;
+  const wchar_t* tooltip_zh;
+  const wchar_t* tooltip_en;
   bool separator_before;
   bool is_danger;
 };
 
 constexpr std::array<ToolbarButtonDef, 11> kToolbarButtons = {{
-    {"back", L"\xE72B", L"\u8FD4\u56DE", false, false},
-    {"home", L"\xE80F", L"\u4E3B\u9875", false, false},
-    {"recent", L"\xE7C4", L"\u6700\u8FD1\u5E94\u7528", false, false},
-    {"volume_up", L"\xE995", L"\u97F3\u91CF +", true, false},
-    {"volume_down", L"\xE993", L"\u97F3\u91CF -", false, false},
-    {"power", L"\xE7E8", L"\u7535\u6E90 / \u4EAE\u606F\u5C4F", false, false},
-    {"screenshot", L"\xE722", L"\u4E00\u952E\u622A\u56FE", true, false},
-    {"rotate", L"\xE7AD", L"\u65CB\u8F6C\u5C4F\u5E55", false, false},
-    {"toggle_topmost", L"\xE718", L"\u7A97\u53E3\u7F6E\u9876", false, false},
-    {"focus_main", L"\xE8A7", L"\u6253\u5F00 fScrcpy \u4E3B\u7A97\u53E3", true,
+    {"back", L"\xE72B", L"\u8FD4\u56DE", L"Back", false, false},
+    {"home", L"\xE80F", L"\u4E3B\u9875", L"Home", false, false},
+    {"recent", L"\xE7C4", L"\u6700\u8FD1\u5E94\u7528", L"Recents", false,
      false},
-    {"stop", L"\xE711", L"\u505C\u6B62\u6295\u5C4F", false, true},
+    {"volume_up", L"\xE995", L"\u97F3\u91CF +", L"Volume +", true, false},
+    {"volume_down", L"\xE993", L"\u97F3\u91CF -", L"Volume -", false, false},
+    {"power", L"\xE7E8", L"\u7535\u6E90 / \u4EAE\u606F\u5C4F",
+     L"Power / Wake", false, false},
+    {"screenshot", L"\xE722", L"\u4E00\u952E\u622A\u56FE", L"Screenshot", true,
+     false},
+    {"rotate", L"\xE7AD", L"\u65CB\u8F6C\u5C4F\u5E55", L"Rotate Screen", false,
+     false},
+    {"toggle_topmost", L"\xE718", L"\u7A97\u53E3\u7F6E\u9876",
+     L"Always on Top", false, false},
+    {"focus_main", L"\xE8A7", L"\u6253\u5F00 fScrcpy \u4E3B\u7A97\u53E3",
+     L"Open fScrcpy", true, false},
+    {"stop", L"\xE711", L"\u505C\u6B62\u6295\u5C4F", L"Stop Mirroring", false,
+     true},
 }};
 
 int ScalePx(int logical_px, UINT dpi) {
@@ -225,6 +238,7 @@ struct ScrcpyOverlayManager::CompanionSession {
                      reinterpret_cast<LPARAM>(&del_ti));
     }
 
+    const bool use_en = manager != nullptr && manager->is_english_;
     for (size_t i = 0; i < button_rects.size(); ++i) {
       TTTOOLINFOW ti{};
       ti.cbSize = sizeof(ti);
@@ -232,7 +246,8 @@ struct ScrcpyOverlayManager::CompanionSession {
       ti.hwnd = toolbar_hwnd;
       ti.uId = static_cast<UINT_PTR>(i + 1);
       ti.rect = button_rects[i];
-      ti.lpszText = const_cast<LPWSTR>(kToolbarButtons[i].tooltip);
+      ti.lpszText = const_cast<LPWSTR>(use_en ? kToolbarButtons[i].tooltip_en
+                                              : kToolbarButtons[i].tooltip_zh);
       ::SendMessageW(tooltip_hwnd, TTM_ADDTOOLW, 0,
                      reinterpret_cast<LPARAM>(&ti));
     }
@@ -477,6 +492,7 @@ ScrcpyOverlayManager::ScrcpyOverlayManager(HWND main_window,
                                            flutter::BinaryMessenger* messenger)
     : main_window_(main_window) {
   active_instance_ = this;
+  taskbar_created_msg_ = ::RegisterWindowMessageW(L"TaskbarCreated");
 
   INITCOMMONCONTROLSEX icc{};
   icc.dwSize = sizeof(icc);
@@ -511,9 +527,13 @@ ScrcpyOverlayManager::ScrcpyOverlayManager(HWND main_window,
       [this](const auto& call, auto result) {
         this->HandleMethodCall(call, std::move(result));
       });
+
+  // Keep the system tray icon resident for the lifetime of the application.
+  AddTrayIcon();
 }
 
 ScrcpyOverlayManager::~ScrcpyOverlayManager() {
+  RemoveTrayIcon();
   DetachAll();
   if (app_icon_big_ != nullptr) {
     ::DestroyIcon(app_icon_big_);
@@ -623,6 +643,37 @@ void ScrcpyOverlayManager::HandleMethodCall(
     return;
   }
 
+  if (method == "setLocale") {
+    if (args != nullptr) {
+      auto it_en = args->find(flutter::EncodableValue("isEn"));
+      if (it_en != args->end()) {
+        if (const auto* b = std::get_if<bool>(&it_en->second)) {
+          SetLocale(*b);
+        }
+      }
+    }
+    result->Success();
+    return;
+  }
+
+  if (method == "minimizeToTray") {
+    MinimizeToTray();
+    result->Success();
+    return;
+  }
+
+  if (method == "restoreFromTray") {
+    RestoreFromTray();
+    result->Success();
+    return;
+  }
+
+  if (method == "forceExitApp") {
+    ForceExitApp();
+    result->Success();
+    return;
+  }
+
   result->NotImplemented();
 }
 
@@ -674,6 +725,14 @@ void ScrcpyOverlayManager::SetTheme(bool is_dark) {
   }
 }
 
+void ScrcpyOverlayManager::SetLocale(bool is_english) {
+  if (is_english_ == is_english) return;
+  is_english_ = is_english;
+  for (const auto& kv : sessions_) {
+    kv.second->RebuildTooltips();
+  }
+}
+
 void ScrcpyOverlayManager::NotifyAction(const std::string& session_id,
                                         const std::string& action) {
   if (!channel_) return;
@@ -686,14 +745,130 @@ void ScrcpyOverlayManager::NotifyAction(const std::string& session_id,
       std::make_unique<flutter::EncodableValue>(std::move(payload)));
 }
 
-void ScrcpyOverlayManager::FocusMainWindow() {
+void ScrcpyOverlayManager::NotifyTrayExitRequested() {
+  if (!channel_) return;
+  channel_->InvokeMethod("onTrayExitRequested", nullptr);
+}
+
+void ScrcpyOverlayManager::FocusMainWindow() { RestoreFromTray(); }
+
+void ScrcpyOverlayManager::AddTrayIcon() {
+  if (tray_icon_added_ || main_window_ == nullptr || !::IsWindow(main_window_)) {
+    return;
+  }
+  NOTIFYICONDATAW nid{};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = main_window_;
+  nid.uID = kTrayIconId;
+  nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  nid.uCallbackMessage = kTrayCallbackMsg;
+  nid.hIcon = app_icon_small_ != nullptr ? app_icon_small_ : app_icon_big_;
+  wcsncpy_s(nid.szTip, L"fScrcpy", _TRUNCATE);
+  if (::Shell_NotifyIconW(NIM_ADD, &nid)) {
+    tray_icon_added_ = true;
+  }
+}
+
+void ScrcpyOverlayManager::RemoveTrayIcon() {
+  if (!tray_icon_added_ || main_window_ == nullptr) return;
+  NOTIFYICONDATAW nid{};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = main_window_;
+  nid.uID = kTrayIconId;
+  ::Shell_NotifyIconW(NIM_DELETE, &nid);
+  tray_icon_added_ = false;
+}
+
+void ScrcpyOverlayManager::MinimizeToTray() {
   if (main_window_ == nullptr || !::IsWindow(main_window_)) return;
+  AddTrayIcon();
+  hidden_in_tray_ = true;
+  ::ShowWindow(main_window_, SW_HIDE);
+}
+
+void ScrcpyOverlayManager::RestoreFromTray() {
+  if (main_window_ == nullptr || !::IsWindow(main_window_)) return;
+  hidden_in_tray_ = false;
   if (::IsIconic(main_window_)) {
     ::ShowWindow(main_window_, SW_RESTORE);
   } else {
     ::ShowWindow(main_window_, SW_SHOW);
   }
   ::SetForegroundWindow(main_window_);
+}
+
+void ScrcpyOverlayManager::ShowTrayContextMenu() {
+  if (main_window_ == nullptr || !::IsWindow(main_window_)) return;
+  HMENU menu = ::CreatePopupMenu();
+  if (menu == nullptr) return;
+
+  const bool is_visible = !hidden_in_tray_ &&
+                          ::IsWindowVisible(main_window_) &&
+                          !::IsIconic(main_window_);
+
+  ::AppendMenuW(menu, MF_STRING, kTrayCmdShow,
+                is_english_ ? L"Show fScrcpy"
+                            : L"\u6253\u5F00 fScrcpy \u4E3B\u7A97\u53E3");
+  if (is_visible) {
+    ::AppendMenuW(menu, MF_STRING, kTrayCmdHide,
+                  is_english_ ? L"Minimize to Tray"
+                              : L"\u6700\u5C0F\u5316\u5230\u6258\u76D8");
+  }
+  ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(menu, MF_STRING, kTrayCmdExit,
+                is_english_ ? L"Exit fScrcpy" : L"\u5F7B\u5E95\u9000\u51FA");
+  ::SetMenuDefaultItem(menu, kTrayCmdShow, FALSE);
+
+  POINT pt{};
+  ::GetCursorPos(&pt);
+  ::SetForegroundWindow(main_window_);
+  UINT cmd = static_cast<UINT>(::TrackPopupMenu(
+      menu, TPM_RIGHTBUTTON | TPM_NONOTIFY | TPM_RETURNCMD, pt.x, pt.y, 0,
+      main_window_, nullptr));
+  ::PostMessageW(main_window_, WM_NULL, 0, 0);
+  ::DestroyMenu(menu);
+
+  if (cmd == kTrayCmdShow) {
+    RestoreFromTray();
+  } else if (cmd == kTrayCmdHide) {
+    MinimizeToTray();
+  } else if (cmd == kTrayCmdExit) {
+    NotifyTrayExitRequested();
+  }
+}
+
+void ScrcpyOverlayManager::ForceExitApp() {
+  RemoveTrayIcon();
+  DetachAll();
+  if (main_window_ != nullptr && ::IsWindow(main_window_)) {
+    ::DestroyWindow(main_window_);
+  }
+}
+
+bool ScrcpyOverlayManager::HandleMainWindowMessage(HWND hwnd, UINT message,
+                                                   WPARAM wparam,
+                                                   LPARAM lparam) {
+  if (hwnd != main_window_) return false;
+
+  if (taskbar_created_msg_ != 0 && message == taskbar_created_msg_) {
+    tray_icon_added_ = false;
+    AddTrayIcon();
+    return false;
+  }
+
+  if (message == kTrayCallbackMsg && wparam == kTrayIconId) {
+    const UINT evt = LOWORD(lparam);
+    if (evt == WM_LBUTTONUP || evt == WM_LBUTTONDBLCLK) {
+      RestoreFromTray();
+      return true;
+    }
+    if (evt == WM_RBUTTONUP || evt == WM_CONTEXTMENU) {
+      ShowTrayContextMenu();
+      return true;
+    }
+  }
+
+  return false;
 }
 
 void CALLBACK ScrcpyOverlayManager::WinEventProc(HWINEVENTHOOK hook,

@@ -28,6 +28,7 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   Window? _window;
   ListenerId? _closeListenerId;
+  StreamSubscription<void>? _trayExitSub;
   bool _handlingClose = false;
 
   bool _isDesktopPlatform() =>
@@ -44,11 +45,17 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
           _onWindowCloseRequested(event);
         }
       });
+      _trayExitSub = ref
+          .read(mirrorOverlayBridgeProvider)
+          .trayExitRequests
+          .listen((_) => unawaited(_handleTrayExit()));
     }
   }
 
   @override
   void dispose() {
+    unawaited(_trayExitSub?.cancel());
+    _trayExitSub = null;
     final id = _closeListenerId;
     if (id != null) {
       _window?.removeListener(id);
@@ -56,12 +63,31 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
     super.dispose();
   }
 
+  Future<void> _minimizeMainWindowToTray() async {
+    final hiddenToTray =
+        await ref.read(mirrorOverlayBridgeProvider).minimizeToTray();
+    if (!hiddenToTray) {
+      _window?.minimize();
+    }
+  }
+
+  Future<void> _handleTrayExit() async {
+    if (_handlingClose) return;
+    _handlingClose = true;
+    try {
+      await _cleanupBeforeExit();
+      await ref.read(mirrorOverlayBridgeProvider).forceExitApp();
+    } finally {
+      _handlingClose = false;
+    }
+  }
+
   void _onWindowCloseRequested(WindowCloseRequestedEvent event) {
     final settings = ref.read(appSettingsProvider).value ?? const AppSettings();
 
     if (settings.closeBehavior == WindowCloseBehavior.minimize) {
       event.request.cancel();
-      _window?.minimize();
+      unawaited(_minimizeMainWindowToTray());
       return;
     }
 
@@ -118,7 +144,7 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
 
       if (result.choice == CloseActionChoice.minimize) {
         decision.cancel();
-        _window?.minimize();
+        await _minimizeMainWindowToTray();
       } else {
         await _cleanupBeforeExit();
         decision.accept();
@@ -148,7 +174,12 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
       ThemeMode.system =>
         MediaQuery.platformBrightnessOf(context) == Brightness.dark,
     };
-    ref.read(mirrorOverlayBridgeProvider).setTheme(isDark: isDark);
+    final effectiveLocale = settings.language.toLocale() ??
+        WidgetsBinding.instance.platformDispatcher.locale;
+    final isEn = effectiveLocale.languageCode.toLowerCase() == 'en';
+    final overlayBridge = ref.read(mirrorOverlayBridgeProvider);
+    overlayBridge.setTheme(isDark: isDark);
+    overlayBridge.setLocale(isEn: isEn);
 
     return MaterialApp(
       navigatorKey: _navigatorKey,

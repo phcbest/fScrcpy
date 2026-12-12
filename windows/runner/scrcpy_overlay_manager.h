@@ -21,6 +21,8 @@ class ScrcpyOverlayManager {
   ScrcpyOverlayManager& operator=(const ScrcpyOverlayManager&) = delete;
 
   void DetachAll();
+  bool HandleMainWindowMessage(HWND hwnd, UINT message, WPARAM wparam,
+                               LPARAM lparam);
 
  private:
   struct CompanionSession;
@@ -33,9 +35,17 @@ class ScrcpyOverlayManager {
                      bool always_on_top, bool is_dark, bool show_toolbar);
   void DetachSession(const std::string& session_id);
   void SetTheme(bool is_dark);
+  void SetLocale(bool is_english);
 
   void NotifyAction(const std::string& session_id, const std::string& action);
+  void NotifyTrayExitRequested();
   void FocusMainWindow();
+  void MinimizeToTray();
+  void RestoreFromTray();
+  void AddTrayIcon();
+  void RemoveTrayIcon();
+  void ShowTrayContextMenu();
+  void ForceExitApp();
 
   static void CALLBACK WinEventProc(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
                                     LONG id_object, LONG id_child,
@@ -49,7 +59,11 @@ class ScrcpyOverlayManager {
   HICON app_icon_big_ = nullptr;
   HICON app_icon_small_ = nullptr;
   bool is_dark_ = false;
+  bool is_english_ = false;
   bool class_registered_ = false;
+  bool tray_icon_added_ = false;
+  bool hidden_in_tray_ = false;
+  UINT taskbar_created_msg_ = 0;
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   std::unordered_map<std::string, std::unique_ptr<CompanionSession>> sessions_;
