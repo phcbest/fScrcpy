@@ -6,6 +6,7 @@
 #include <flutter/method_channel.h>
 #include <windows.h>
 
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -16,7 +17,12 @@
 // for external scrcpy windows via Flutter MethodChannel.
 class ScrcpyOverlayManager {
  public:
-  ScrcpyOverlayManager(HWND main_window, flutter::BinaryMessenger* messenger);
+  using MainWindowThemeCallback =
+      std::function<void(bool is_dark, COLORREF bg_color)>;
+
+  ScrcpyOverlayManager(HWND main_window, flutter::BinaryMessenger* messenger,
+                       MainWindowThemeCallback on_theme_changed = nullptr,
+                       MainWindowThemeCallback on_first_frame_ready = nullptr);
   ~ScrcpyOverlayManager();
 
   ScrcpyOverlayManager(const ScrcpyOverlayManager&) = delete;
@@ -45,9 +51,13 @@ class ScrcpyOverlayManager {
                      bool is_recording, bool is_screen_off,
                      bool auto_hide_top_edge);
   void DetachSession(const std::string& session_id);
-  void SetTheme(bool is_dark);
+  void SetTheme(bool is_dark, bool has_bg_color, COLORREF bg_color);
   void SetLocale(bool is_english);
-  void SetRecordingState(const std::string& session_id, bool is_recording);
+  void SetRecordingState(const std::string& session_id, bool is_recording,
+                         const std::string& duration_text);
+  void ShowSessionToast(const std::string& session_id,
+                        const std::string& message, bool is_error);
+  int TileActiveWindows();
   void SetAutoHideTopEdge(const std::string& session_id, bool enabled);
   void ToggleScreenOff(const std::string& session_id);
   void TriggerScreenshotFeedback(const std::string& session_id,
@@ -82,6 +92,8 @@ class ScrcpyOverlayManager {
                                          LPARAM lparam);
   static LRESULT CALLBACK TooltipWndProc(HWND hwnd, UINT message, WPARAM wparam,
                                          LPARAM lparam);
+  static LRESULT CALLBACK ToastWndProc(HWND hwnd, UINT message, WPARAM wparam,
+                                       LPARAM lparam);
 
   static ScrcpyOverlayManager* active_instance_;
 
@@ -90,11 +102,16 @@ class ScrcpyOverlayManager {
   HICON app_icon_big_ = nullptr;
   HICON app_icon_small_ = nullptr;
   bool is_dark_ = false;
+  bool has_main_bg_color_ = false;
+  COLORREF main_bg_color_ = RGB(248, 250, 252);
   bool is_english_ = false;
+  MainWindowThemeCallback on_theme_changed_;
+  MainWindowThemeCallback on_first_frame_ready_;
   bool class_registered_ = false;
   bool flash_class_registered_ = false;
   bool peek_class_registered_ = false;
   bool tip_class_registered_ = false;
+  bool toast_class_registered_ = false;
   bool tray_icon_added_ = false;
   bool hidden_in_tray_ = false;
   UINT taskbar_created_msg_ = 0;

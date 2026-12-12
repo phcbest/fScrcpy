@@ -100,12 +100,33 @@ class MirrorOverlayBridge {
     } catch (_) {}
   }
 
-  Future<void> setTheme({required bool isDark}) async {
+  Future<void> setTheme({required bool isDark, int? bgColorArgb}) async {
     if (!isSupported) return;
     try {
       await _channel.invokeMethod<void>('setTheme', <String, Object>{
         'isDark': isDark,
+        'bgColor': ?bgColorArgb,
       });
+    } on MissingPluginException {
+      // Safe no-op during tests.
+    } catch (_) {}
+  }
+
+  /// Signals the native host window that Flutter's first themed frame has been
+  /// presented, allowing the window to reveal cleanly with matching chrome.
+  Future<void> notifyFirstFrameReady({
+    required bool isDark,
+    required int bgColorArgb,
+  }) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>(
+        'notifyFirstFrameReady',
+        <String, Object>{
+          'isDark': isDark,
+          'bgColor': bgColorArgb,
+        },
+      );
     } on MissingPluginException {
       // Safe no-op during tests.
     } catch (_) {}
@@ -125,16 +146,50 @@ class MirrorOverlayBridge {
   Future<void> setRecordingState({
     required String sessionId,
     required bool isRecording,
+    String duration = '',
   }) async {
     if (!isSupported) return;
     try {
       await _channel.invokeMethod<void>('setRecordingState', <String, Object>{
         'sessionId': sessionId,
         'isRecording': isRecording,
+        'duration': duration,
       });
     } on MissingPluginException {
       // Safe no-op during tests.
     } catch (_) {}
+  }
+
+  /// Displays a lightweight auto-dismissing HUD toast near the mirroring window
+  /// (especially helpful when the main control center is hidden in system tray).
+  Future<void> showSessionToast({
+    required String sessionId,
+    required String message,
+    bool isError = false,
+  }) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('showSessionToast', <String, Object>{
+        'sessionId': sessionId,
+        'message': message,
+        'isError': isError,
+      });
+    } on MissingPluginException {
+      // Safe no-op during tests.
+    } catch (_) {}
+  }
+
+  /// Arranges all active mirroring windows side by side without overlap.
+  Future<int> tileActiveWindows() async {
+    if (!isSupported) return 0;
+    try {
+      final count = await _channel.invokeMethod<int>('tileActiveWindows');
+      return count ?? 0;
+    } on MissingPluginException {
+      return 0;
+    } catch (_) {
+      return 0;
+    }
   }
 
   Future<void> setAutoHideTopEdge({

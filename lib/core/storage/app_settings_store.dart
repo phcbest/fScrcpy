@@ -72,6 +72,7 @@ class AppSettings {
     this.recordFormat = 'mp4',
     this.mouseBindPreset = ScrcpyMouseBindPreset.standard,
     this.hasSeenMirrorGuide = false,
+    this.autoReconnectMirror = false,
     this.deviceAliases = const {},
     this.deviceMirrorConfigs = const {},
     this.themeMode = ThemeMode.system,
@@ -90,6 +91,7 @@ class AppSettings {
   final String recordFormat;
   final ScrcpyMouseBindPreset mouseBindPreset;
   final bool hasSeenMirrorGuide;
+  final bool autoReconnectMirror;
   final Map<String, String> deviceAliases;
   final Map<String, ScrcpyLaunchConfig> deviceMirrorConfigs;
   final ThemeMode themeMode;
@@ -117,6 +119,7 @@ class AppSettings {
     String? recordFormat,
     ScrcpyMouseBindPreset? mouseBindPreset,
     bool? hasSeenMirrorGuide,
+    bool? autoReconnectMirror,
     Map<String, String>? deviceAliases,
     Map<String, ScrcpyLaunchConfig>? deviceMirrorConfigs,
     ThemeMode? themeMode,
@@ -144,6 +147,7 @@ class AppSettings {
       recordFormat: recordFormat ?? this.recordFormat,
       mouseBindPreset: mouseBindPreset ?? this.mouseBindPreset,
       hasSeenMirrorGuide: hasSeenMirrorGuide ?? this.hasSeenMirrorGuide,
+      autoReconnectMirror: autoReconnectMirror ?? this.autoReconnectMirror,
       deviceAliases: deviceAliases ?? this.deviceAliases,
       deviceMirrorConfigs: deviceMirrorConfigs ?? this.deviceMirrorConfigs,
       themeMode: themeMode ?? this.themeMode,
@@ -165,6 +169,7 @@ class AppSettings {
       'recordFormat': recordFormat,
       'mouseBindPreset': mouseBindPreset.id,
       'hasSeenMirrorGuide': hasSeenMirrorGuide,
+      'autoReconnectMirror': autoReconnectMirror,
       'deviceAliases': deviceAliases,
       'deviceMirrorConfigs': deviceMirrorConfigs.map(
         (key, value) => MapEntry(key, value.toJson()),
@@ -237,6 +242,7 @@ class AppSettings {
       mouseBindPreset:
           ScrcpyMouseBindPreset.parse(json['mouseBindPreset']?.toString()),
       hasSeenMirrorGuide: json['hasSeenMirrorGuide'] == true,
+      autoReconnectMirror: json['autoReconnectMirror'] == true,
       deviceAliases: Map<String, String>.unmodifiable(aliases),
       deviceMirrorConfigs:
           Map<String, ScrcpyLaunchConfig>.unmodifiable(mirrorConfigs),

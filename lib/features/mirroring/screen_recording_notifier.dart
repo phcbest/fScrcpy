@@ -107,6 +107,15 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
 
   bool isRecordingSerial(String serial) => state[serial]?.isActive ?? false;
 
+  bool get _isEnglishUi {
+    final lang = ref.read(appSettingsProvider).value?.language ?? AppLanguage.system;
+    return switch (lang) {
+      AppLanguage.en => true,
+      AppLanguage.zh => false,
+      AppLanguage.system => Platform.localeName.toLowerCase().startsWith('en'),
+    };
+  }
+
   void _ensureTickTimer() {
     if (_tickTimer != null) return;
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -122,8 +131,14 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
         final rec = entry.value;
         if (rec.isActive) {
           final elapsed = now.difference(rec.startedAt).inSeconds;
-          next[entry.key] = rec.copyWith(
+          final updated = rec.copyWith(
             elapsedSeconds: elapsed < 0 ? 0 : elapsed,
+          );
+          next[entry.key] = updated;
+          _syncOverlayRecordingIndicator(
+            entry.key,
+            true,
+            duration: updated.formattedDuration,
           );
         } else {
           next[entry.key] = rec;
@@ -133,7 +148,11 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
     });
   }
 
-  void _syncOverlayRecordingIndicator(String deviceSerial, bool isRecording) {
+  void _syncOverlayRecordingIndicator(
+    String deviceSerial,
+    bool isRecording, {
+    String duration = '',
+  }) {
     final sessions = ref.read(mirrorSessionsProvider);
     final bridge = ref.read(mirrorOverlayBridgeProvider);
     for (final session in sessions.values) {
@@ -142,6 +161,27 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
           bridge.setRecordingState(
             sessionId: session.sessionId,
             isRecording: isRecording,
+            duration: duration,
+          ),
+        );
+      }
+    }
+  }
+
+  void _showOverlayToastForSerial(
+    String deviceSerial,
+    String message, {
+    bool isError = false,
+  }) {
+    final sessions = ref.read(mirrorSessionsProvider);
+    final bridge = ref.read(mirrorOverlayBridgeProvider);
+    for (final session in sessions.values) {
+      if (session.deviceSerial == deviceSerial && session.isActive) {
+        unawaited(
+          bridge.showSessionToast(
+            sessionId: session.sessionId,
+            message: message,
+            isError: isError,
           ),
         );
       }
@@ -271,7 +311,11 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
       deviceSerial: record,
     });
     _ensureTickTimer();
-    _syncOverlayRecordingIndicator(deviceSerial, true);
+    _syncOverlayRecordingIndicator(
+      deviceSerial,
+      true,
+      duration: record.formattedDuration,
+    );
     return record;
   }
 
@@ -355,6 +399,21 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
       serial: finalized,
     });
     _syncOverlayRecordingIndicator(serial, false);
+    final isEn = _isEnglishUi;
+    if (succeeded) {
+      final fileName = p.basename(finalized.outputPath);
+      _showOverlayToastForSerial(
+        serial,
+        isEn ? 'Recording saved: $fileName' : '录屏已保存: $fileName',
+      );
+    } else {
+      final err = finalized.errorMessage ?? 'unknown error';
+      _showOverlayToastForSerial(
+        serial,
+        isEn ? 'Recording failed: $err' : '录屏失败: $err',
+        isError: true,
+      );
+    }
 
     if (completer != null && !completer.isCompleted) {
       completer.complete(finalized);

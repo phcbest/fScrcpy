@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import '../../core/scrcpy/scrcpy_error_diagnoser.dart';
 import '../../core/scrcpy/scrcpy_launch_config.dart';
 import '../../core/scrcpy/window_bounds_tracker.dart';
 import '../../core/storage/app_settings_store.dart';
+import '../devices/device_registry_notifier.dart';
 import 'screen_recording_notifier.dart';
 
 /// Immutable record tracking one managed mirroring session and its rolling logs.
@@ -23,6 +25,7 @@ class MirrorSessionRecord {
     required this.config,
     required this.state,
     required this.startedAt,
+    this.mouseBindPreset = ScrcpyMouseBindPreset.standard,
     this.isScreenOff = false,
     this.pid,
     this.exitCode,
@@ -37,6 +40,7 @@ class MirrorSessionRecord {
   final ScrcpyLaunchConfig config;
   final MirrorSessionState state;
   final DateTime startedAt;
+  final ScrcpyMouseBindPreset mouseBindPreset;
   final bool isScreenOff;
   final int? pid;
   final int? exitCode;
@@ -47,6 +51,33 @@ class MirrorSessionRecord {
       state == MirrorSessionState.starting ||
       state == MirrorSessionState.running ||
       state == MirrorSessionState.stopping;
+
+  /// Returns true when the user has edited launch-time scrcpy parameters or
+  /// global mouse-binding presets since this session was started, meaning a
+  /// hot restart is needed for the changes to take effect.
+  bool hasConfigDrift(
+    ScrcpyLaunchConfig latest,
+    ScrcpyMouseBindPreset latestMouseBind,
+  ) {
+    if (mouseBindPreset != latestMouseBind) return true;
+    return config.maxSize != latest.maxSize ||
+        config.videoBitRateMbps != latest.videoBitRateMbps ||
+        config.maxFps != latest.maxFps ||
+        config.videoCodec != latest.videoCodec ||
+        config.enableAudio != latest.enableAudio ||
+        config.turnScreenOff != latest.turnScreenOff ||
+        config.stayAwake != latest.stayAwake ||
+        config.showTouches != latest.showTouches ||
+        config.alwaysOnTop != latest.alwaysOnTop ||
+        config.windowBorderless != latest.windowBorderless ||
+        config.powerOffOnClose != latest.powerOffOnClose ||
+        config.forceAdbForward != latest.forceAdbForward ||
+        config.noControl != latest.noControl ||
+        config.useNewDisplay != latest.useNewDisplay ||
+        config.newDisplaySpec.trim() != latest.newDisplaySpec.trim() ||
+        config.startApp.trim() != latest.startApp.trim() ||
+        config.showSideToolbar != latest.showSideToolbar;
+  }
 
   MirrorSessionRecord copyWith({
     MirrorSessionState? state,
@@ -65,6 +96,7 @@ class MirrorSessionRecord {
       config: config,
       state: state ?? this.state,
       startedAt: startedAt,
+      mouseBindPreset: mouseBindPreset,
       isScreenOff: isScreenOff ?? this.isScreenOff,
       pid: pid ?? this.pid,
       exitCode: exitCode ?? this.exitCode,
@@ -74,9 +106,24 @@ class MirrorSessionRecord {
   }
 }
 
+class _PendingReconnect {
+  const _PendingReconnect({
+    required this.deviceUid,
+    required this.preferredSerial,
+    required this.config,
+    required this.disconnectedAt,
+  });
+
+  final String deviceUid;
+  final String preferredSerial;
+  final ScrcpyLaunchConfig config;
+  final DateTime disconnectedAt;
+}
+
 /// Manages concurrent scrcpy mirroring sessions across multiple devices.
 class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
   static const int _maxLogLinesPerSession = 150;
+  static const Duration _autoReconnectWindow = Duration(seconds: 20);
   final Map<String, StreamSubscription<MirrorSessionEvent>> _subs =
       <String, StreamSubscription<MirrorSessionEvent>>{};
   final Map<String, Timer> _boundsTimers = <String, Timer>{};
@@ -85,6 +132,10 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
   final Map<String, MirrorWindowBounds> _lastPersistedBounds =
       <String, MirrorWindowBounds>{};
   final Set<String> _attachedOverlaySessions = <String>{};
+  final Set<String> _userStoppedSessionIds = <String>{};
+  final Map<String, _PendingReconnect> _pendingReconnects =
+      <String, _PendingReconnect>{};
+  final Map<String, Timer> _reconnectTimers = <String, Timer>{};
   StreamSubscription<MirrorToolbarActionEvent>? _overlayActionSub;
   int _seq = 0;
 
@@ -93,6 +144,11 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     final bridge = ref.read(mirrorOverlayBridgeProvider);
     _overlayActionSub = bridge.actions.listen(_handleOverlayToolbarAction);
 
+    ref.listen<DeviceRegistryState>(
+      deviceRegistryProvider,
+      _onDeviceRegistryUpdated,
+    );
+
     ref.onDispose(() {
       unawaited(_overlayActionSub?.cancel());
       _overlayActionSub = null;
@@ -100,6 +156,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
         timer.cancel();
       }
       _boundsTimers.clear();
+      _clearAllPendingReconnects();
       for (final sub in _subs.values) {
         unawaited(sub.cancel());
       }
@@ -107,8 +164,19 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       _lastObservedBounds.clear();
       _lastPersistedBounds.clear();
       _attachedOverlaySessions.clear();
+      _userStoppedSessionIds.clear();
     });
     return const <String, MirrorSessionRecord>{};
+  }
+
+  bool get _isEnglishUi {
+    final lang =
+        ref.read(appSettingsProvider).value?.language ?? AppLanguage.system;
+    return switch (lang) {
+      AppLanguage.en => true,
+      AppLanguage.zh => false,
+      AppLanguage.system => Platform.localeName.toLowerCase().startsWith('en'),
+    };
   }
 
   bool _resolveCurrentIsDark() {
@@ -175,6 +243,17 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
             session.sessionId,
             '[toolbar] 截图已保存$clipNote: ${result.filePath}',
           );
+          final isEn = _isEnglishUi;
+          unawaited(
+            ref.read(mirrorOverlayBridgeProvider).showSessionToast(
+                  sessionId: session.sessionId,
+                  message: result.copiedToClipboard
+                      ? (isEn
+                          ? 'Screenshot saved & copied'
+                          : '截图已保存并复制到剪贴板')
+                      : (isEn ? 'Screenshot saved' : '截图已保存'),
+                ),
+          );
         case 'record':
           final recNotifier = ref.read(screenRecordingProvider.notifier);
           final wasRecording = recNotifier.isRecordingSerial(serial);
@@ -188,6 +267,13 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
               _appendSessionLog(
                 session.sessionId,
                 '[toolbar] 开始录屏: ${rec.outputPath}',
+              );
+              unawaited(
+                ref.read(mirrorOverlayBridgeProvider).showSessionToast(
+                      sessionId: session.sessionId,
+                      message:
+                          _isEnglishUi ? 'Recording started...' : '开始录屏...',
+                    ),
               );
             } else if (rec.status == ScreenRecordingStatus.saved) {
               _appendSessionLog(
@@ -217,11 +303,31 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
             session.sessionId,
             nextOff ? '[toolbar] 已切换为熄屏投屏（关闭手机屏幕）' : '[toolbar] 已点亮手机物理屏幕',
           );
+          final isEn = _isEnglishUi;
+          unawaited(
+            ref.read(mirrorOverlayBridgeProvider).showSessionToast(
+                  sessionId: session.sessionId,
+                  message: nextOff
+                      ? (isEn
+                          ? 'Screen off (Alt+Shift+O to wake)'
+                          : '已熄屏投屏（Alt+Shift+O 亮屏）')
+                      : (isEn ? 'Phone screen turned on' : '已点亮手机屏幕'),
+                ),
+          );
       }
     } catch (e) {
       _appendSessionLog(
         session.sessionId,
         '[toolbar] 快捷操作 (${event.action}) 失败: $e',
+      );
+      unawaited(
+        ref.read(mirrorOverlayBridgeProvider).showSessionToast(
+              sessionId: session.sessionId,
+              message: _isEnglishUi
+                  ? 'Action failed: $e'
+                  : '操作失败: $e',
+              isError: true,
+            ),
       );
     }
   }
@@ -269,6 +375,9 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       throw StateError('scrcpy 运行时未就绪，请先在设置中下载或导入运行时。');
     }
 
+    // Cancel any pending auto-reconnect once a fresh session is explicitly launched.
+    _cancelPendingReconnect(device.deviceUid);
+
     // Persist the device's launch config automatically under its normalized UID.
     await ref
         .read(appSettingsProvider.notifier)
@@ -300,6 +409,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       config: config,
       state: MirrorSessionState.starting,
       startedAt: DateTime.now(),
+      mouseBindPreset: mouseBindPreset,
       isScreenOff: config.turnScreenOff,
       logs: List<String>.unmodifiable(['\$ scrcpy ${args.join(' ')}']),
     );
@@ -331,6 +441,39 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     return sessionId;
   }
 
+  /// Hot-restarts an active mirroring session with updated settings while
+  /// preserving its current window bounds.
+  Future<String> restartSession(
+    ManagedDevice device,
+    String sessionId,
+    ScrcpyLaunchConfig nextConfig,
+  ) async {
+    await stopSession(sessionId);
+    // Give scrcpy & ADB forward socket a brief moment to release cleanly.
+    await Future<void>.delayed(const Duration(milliseconds: 160));
+    final latestPersisted = ref
+        .read(appSettingsProvider)
+        .value
+        ?.mirrorConfigFor(device.deviceUid);
+    final mergedConfig =
+        (nextConfig.rememberWindowBounds &&
+                latestPersisted != null &&
+                latestPersisted.hasSavedWindowBounds)
+            ? nextConfig.copyWith(
+                savedWindowX: latestPersisted.savedWindowX,
+                savedWindowY: latestPersisted.savedWindowY,
+                savedWindowWidth: latestPersisted.savedWindowWidth,
+                savedWindowHeight: latestPersisted.savedWindowHeight,
+              )
+            : nextConfig;
+    return startMirroring(device, mergedConfig);
+  }
+
+  /// Tiles all active mirroring windows side-by-side on Windows without overlap.
+  Future<int> tileActiveWindows() {
+    return ref.read(mirrorOverlayBridgeProvider).tileActiveWindows();
+  }
+
   Future<void> toggleScreenOffForSession(String sessionId) async {
     final existing = state[sessionId];
     if (existing == null || !existing.isActive) return;
@@ -346,12 +489,25 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       sessionId,
       nextOff ? '[remote] 已切换为熄屏投屏（关闭手机屏幕）' : '[remote] 已点亮手机物理屏幕',
     );
+    final isEn = _isEnglishUi;
+    unawaited(
+      ref.read(mirrorOverlayBridgeProvider).showSessionToast(
+            sessionId: sessionId,
+            message: nextOff
+                ? (isEn
+                    ? 'Screen off (Alt+Shift+O to wake)'
+                    : '已熄屏投屏（Alt+Shift+O 亮屏）')
+                : (isEn ? 'Phone screen turned on' : '已点亮手机屏幕'),
+          ),
+    );
   }
 
   Future<void> stopSession(String sessionId) async {
     final existing = state[sessionId];
     if (existing == null || !existing.isActive) return;
 
+    _userStoppedSessionIds.add(sessionId);
+    _cancelPendingReconnect(existing.deviceUid);
     await _captureAndPersistBounds(sessionId, forcePersist: true);
     _stopBoundsTracking(sessionId);
     _attachedOverlaySessions.remove(sessionId);
@@ -365,6 +521,8 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
   }
 
   Future<void> stopAllSessions() async {
+    _userStoppedSessionIds.addAll(state.keys);
+    _clearAllPendingReconnects();
     for (final sessionId in state.keys.toList()) {
       await _captureAndPersistBounds(sessionId, forcePersist: true);
       _stopBoundsTracking(sessionId);
@@ -377,6 +535,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
   void dismissSession(String sessionId) {
     final target = state[sessionId];
     if (target == null || target.isActive) return;
+    _cancelPendingReconnect(target.deviceUid);
     final next = Map<String, MirrorSessionRecord>.of(state)..remove(sessionId);
     state = Map<String, MirrorSessionRecord>.unmodifiable(next);
   }
@@ -448,9 +607,9 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
 
     if (event.state == MirrorSessionState.running && event.pid != null) {
       if (_attachedOverlaySessions.add(event.sessionId)) {
-        final isRec = ref
-            .read(screenRecordingProvider.notifier)
-            .isRecordingSerial(current.deviceSerial);
+        final recRecord =
+            ref.read(screenRecordingProvider)[current.deviceSerial];
+        final isRec = recRecord?.isActive ?? false;
         unawaited(
           ref.read(mirrorOverlayBridgeProvider).attachSession(
                 sessionId: event.sessionId,
@@ -463,19 +622,181 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
                 autoHideOnTopEdge: current.config.autoHideOnTopEdge,
               ),
         );
+        if (isRec && recRecord != null) {
+          unawaited(
+            ref.read(mirrorOverlayBridgeProvider).setRecordingState(
+                  sessionId: event.sessionId,
+                  isRecording: true,
+                  duration: recRecord.formattedDuration,
+                ),
+          );
+        }
       }
       if (current.config.rememberWindowBounds) {
         _startBoundsTracking(event.sessionId, event.pid!);
       }
     } else if (event.state == MirrorSessionState.stopped ||
         event.state == MirrorSessionState.failed) {
+      final wasUserStopped = _userStoppedSessionIds.remove(event.sessionId);
       if (_attachedOverlaySessions.remove(event.sessionId)) {
         unawaited(
           ref.read(mirrorOverlayBridgeProvider).detachSession(event.sessionId),
         );
       }
       unawaited(_finalizeBoundsOnExit(event.sessionId));
+      if (!wasUserStopped) {
+        _maybeScheduleAutoReconnect(current, event.state, nextLogs);
+      }
     }
+  }
+
+  bool _hasActiveSessionForUid(String deviceUid) {
+    return state.values.any((s) => s.deviceUid == deviceUid && s.isActive);
+  }
+
+  bool _looksLikeTransportDisconnect(List<String> logs) {
+    final joined = logs.join('\n').toLowerCase();
+    return joined.contains('device disconnected') ||
+        joined.contains('device offline') ||
+        joined.contains('device not found') ||
+        joined.contains('connection reset') ||
+        joined.contains('broken pipe') ||
+        joined.contains('could not read') ||
+        joined.contains('error: closed');
+  }
+
+  void _maybeScheduleAutoReconnect(
+    MirrorSessionRecord endedSession,
+    MirrorSessionState terminalState,
+    List<String> logs,
+  ) {
+    final autoReconnect =
+        ref.read(appSettingsProvider).value?.autoReconnectMirror ?? false;
+    if (!autoReconnect) return;
+    if (_hasActiveSessionForUid(endedSession.deviceUid)) return;
+
+    final registry = ref.read(deviceRegistryProvider);
+    final deviceStillReady = registry.devices.any(
+      (d) => d.serial == endedSession.deviceSerial && d.state.isReady,
+    );
+    final transportDrop = _looksLikeTransportDisconnect(logs);
+
+    // Do NOT auto-reconnect if the user manually closed the scrcpy window
+    // while the device stayed connected, or if a ready device failed due to
+    // a non-transport config error (which would otherwise loop).
+    if (deviceStillReady && !transportDrop) return;
+    if (terminalState == MirrorSessionState.stopped &&
+        deviceStillReady &&
+        !transportDrop) {
+      return;
+    }
+
+    final uid = endedSession.deviceUid;
+    _cancelPendingReconnect(uid);
+    _pendingReconnects[uid] = _PendingReconnect(
+      deviceUid: uid,
+      preferredSerial: endedSession.deviceSerial,
+      config: endedSession.config,
+      disconnectedAt: DateTime.now(),
+    );
+    _appendSessionLog(
+      endedSession.sessionId,
+      '[auto-reconnect] 检测到意外断连，20 秒内设备恢复后将自动重连...',
+    );
+
+    // If the transport hiccupped briefly and another/same link is already ready,
+    // wait a short grace period before triggering one automatic reconnect.
+    if (transportDrop) {
+      _scheduleReconnectCheckIfReady(uid, delay: const Duration(milliseconds: 1400));
+    }
+  }
+
+  void _onDeviceRegistryUpdated(
+    DeviceRegistryState? previous,
+    DeviceRegistryState next,
+  ) {
+    if (_pendingReconnects.isEmpty) return;
+    final now = DateTime.now();
+    final expiredUids = <String>[];
+    for (final entry in _pendingReconnects.entries) {
+      if (now.difference(entry.value.disconnectedAt) > _autoReconnectWindow) {
+        expiredUids.add(entry.key);
+      }
+    }
+    for (final uid in expiredUids) {
+      _cancelPendingReconnect(uid);
+    }
+
+    for (final uid in _pendingReconnects.keys.toList(growable: false)) {
+      final hasReady = next.devices.any(
+        (d) => d.deviceUid == uid && d.state.isReady,
+      );
+      if (hasReady && !_reconnectTimers.containsKey(uid)) {
+        _scheduleReconnectCheckIfReady(uid, delay: const Duration(milliseconds: 650));
+      }
+    }
+  }
+
+  void _scheduleReconnectCheckIfReady(String uid, {required Duration delay}) {
+    _reconnectTimers.remove(uid)?.cancel();
+    _reconnectTimers[uid] = Timer(delay, () {
+      _reconnectTimers.remove(uid);
+      final pending = _pendingReconnects[uid];
+      if (pending == null) return;
+      if (DateTime.now().difference(pending.disconnectedAt) >
+          _autoReconnectWindow) {
+        _pendingReconnects.remove(uid);
+        return;
+      }
+      if (!(ref.read(appSettingsProvider).value?.autoReconnectMirror ?? false)) {
+        _pendingReconnects.remove(uid);
+        return;
+      }
+      if (_hasActiveSessionForUid(uid)) {
+        _pendingReconnects.remove(uid);
+        return;
+      }
+
+      final registry = ref.read(deviceRegistryProvider);
+      ManagedDevice? target;
+      for (final d in registry.devices) {
+        if (d.serial == pending.preferredSerial && d.state.isReady) {
+          target = d;
+          break;
+        }
+      }
+      if (target == null) {
+        for (final group in registry.deviceGroups) {
+          if (group.deviceUid == uid && group.primaryDevice.state.isReady) {
+            target = group.primaryDevice;
+            break;
+          }
+        }
+      }
+      if (target == null) return;
+
+      // Consume pending entry before launching to prevent duplicate loops.
+      _pendingReconnects.remove(uid);
+      final latestConfig = ref
+              .read(appSettingsProvider)
+              .value
+              ?.mirrorConfigFor(uid) ??
+          pending.config;
+      unawaited(startMirroring(target, latestConfig));
+    });
+  }
+
+  void _cancelPendingReconnect(String deviceUid) {
+    _pendingReconnects.remove(deviceUid);
+    _reconnectTimers.remove(deviceUid)?.cancel();
+  }
+
+  void _clearAllPendingReconnects() {
+    _pendingReconnects.clear();
+    for (final timer in _reconnectTimers.values) {
+      timer.cancel();
+    }
+    _reconnectTimers.clear();
   }
 
   void _startBoundsTracking(String sessionId, int pid) {

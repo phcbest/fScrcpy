@@ -22,6 +22,7 @@ constexpr wchar_t kToolbarClassName[] = L"FSCRCPY_COMPANION_TOOLBAR";
 constexpr wchar_t kFlashClassName[] = L"FSCRCPY_SHUTTER_FLASH";
 constexpr wchar_t kPeekClassName[] = L"FSCRCPY_DOCK_PEEK";
 constexpr wchar_t kTipClassName[] = L"FSCRCPY_TOOLBAR_TIP";
+constexpr wchar_t kToastClassName[] = L"FSCRCPY_TOOLBAR_TOAST";
 constexpr UINT_PTR kDiscoveryTimerId = 1;
 constexpr UINT_PTR kSyncTimerId = 2;
 constexpr UINT_PTR kPulseTimerId = 3;
@@ -29,6 +30,7 @@ constexpr UINT_PTR kFlashTimerId = 4;
 constexpr UINT_PTR kDockPollTimerId = 6;
 constexpr UINT_PTR kDockAnimTimerId = 7;
 constexpr UINT_PTR kTipTimerId = 8;
+constexpr UINT_PTR kToastTimerId = 9;
 constexpr int kMaxDiscoveryAttempts = 120;
 constexpr UINT kTrayCallbackMsg = WM_APP + 101;
 constexpr UINT kRecordExitedMsg = WM_APP + 102;
@@ -418,6 +420,15 @@ struct ScrcpyOverlayManager::CompanionSession {
   int tip_width = 0;
   int tip_height = 0;
   std::wstring tip_text;
+  std::wstring recording_duration;
+
+  // Lightweight floating HUD toast shown near the scrcpy window (useful when
+  // the main control center is hidden in system tray).
+  bool toast_visible = false;
+  bool toast_is_error = false;
+  int toast_width = 0;
+  int toast_height = 0;
+  std::wstring toast_text;
 
   // Classic QQ-style top-edge auto-hide state machine.
   enum class TopDockState { kNormal, kDockedExpanded, kAutoHidden };
@@ -444,6 +455,7 @@ struct ScrcpyOverlayManager::CompanionSession {
   HWND flash_hwnd = nullptr;
   HWND peek_bar_hwnd = nullptr;
   HWND tooltip_hwnd = nullptr;
+  HWND toast_hwnd = nullptr;
   HWINEVENTHOOK event_hook = nullptr;
 
   UINT dpi = 96;
@@ -475,6 +487,11 @@ struct ScrcpyOverlayManager::CompanionSession {
       ::DestroyWindow(tooltip_hwnd);
       tooltip_hwnd = nullptr;
     }
+    if (toast_hwnd != nullptr) {
+      ::SetWindowLongPtrW(toast_hwnd, GWLP_USERDATA, 0);
+      ::DestroyWindow(toast_hwnd);
+      toast_hwnd = nullptr;
+    }
     if (toolbar_hwnd != nullptr) {
       ::KillTimer(toolbar_hwnd, kDiscoveryTimerId);
       ::KillTimer(toolbar_hwnd, kSyncTimerId);
@@ -483,11 +500,13 @@ struct ScrcpyOverlayManager::CompanionSession {
       ::KillTimer(toolbar_hwnd, kDockPollTimerId);
       ::KillTimer(toolbar_hwnd, kDockAnimTimerId);
       ::KillTimer(toolbar_hwnd, kTipTimerId);
+      ::KillTimer(toolbar_hwnd, kToastTimerId);
       ::SetWindowLongPtrW(toolbar_hwnd, GWLP_USERDATA, 0);
       ::DestroyWindow(toolbar_hwnd);
       toolbar_hwnd = nullptr;
     }
     tip_visible = false;
+    toast_visible = false;
     scrcpy_hwnd = nullptr;
   }
 
@@ -524,6 +543,13 @@ struct ScrcpyOverlayManager::CompanionSession {
     const auto& def = kToolbarButtons[static_cast<size_t>(index)];
     const std::string action = def.action;
     if (action == "record" && is_recording) {
+      if (!recording_duration.empty()) {
+        return use_en
+                   ? (L"Recording " + recording_duration +
+                      L" - Click to Stop & Save")
+                   : (L"\u6B63\u5728\u5F55\u5C4F " + recording_duration +
+                      L" \u00B7 \u70B9\u51FB\u505C\u6B62\u5E76\u4FDD\u5B58");
+      }
       return use_en
                  ? L"Recording... Click to Stop & Save"
                  : L"\u6B63\u5728\u5F55\u5C4F \u00B7 \u70B9\u51FB\u505C\u6B62\u5E76\u4FDD\u5B58";
@@ -701,6 +727,161 @@ struct ScrcpyOverlayManager::CompanionSession {
     if (tip_visible && hovered_index >= 0) {
       ShowCustomTooltipForIndex(hovered_index);
     }
+  }
+
+  void HideToast() {
+    if (toolbar_hwnd != nullptr) {
+      ::KillTimer(toolbar_hwnd, kToastTimerId);
+    }
+    toast_visible = false;
+    if (toast_hwnd != nullptr && ::IsWindow(toast_hwnd)) {
+      ::ShowWindow(toast_hwnd, SW_HIDE);
+    }
+  }
+
+  void ShowToast(const std::string& utf8_message, bool is_error) {
+    if (toolbar_hwnd == nullptr || manager == nullptr ||
+        !manager->toast_class_registered_) {
+      return;
+    }
+    if (!RebindScrcpyWindowIfNeeded() || !::IsWindowVisible(scrcpy_hwnd) ||
+        ::IsIconic(scrcpy_hwnd)) {
+      return;
+    }
+    const std::wstring text = Utf8ToWide(utf8_message);
+    if (text.empty()) return;
+
+    HDC screen_dc = ::GetDC(nullptr);
+    const wchar_t* font_name =
+        (screen_dc != nullptr && FontExists(screen_dc, L"Microsoft YaHei UI"))
+            ? L"Microsoft YaHei UI"
+            : L"Segoe UI";
+    HFONT font = ::CreateFontW(
+        -ScalePx(12, dpi), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, font_name);
+    SIZE text_sz{120, 18};
+    if (screen_dc != nullptr) {
+      HGDIOBJ old_f = ::SelectObject(screen_dc, font);
+      ::GetTextExtentPoint32W(screen_dc, text.c_str(),
+                              static_cast<int>(text.size()), &text_sz);
+      ::SelectObject(screen_dc, old_f);
+      ::ReleaseDC(nullptr, screen_dc);
+    }
+    ::DeleteObject(font);
+
+    const int pad_left = ScalePx(14, dpi);
+    const int pad_right = ScalePx(12, dpi);
+    const int pad_y = ScalePx(7, dpi);
+    toast_width = (std::min)(ScalePx(360, dpi), text_sz.cx + pad_left + pad_right);
+    toast_height = text_sz.cy + pad_y * 2;
+    toast_text = text;
+    toast_is_error = is_error;
+
+    RECT vis_rc = GetVisualWindowRect(scrcpy_hwnd);
+    int tx = vis_rc.left + ((vis_rc.right - vis_rc.left) - toast_width) / 2;
+    int ty = vis_rc.bottom - toast_height - ScalePx(18, dpi);
+
+    HMONITOR monitor =
+        ::MonitorFromWindow(scrcpy_hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (::GetMonitorInfoW(monitor, &mi)) {
+      const RECT& work = mi.rcWork;
+      if (tx + toast_width > work.right - 8) tx = work.right - toast_width - 8;
+      if (tx < work.left + 8) tx = work.left + 8;
+      if (ty + toast_height > work.bottom - 8) {
+        ty = work.bottom - toast_height - 8;
+      }
+      if (ty < work.top + 8) ty = work.top + 8;
+    }
+
+    if (toast_hwnd == nullptr || !::IsWindow(toast_hwnd)) {
+      toast_hwnd = ::CreateWindowExW(
+          WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW |
+              WS_EX_NOACTIVATE,
+          kToastClassName, nullptr, WS_POPUP, tx, ty, toast_width, toast_height,
+          nullptr, nullptr, ::GetModuleHandleW(nullptr), this);
+      if (toast_hwnd == nullptr) return;
+    }
+
+    const DWORD corner_pref = DWMWCP_ROUND;
+    HRESULT hr = ::DwmSetWindowAttribute(
+        toast_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner_pref,
+        sizeof(corner_pref));
+    if (FAILED(hr)) {
+      const int r = ScalePx(8, dpi);
+      HRGN rgn = ::CreateRoundRectRgn(0, 0, toast_width + 1, toast_height + 1,
+                                      r, r);
+      ::SetWindowRgn(toast_hwnd, rgn, TRUE);
+    }
+
+    toast_visible = true;
+    ::SetWindowPos(toast_hwnd, HWND_TOPMOST, tx, ty, toast_width, toast_height,
+                   SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    ::ShowWindow(toast_hwnd, SW_SHOWNOACTIVATE);
+    ::InvalidateRect(toast_hwnd, nullptr, FALSE);
+    ::UpdateWindow(toast_hwnd);
+    ::SetTimer(toolbar_hwnd, kToastTimerId, is_error ? 3200 : 2100, nullptr);
+  }
+
+  void PaintToast(HDC hdc) const {
+    if (toast_width <= 0 || toast_height <= 0) return;
+
+    HDC mem_dc = ::CreateCompatibleDC(hdc);
+    HBITMAP bmp = ::CreateCompatibleBitmap(hdc, toast_width, toast_height);
+    HGDIOBJ old_bmp = ::SelectObject(mem_dc, bmp);
+
+    const bool dark = manager != nullptr && manager->is_dark_;
+    const COLORREF bg_color = dark ? RGB(20, 25, 34) : RGB(255, 255, 255);
+    const COLORREF border_color = dark ? RGB(64, 74, 92) : RGB(203, 213, 225);
+    const COLORREF fg_color = dark ? RGB(241, 245, 249) : RGB(30, 41, 59);
+    const COLORREF accent =
+        toast_is_error ? RGB(239, 68, 68) : RGB(16, 185, 129);
+
+    RECT client{0, 0, toast_width, toast_height};
+    HBRUSH bg_brush = ::CreateSolidBrush(bg_color);
+    ::FillRect(mem_dc, &client, bg_brush);
+    ::DeleteObject(bg_brush);
+
+    // Left status accent stripe
+    const int bar_w = (std::max)(3, ScalePx(4, dpi));
+    RECT accent_rc{0, 0, bar_w, toast_height};
+    HBRUSH acc_brush = ::CreateSolidBrush(accent);
+    ::FillRect(mem_dc, &accent_rc, acc_brush);
+    ::DeleteObject(acc_brush);
+
+    HPEN border_pen = ::CreatePen(PS_SOLID, 1, border_color);
+    HGDIOBJ old_pen = ::SelectObject(mem_dc, border_pen);
+    HGDIOBJ old_brush = ::SelectObject(mem_dc, ::GetStockObject(NULL_BRUSH));
+    ::Rectangle(mem_dc, 0, 0, toast_width, toast_height);
+    ::SelectObject(mem_dc, old_brush);
+    ::SelectObject(mem_dc, old_pen);
+    ::DeleteObject(border_pen);
+
+    const wchar_t* font_name =
+        FontExists(mem_dc, L"Microsoft YaHei UI") ? L"Microsoft YaHei UI"
+                                                  : L"Segoe UI";
+    HFONT font = ::CreateFontW(
+        -ScalePx(12, dpi), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, font_name);
+    HGDIOBJ old_font = ::SelectObject(mem_dc, font);
+    ::SetBkMode(mem_dc, TRANSPARENT);
+    ::SetTextColor(mem_dc, fg_color);
+    RECT text_rc{ScalePx(11, dpi), 0, toast_width - ScalePx(8, dpi),
+                 toast_height};
+    ::DrawTextW(mem_dc, toast_text.c_str(), static_cast<int>(toast_text.size()),
+                &text_rc,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
+                    DT_NOPREFIX);
+    ::SelectObject(mem_dc, old_font);
+    ::DeleteObject(font);
+
+    ::BitBlt(hdc, 0, 0, toast_width, toast_height, mem_dc, 0, 0, SRCCOPY);
+    ::SelectObject(mem_dc, old_bmp);
+    ::DeleteObject(bmp);
+    ::DeleteDC(mem_dc);
   }
 
   void UpdateRecordingPulseTimer() {
@@ -1208,6 +1389,11 @@ struct ScrcpyOverlayManager::CompanionSession {
     RebuildTooltips();
     SyncPositionAndVisibility();
     ::InvalidateRect(toolbar_hwnd, nullptr, FALSE);
+    const bool en = manager != nullptr && manager->is_english_;
+    ShowToast(always_on_top
+                  ? (en ? "Window pinned on top" : "\xE7\xAA\x97\xE5\x8F\xA3\xE5\xB7\xB2\xE7\xBD\xAE\xE9\xA1\xB6")
+                  : (en ? "Window unpinned" : "\xE5\xB7\xB2\xE5\x8F\x96\xE6\xB6\x88\xE7\xAA\x97\xE5\x8F\xA3\xE7\xBD\xAE\xE9\xA1\xB6"),
+              false);
   }
 
   void ToggleScreenOff() {
@@ -1438,9 +1624,13 @@ struct ScrcpyOverlayManager::CompanionSession {
 
 ScrcpyOverlayManager* ScrcpyOverlayManager::active_instance_ = nullptr;
 
-ScrcpyOverlayManager::ScrcpyOverlayManager(HWND main_window,
-                                           flutter::BinaryMessenger* messenger)
-    : main_window_(main_window) {
+ScrcpyOverlayManager::ScrcpyOverlayManager(
+    HWND main_window, flutter::BinaryMessenger* messenger,
+    MainWindowThemeCallback on_theme_changed,
+    MainWindowThemeCallback on_first_frame_ready)
+    : main_window_(main_window),
+      on_theme_changed_(std::move(on_theme_changed)),
+      on_first_frame_ready_(std::move(on_first_frame_ready)) {
   active_instance_ = this;
   taskbar_created_msg_ = ::RegisterWindowMessageW(L"TaskbarCreated");
 
@@ -1504,6 +1694,16 @@ ScrcpyOverlayManager::ScrcpyOverlayManager(HWND main_window,
   if (::RegisterClassExW(&tip_wc) != 0 ||
       ::GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
     tip_class_registered_ = true;
+  }
+
+  WNDCLASSEXW toast_wc{};
+  toast_wc.cbSize = sizeof(toast_wc);
+  toast_wc.lpfnWndProc = &ScrcpyOverlayManager::ToastWndProc;
+  toast_wc.hInstance = instance;
+  toast_wc.lpszClassName = kToastClassName;
+  if (::RegisterClassExW(&toast_wc) != 0 ||
+      ::GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
+    toast_class_registered_ = true;
   }
 
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -1655,9 +1855,65 @@ void ScrcpyOverlayManager::HandleMethodCall(
       auto it_dark = args->find(flutter::EncodableValue("isDark"));
       if (it_dark != args->end()) {
         if (const auto* b = std::get_if<bool>(&it_dark->second)) {
-          SetTheme(*b);
+          COLORREF bg_color = *b ? RGB(18, 20, 23) : RGB(248, 250, 252);
+          bool has_bg = false;
+          auto it_bg = args->find(flutter::EncodableValue("bgColor"));
+          if (it_bg != args->end()) {
+            uint64_t argb = 0;
+            if (const auto* v64 = std::get_if<int64_t>(&it_bg->second)) {
+              argb = static_cast<uint64_t>(*v64);
+              has_bg = true;
+            } else if (const auto* v32 = std::get_if<int32_t>(&it_bg->second)) {
+              argb = static_cast<uint64_t>(static_cast<uint32_t>(*v32));
+              has_bg = true;
+            }
+            if (has_bg) {
+              bg_color = RGB(static_cast<BYTE>((argb >> 16) & 0xFF),
+                             static_cast<BYTE>((argb >> 8) & 0xFF),
+                             static_cast<BYTE>(argb & 0xFF));
+            }
+          }
+          SetTheme(*b, has_bg, bg_color);
         }
       }
+    }
+    result->Success();
+    return;
+  }
+
+  if (method == "notifyFirstFrameReady") {
+    bool is_dark = is_dark_;
+    COLORREF bg_color =
+        is_dark ? RGB(18, 20, 23) : RGB(248, 250, 252);
+    bool has_bg = false;
+    if (args != nullptr) {
+      auto it_dark = args->find(flutter::EncodableValue("isDark"));
+      if (it_dark != args->end()) {
+        if (const auto* b = std::get_if<bool>(&it_dark->second)) {
+          is_dark = *b;
+          bg_color = is_dark ? RGB(18, 20, 23) : RGB(248, 250, 252);
+        }
+      }
+      auto it_bg = args->find(flutter::EncodableValue("bgColor"));
+      if (it_bg != args->end()) {
+        uint64_t argb = 0;
+        if (const auto* v64 = std::get_if<int64_t>(&it_bg->second)) {
+          argb = static_cast<uint64_t>(*v64);
+          has_bg = true;
+        } else if (const auto* v32 = std::get_if<int32_t>(&it_bg->second)) {
+          argb = static_cast<uint64_t>(static_cast<uint32_t>(*v32));
+          has_bg = true;
+        }
+        if (has_bg) {
+          bg_color = RGB(static_cast<BYTE>((argb >> 16) & 0xFF),
+                         static_cast<BYTE>((argb >> 8) & 0xFF),
+                         static_cast<BYTE>(argb & 0xFF));
+        }
+      }
+    }
+    SetTheme(is_dark, has_bg, bg_color);
+    if (on_first_frame_ready_) {
+      on_first_frame_ready_(is_dark, bg_color);
     }
     result->Success();
     return;
@@ -1698,6 +1954,7 @@ void ScrcpyOverlayManager::HandleMethodCall(
     if (args != nullptr) {
       std::string session_id;
       bool is_recording = false;
+      std::string duration_text;
       auto it_id = args->find(flutter::EncodableValue("sessionId"));
       if (it_id != args->end()) {
         if (const auto* s = std::get_if<std::string>(&it_id->second)) {
@@ -1710,11 +1967,54 @@ void ScrcpyOverlayManager::HandleMethodCall(
           is_recording = *b;
         }
       }
+      auto it_dur = args->find(flutter::EncodableValue("duration"));
+      if (it_dur != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it_dur->second)) {
+          duration_text = *s;
+        }
+      }
       if (!session_id.empty()) {
-        SetRecordingState(session_id, is_recording);
+        SetRecordingState(session_id, is_recording, duration_text);
       }
     }
     result->Success();
+    return;
+  }
+
+  if (method == "showSessionToast") {
+    if (args != nullptr) {
+      std::string session_id;
+      std::string message;
+      bool is_error = false;
+      auto it_id = args->find(flutter::EncodableValue("sessionId"));
+      if (it_id != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it_id->second)) {
+          session_id = *s;
+        }
+      }
+      auto it_msg = args->find(flutter::EncodableValue("message"));
+      if (it_msg != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it_msg->second)) {
+          message = *s;
+        }
+      }
+      auto it_err = args->find(flutter::EncodableValue("isError"));
+      if (it_err != args->end()) {
+        if (const auto* b = std::get_if<bool>(&it_err->second)) {
+          is_error = *b;
+        }
+      }
+      if (!session_id.empty() && !message.empty()) {
+        ShowSessionToast(session_id, message, is_error);
+      }
+    }
+    result->Success();
+    return;
+  }
+
+  if (method == "tileActiveWindows") {
+    const int tiled = TileActiveWindows();
+    result->Success(flutter::EncodableValue(tiled));
     return;
   }
 
@@ -1913,15 +2213,33 @@ void ScrcpyOverlayManager::DetachSession(const std::string& session_id) {
   sessions_.erase(session_id);
 }
 
-void ScrcpyOverlayManager::SetTheme(bool is_dark) {
-  if (is_dark_ == is_dark) return;
+void ScrcpyOverlayManager::SetTheme(bool is_dark, bool has_bg_color,
+                                    COLORREF bg_color) {
+  const COLORREF effective_bg =
+      has_bg_color ? bg_color
+                   : (is_dark ? RGB(18, 20, 23) : RGB(248, 250, 252));
+  const bool dark_changed = (is_dark_ != is_dark);
+  const bool bg_changed =
+      (!has_main_bg_color_ || main_bg_color_ != effective_bg);
+
   is_dark_ = is_dark;
+  has_main_bg_color_ = true;
+  main_bg_color_ = effective_bg;
+
+  if ((dark_changed || bg_changed) && on_theme_changed_) {
+    on_theme_changed_(is_dark_, effective_bg);
+  }
+
+  if (!dark_changed) return;
   for (const auto& kv : sessions_) {
     if (kv.second->toolbar_hwnd != nullptr) {
       ::InvalidateRect(kv.second->toolbar_hwnd, nullptr, FALSE);
     }
     if (kv.second->tip_visible && kv.second->tooltip_hwnd != nullptr) {
       ::InvalidateRect(kv.second->tooltip_hwnd, nullptr, FALSE);
+    }
+    if (kv.second->toast_visible && kv.second->toast_hwnd != nullptr) {
+      ::InvalidateRect(kv.second->toast_hwnd, nullptr, FALSE);
     }
   }
 }
@@ -1934,17 +2252,146 @@ void ScrcpyOverlayManager::SetLocale(bool is_english) {
   }
 }
 
-void ScrcpyOverlayManager::SetRecordingState(const std::string& session_id,
-                                             bool is_recording) {
+void ScrcpyOverlayManager::SetRecordingState(
+    const std::string& session_id, bool is_recording,
+    const std::string& duration_text) {
   auto it = sessions_.find(session_id);
   if (it == sessions_.end()) return;
-  if (it->second->is_recording == is_recording) return;
-  it->second->is_recording = is_recording;
-  it->second->UpdateRecordingPulseTimer();
-  it->second->RebuildTooltips();
-  if (it->second->toolbar_hwnd != nullptr) {
-    ::InvalidateRect(it->second->toolbar_hwnd, nullptr, FALSE);
+  auto* s = it->second.get();
+  const bool state_changed = (s->is_recording != is_recording);
+  const std::wstring wide_dur = is_recording ? Utf8ToWide(duration_text)
+                                             : std::wstring();
+  const bool dur_changed = (s->recording_duration != wide_dur);
+  if (!state_changed && !dur_changed) return;
+
+  s->is_recording = is_recording;
+  s->recording_duration = wide_dur;
+  if (state_changed) {
+    s->UpdateRecordingPulseTimer();
+    if (s->toolbar_hwnd != nullptr) {
+      ::InvalidateRect(s->toolbar_hwnd, nullptr, FALSE);
+    }
   }
+  s->RebuildTooltips();
+}
+
+void ScrcpyOverlayManager::ShowSessionToast(const std::string& session_id,
+                                            const std::string& message,
+                                            bool is_error) {
+  auto it = sessions_.find(session_id);
+  if (it == sessions_.end()) return;
+  it->second->ShowToast(message, is_error);
+}
+
+int ScrcpyOverlayManager::TileActiveWindows() {
+  std::vector<CompanionSession*> active;
+  for (const auto& kv : sessions_) {
+    auto* s = kv.second.get();
+    if (s->RebindScrcpyWindowIfNeeded() && ::IsWindowVisible(s->scrcpy_hwnd)) {
+      active.push_back(s);
+    }
+  }
+  if (active.empty()) return 0;
+
+  std::sort(active.begin(), active.end(),
+            [](const CompanionSession* a, const CompanionSession* b) {
+              return a->session_id < b->session_id;
+            });
+
+  // Undock & un-minimize all participating sessions first.
+  for (auto* s : active) {
+    if (s->toolbar_hwnd != nullptr) {
+      ::KillTimer(s->toolbar_hwnd, kDockAnimTimerId);
+    }
+    s->anim_active = false;
+    s->HidePeekIndicator();
+    s->dock_state = CompanionSession::TopDockState::kNormal;
+    s->hover_leave_tick = 0;
+    s->ReleaseDockTopmostIfTemporary();
+    if (::IsIconic(s->scrcpy_hwnd)) {
+      ::ShowWindow(s->scrcpy_hwnd, SW_RESTORE);
+    }
+  }
+
+  HMONITOR monitor =
+      ::MonitorFromWindow(active.front()->scrcpy_hwnd, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(mi);
+  if (!::GetMonitorInfoW(monitor, &mi)) return 0;
+  const RECT& work = mi.rcWork;
+  const int work_w = work.right - work.left;
+  const int work_h = work.bottom - work.top;
+  if (work_w <= 200 || work_h <= 200) return 0;
+
+  const UINT ref_dpi = GetWindowDpiSafe(active.front()->scrcpy_hwnd);
+  const int outer_pad = ScalePx(20, ref_dpi);
+  const int slot_gap = ScalePx(14, ref_dpi);
+  const int tb_gap = ScalePx(6, ref_dpi);
+
+  struct TileSlot {
+    CompanionSession* session;
+    double aspect;
+    int tb_reserve;
+    int win_w;
+    int win_h;
+  };
+  std::vector<TileSlot> slots;
+  slots.reserve(active.size());
+
+  for (auto* s : active) {
+    RECT rc{};
+    double aspect = 0.48;
+    if (::GetWindowRect(s->scrcpy_hwnd, &rc)) {
+      const int cw = rc.right - rc.left;
+      const int ch = rc.bottom - rc.top;
+      if (cw > 80 && ch > 80) {
+        aspect = static_cast<double>(cw) / static_cast<double>(ch);
+        if (aspect < 0.36) aspect = 0.36;
+        if (aspect > 2.2) aspect = 2.2;
+      }
+    }
+    const int reserve = s->show_toolbar ? (s->toolbar_width + tb_gap) : 0;
+    slots.push_back(TileSlot{s, aspect, reserve, 0, 0});
+  }
+
+  int target_h = static_cast<int>(work_h * 0.82);
+  if (target_h > work_h - outer_pad * 2) target_h = work_h - outer_pad * 2;
+  if (target_h < 320) target_h = 320;
+
+  int total_fixed = slot_gap * static_cast<int>(slots.size() - 1);
+  double aspect_sum = 0.0;
+  for (const auto& sl : slots) {
+    total_fixed += sl.tb_reserve;
+    aspect_sum += sl.aspect;
+  }
+
+  const int avail_w = work_w - outer_pad * 2 - total_fixed;
+  if (avail_w > 120 && aspect_sum > 0.01) {
+    const int max_h_for_width = static_cast<int>(avail_w / aspect_sum);
+    if (max_h_for_width < target_h) {
+      target_h = (std::max)(280, max_h_for_width);
+    }
+  }
+
+  int total_row_w = slot_gap * static_cast<int>(slots.size() - 1);
+  for (auto& sl : slots) {
+    sl.win_h = target_h;
+    sl.win_w = (std::max)(180, static_cast<int>(target_h * sl.aspect));
+    total_row_w += sl.win_w + sl.tb_reserve;
+  }
+
+  int cur_x = work.left + (std::max)(outer_pad, (work_w - total_row_w) / 2);
+  const int cur_y = work.top + (std::max)(outer_pad, (work_h - target_h) / 2);
+
+  for (auto& sl : slots) {
+    HWND z_after = sl.session->always_on_top ? HWND_TOPMOST : HWND_TOP;
+    ::SetWindowPos(sl.session->scrcpy_hwnd, z_after, cur_x, cur_y, sl.win_w,
+                   sl.win_h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    sl.session->SyncPositionAndVisibility();
+    cur_x += sl.win_w + sl.tb_reserve + slot_gap;
+  }
+
+  return static_cast<int>(slots.size());
 }
 
 void ScrcpyOverlayManager::SetAutoHideTopEdge(const std::string& session_id,
@@ -2498,6 +2945,7 @@ void CALLBACK ScrcpyOverlayManager::WinEventProc(HWINEVENTHOOK hook,
       s->scrcpy_hwnd = nullptr;
       s->HidePeekIndicator();
       s->HideCustomTooltip();
+      s->HideToast();
       if (s->toolbar_hwnd != nullptr) {
         ::ShowWindow(s->toolbar_hwnd, SW_HIDE);
       }
@@ -2581,6 +3029,10 @@ LRESULT CALLBACK ScrcpyOverlayManager::ToolbarWndProc(HWND hwnd, UINT message,
         if (s->hovered_index >= 0) {
           s->ShowCustomTooltipForIndex(s->hovered_index);
         }
+        return 0;
+      }
+      if (wparam == kToastTimerId) {
+        s->HideToast();
         return 0;
       }
       break;
@@ -2701,6 +3153,40 @@ LRESULT CALLBACK ScrcpyOverlayManager::TooltipWndProc(HWND hwnd, UINT message,
       PAINTSTRUCT ps{};
       HDC hdc = ::BeginPaint(hwnd, &ps);
       s->PaintTooltip(hdc);
+      ::EndPaint(hwnd, &ps);
+      return 0;
+    }
+    default:
+      break;
+  }
+  return ::DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+LRESULT CALLBACK ScrcpyOverlayManager::ToastWndProc(HWND hwnd, UINT message,
+                                                    WPARAM wparam,
+                                                    LPARAM lparam) {
+  if (message == WM_NCCREATE) {
+    auto* cs = reinterpret_cast<CREATESTRUCTW*>(lparam);
+    ::SetWindowLongPtrW(hwnd, GWLP_USERDATA,
+                        reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+    return TRUE;
+  }
+
+  auto* s = reinterpret_cast<CompanionSession*>(
+      ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (s == nullptr) {
+    return ::DefWindowProcW(hwnd, message, wparam, lparam);
+  }
+
+  switch (message) {
+    case WM_MOUSEACTIVATE:
+      return MA_NOACTIVATE;
+    case WM_ERASEBKGND:
+      return 1;
+    case WM_PAINT: {
+      PAINTSTRUCT ps{};
+      HDC hdc = ::BeginPaint(hwnd, &ps);
+      s->PaintToast(hdc);
       ::EndPaint(hwnd, &ps);
       return 0;
     }

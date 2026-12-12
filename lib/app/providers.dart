@@ -21,6 +21,10 @@ final appSettingsStoreProvider = Provider<AppSettingsStore>((ref) {
   return AppSettingsStore();
 });
 
+/// Preloaded settings injected before `runApp()` so frame 1 renders with the
+/// user's exact theme, accent color, and locale without any flash.
+final initialAppSettingsProvider = Provider<AppSettings?>((ref) => null);
+
 final runtimeManagerProvider = Provider<RuntimeManager>((ref) {
   return const RuntimeManager();
 });
@@ -32,6 +36,8 @@ final binaryManagerProvider = Provider<BinaryManager>((ref) {
 class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
   @override
   Future<AppSettings> build() async {
+    final preloaded = ref.read(initialAppSettingsProvider);
+    if (preloaded != null) return preloaded;
     return ref.read(appSettingsStoreProvider).load();
   }
 
@@ -175,6 +181,14 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     final current = state.value ?? const AppSettings();
     if (current.hasSeenMirrorGuide) return;
     final updated = current.copyWith(hasSeenMirrorGuide: true);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setAutoReconnectMirror(bool enabled) async {
+    final current = state.value ?? const AppSettings();
+    if (current.autoReconnectMirror == enabled) return;
+    final updated = current.copyWith(autoReconnectMirror: enabled);
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
   }
