@@ -2,8 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fscrcpy/core/adb/adb_cli_runner.dart';
 import 'package:fscrcpy/core/binary/binary_info.dart';
 import 'package:fscrcpy/core/binary/runtime_manager.dart';
+import 'package:fscrcpy/core/scrcpy/mirror_driver.dart';
 import 'package:fscrcpy/core/scrcpy/scrcpy_error_diagnoser.dart';
 import 'package:fscrcpy/core/scrcpy/scrcpy_launch_config.dart';
+import 'package:fscrcpy/core/storage/app_settings_store.dart';
+import 'package:fscrcpy/features/mirroring/mirror_session_notifier.dart';
 
 void main() {
   group('ScrcpyArgsBuilder', () {
@@ -153,6 +156,59 @@ adb-R3CN10ABCDE-xyz\t_adb-tls-connect._tcp\t192.168.1.25:42105
       expect(services[0].serviceName, 'fscrcpy-abc123');
       expect(services[0].address, '192.168.1.25:38911');
       expect(services[1].isConnect, isTrue);
+    });
+  });
+
+  group('MirrorSessionRecord.hasConfigDrift & AppSettings', () {
+    test('detects launch-affecting config drift but ignores window geometry',
+        () {
+      final base = ScrcpyLaunchConfig.dailyDev();
+      final record = MirrorSessionRecord(
+        sessionId: 's1',
+        deviceUid: 'uid1',
+        deviceSerial: 'ser1',
+        deviceName: 'Pixel',
+        config: base,
+        state: MirrorSessionState.running,
+        startedAt: DateTime(2026),
+        mouseBindPreset: ScrcpyMouseBindPreset.standard,
+      );
+
+      // Geometry / auto-hide / rememberWindowBounds changes should NOT trigger restart.
+      final geometryOnly = base.copyWith(
+        savedWindowX: 120,
+        savedWindowY: 80,
+        savedWindowWidth: 400,
+        savedWindowHeight: 820,
+        autoHideOnTopEdge: false,
+        rememberWindowBounds: false,
+      );
+      expect(
+        record.hasConfigDrift(geometryOnly, ScrcpyMouseBindPreset.standard),
+        isFalse,
+      );
+
+      // Bitrate / FPS / codec / mouse-bind changes SHOULD trigger hot-restart prompt.
+      expect(
+        record.hasConfigDrift(
+          base.copyWith(videoBitRateMbps: 16),
+          ScrcpyMouseBindPreset.standard,
+        ),
+        isTrue,
+      );
+      expect(
+        record.hasConfigDrift(base, ScrcpyMouseBindPreset.recentsOnMiddle),
+        isTrue,
+      );
+    });
+
+    test('persists autoReconnectMirror in AppSettings JSON round-trip', () {
+      const enabled = AppSettings(autoReconnectMirror: true);
+      final restored = AppSettings.fromJson(enabled.toJson());
+      expect(restored.autoReconnectMirror, isTrue);
+
+      final defaulted = AppSettings.fromJson(const <String, dynamic>{});
+      expect(defaulted.autoReconnectMirror, isFalse);
     });
   });
 }

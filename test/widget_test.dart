@@ -9,7 +9,8 @@ import 'package:fscrcpy/features/devices/device_registry_notifier.dart';
 
 class _FakeAppSettingsNotifier extends AppSettingsNotifier {
   @override
-  Future<AppSettings> build() async => const AppSettings();
+  Future<AppSettings> build() async =>
+      const AppSettings(language: AppLanguage.zh);
 }
 
 class _FakeEnvironmentNotifier extends EnvironmentStatusNotifier {
