@@ -42,11 +42,13 @@ class ScrcpyOverlayManager {
 
   void AttachSession(const std::string& session_id, DWORD pid,
                      bool always_on_top, bool is_dark, bool show_toolbar,
-                     bool is_recording, bool is_screen_off);
+                     bool is_recording, bool is_screen_off,
+                     bool auto_hide_top_edge);
   void DetachSession(const std::string& session_id);
   void SetTheme(bool is_dark);
   void SetLocale(bool is_english);
   void SetRecordingState(const std::string& session_id, bool is_recording);
+  void SetAutoHideTopEdge(const std::string& session_id, bool enabled);
   void ToggleScreenOff(const std::string& session_id);
   void TriggerScreenshotFeedback(const std::string& session_id,
                                  const std::string& phase);
@@ -78,16 +80,21 @@ class ScrcpyOverlayManager {
                                     DWORD event_thread, DWORD event_time);
   static LRESULT CALLBACK ToolbarWndProc(HWND hwnd, UINT message, WPARAM wparam,
                                          LPARAM lparam);
+  static LRESULT CALLBACK TooltipWndProc(HWND hwnd, UINT message, WPARAM wparam,
+                                         LPARAM lparam);
 
   static ScrcpyOverlayManager* active_instance_;
 
   HWND main_window_ = nullptr;
+  HWINEVENTHOOK foreground_hook_ = nullptr;
   HICON app_icon_big_ = nullptr;
   HICON app_icon_small_ = nullptr;
   bool is_dark_ = false;
   bool is_english_ = false;
   bool class_registered_ = false;
   bool flash_class_registered_ = false;
+  bool peek_class_registered_ = false;
+  bool tip_class_registered_ = false;
   bool tray_icon_added_ = false;
   bool hidden_in_tray_ = false;
   UINT taskbar_created_msg_ = 0;

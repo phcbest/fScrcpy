@@ -20,11 +20,15 @@ namespace {
 
 constexpr wchar_t kToolbarClassName[] = L"FSCRCPY_COMPANION_TOOLBAR";
 constexpr wchar_t kFlashClassName[] = L"FSCRCPY_SHUTTER_FLASH";
+constexpr wchar_t kPeekClassName[] = L"FSCRCPY_DOCK_PEEK";
+constexpr wchar_t kTipClassName[] = L"FSCRCPY_TOOLBAR_TIP";
 constexpr UINT_PTR kDiscoveryTimerId = 1;
 constexpr UINT_PTR kSyncTimerId = 2;
 constexpr UINT_PTR kPulseTimerId = 3;
 constexpr UINT_PTR kFlashTimerId = 4;
-constexpr UINT_PTR kScreenshotBadgeTimerId = 5;
+constexpr UINT_PTR kDockPollTimerId = 6;
+constexpr UINT_PTR kDockAnimTimerId = 7;
+constexpr UINT_PTR kTipTimerId = 8;
 constexpr int kMaxDiscoveryAttempts = 120;
 constexpr UINT kTrayCallbackMsg = WM_APP + 101;
 constexpr UINT kRecordExitedMsg = WM_APP + 102;
@@ -32,6 +36,10 @@ constexpr UINT kTrayIconId = 1;
 constexpr UINT kTrayCmdShow = 1001;
 constexpr UINT kTrayCmdExit = 1002;
 constexpr UINT kTrayCmdHide = 1003;
+
+#ifndef DWMWA_CLOAKED
+#define DWMWA_CLOAKED 14
+#endif
 
 #ifndef DWMWA_WINDOW_CORNER_PREFERENCE
 #define DWMWA_WINDOW_CORNER_PREFERENCE 33
@@ -50,18 +58,28 @@ struct ToolbarButtonDef {
   bool is_danger;
 };
 
-constexpr std::array<ToolbarButtonDef, 13> kToolbarButtons = {{
-    {"back", L"\xE72B", L"\u8FD4\u56DE", L"Back", false, false},
-    {"home", L"\xE80F", L"\u4E3B\u9875", L"Home", false, false},
-    {"recent", L"\xE7C4", L"\u6700\u8FD1\u5E94\u7528", L"Recents", false,
-     false},
-    {"volume_up", L"\xE710", L"\u97F3\u91CF +", L"Volume +", true, false},
-    {"volume_down", L"\xE738", L"\u97F3\u91CF -", L"Volume -", false, false},
-    {"power", L"\xE7E8", L"\u7535\u6E90 / \u4EAE\u606F\u5C4F",
-     L"Power / Wake", false, false},
+constexpr std::array<ToolbarButtonDef, 14> kToolbarButtons = {{
+    {"back", L"\xE72B",
+     L"\u8FD4\u56DE\uFF08\u9F20\u6807\u53F3\u952E / Alt+B\uFF09",
+     L"Back (Right-Click / Alt+B)", false, false},
+    {"home", L"\xE80F",
+     L"\u4E3B\u9875\uFF08\u9F20\u6807\u4E2D\u952E / Alt+H\uFF09",
+     L"Home (Middle-Click / Alt+H)", false, false},
+    {"recent", L"\xE7C4",
+     L"\u591A\u4EFB\u52A1\uFF08Shift+\u53F3\u952E / \u4FA7\u952E4 / Alt+S\uFF09",
+     L"Recents (Shift+Right / Side 4 / Alt+S)", false, false},
+    {"notifications", L"\xEA8F",
+     L"\u4E0B\u62C9\u901A\u77E5\u680F\uFF08Shift+\u4E2D\u952E / \u4FA7\u952E5 / Alt+N\uFF09",
+     L"Expand Notifications (Shift+Middle / Side 5 / Alt+N)", false, false},
+    {"volume_up", L"\xE710", L"\u97F3\u91CF + (Alt+\u2191)",
+     L"Volume + (Alt+Up)", true, false},
+    {"volume_down", L"\xE738", L"\u97F3\u91CF - (Alt+\u2193)",
+     L"Volume - (Alt+Down)", false, false},
+    {"power", L"\xE7E8", L"\u7535\u6E90 / \u4EAE\u606F\u5C4F (Alt+P)",
+     L"Power / Wake (Alt+P)", false, false},
     {"toggle_screen_off", L"\xE708",
-     L"\u7184\u5C4F\u6295\u5C4F\uFF08\u4EC5\u5173\u624B\u673A\u5C4F\u5E55\uFF09",
-     L"Turn Phone Screen Off (Keep Mirroring)", false, false},
+     L"\u7184\u5C4F\u6295\u5C4F\uFF08Alt+O \u7184\u5C4F / Alt+Shift+O \u4EAE\u5C4F\uFF09",
+     L"Turn Phone Screen Off (Alt+O / Alt+Shift+O)", false, false},
     {"screenshot", L"\xE722", L"\u4E00\u952E\u622A\u56FE", L"Screenshot", true,
      false},
     {"record", L"\xE714", L"\u5F00\u59CB\u5F55\u5C4F",
@@ -108,6 +126,50 @@ RECT GetVisualWindowRect(HWND hwnd) {
   }
   ::GetWindowRect(hwnd, &rect);
   return rect;
+}
+
+bool IsWindowCloaked(HWND hwnd) {
+  DWORD cloaked = 0;
+  HRESULT hr = ::DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked,
+                                       sizeof(cloaked));
+  return SUCCEEDED(hr) && cloaked != 0;
+}
+
+bool IsToolbarAreaCoveredAbove(HWND scrcpy_hwnd, const RECT& toolbar_rc,
+                               HWND self_toolbar, HWND self_flash,
+                               HWND self_peek, HWND self_tooltip) {
+  const LONG tb_w = toolbar_rc.right - toolbar_rc.left;
+  const LONG tb_h = toolbar_rc.bottom - toolbar_rc.top;
+  const LONG tb_area = tb_w * tb_h;
+  if (tb_area <= 0) return false;
+
+  for (HWND upper = ::GetWindow(scrcpy_hwnd, GW_HWNDPREV); upper != nullptr;
+       upper = ::GetWindow(upper, GW_HWNDPREV)) {
+    if (upper == self_toolbar || upper == self_flash || upper == self_peek ||
+        upper == self_tooltip) {
+      continue;
+    }
+    if (!::IsWindowVisible(upper) || ::IsIconic(upper) ||
+        IsWindowCloaked(upper)) {
+      continue;
+    }
+    const LONG_PTR ex = ::GetWindowLongPtrW(upper, GWL_EXSTYLE);
+    // Ignore click-through overlays, tooltips, and invisible helper tool windows.
+    if ((ex & WS_EX_TRANSPARENT) != 0 || (ex & WS_EX_TOOLWINDOW) != 0) {
+      continue;
+    }
+
+    RECT upper_rc = GetVisualWindowRect(upper);
+    RECT inter{};
+    if (::IntersectRect(&inter, &toolbar_rc, &upper_rc)) {
+      const LONG inter_area =
+          (inter.right - inter.left) * (inter.bottom - inter.top);
+      if (inter_area * 100 >= tb_area * 40) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 struct FindWindowContext {
@@ -262,17 +324,20 @@ std::vector<wchar_t> BuildEnvironmentWithAdb(const std::wstring& adb_path) {
   return block;
 }
 
+std::mutex& ConsoleCtrlMutex() {
+  static std::mutex m;
+  return m;
+}
+
 bool SendCtrlCToPid(DWORD pid) {
+  std::lock_guard<std::mutex> lock(ConsoleCtrlMutex());
   ::FreeConsole();
   if (!::AttachConsole(pid)) {
     return false;
   }
   ::SetConsoleCtrlHandler(nullptr, TRUE);
   BOOL sent = ::GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0);
-  if (!sent) {
-    sent = ::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid);
-  }
-  ::Sleep(40);
+  ::Sleep(60);
   ::FreeConsole();
   ::SetConsoleCtrlHandler(nullptr, FALSE);
   return sent != FALSE;
@@ -340,17 +405,44 @@ struct ScrcpyOverlayManager::CompanionSession {
   bool show_toolbar = true;
   bool is_recording = false;
   bool is_screen_off = false;
+  bool auto_hide_top_edge = true;
   bool rec_pulse_on = true;
   bool icon_applied = false;
   int discovery_attempts = 0;
 
-  enum class ScreenshotFeedbackState { kIdle, kCapturing, kSuccess, kError };
-  ScreenshotFeedbackState screenshot_state = ScreenshotFeedbackState::kIdle;
   int flash_step = 0;
+
+  // Custom theme-aware floating tooltip bubble state.
+  bool tip_visible = false;
+  int tip_index = -1;
+  int tip_width = 0;
+  int tip_height = 0;
+  std::wstring tip_text;
+
+  // Classic QQ-style top-edge auto-hide state machine.
+  enum class TopDockState { kNormal, kDockedExpanded, kAutoHidden };
+  TopDockState dock_state = TopDockState::kNormal;
+  bool dock_forced_topmost = false;
+  bool hidden_while_foreground = false;
+  DWORD hover_leave_tick = 0;
+  int docked_x = 0;
+  int docked_y = 0;
+  int hidden_y = 0;
+  int docked_w = 0;
+  int docked_h = 0;
+  int docked_vis_left = 0;
+  int docked_vis_w = 0;
+  int docked_work_top = 0;
+  int anim_start_y = 0;
+  int anim_target_y = 0;
+  int anim_step = 0;
+  bool anim_hiding = false;
+  bool anim_active = false;
 
   HWND scrcpy_hwnd = nullptr;
   HWND toolbar_hwnd = nullptr;
   HWND flash_hwnd = nullptr;
+  HWND peek_bar_hwnd = nullptr;
   HWND tooltip_hwnd = nullptr;
   HWINEVENTHOOK event_hook = nullptr;
 
@@ -374,17 +466,28 @@ struct ScrcpyOverlayManager::CompanionSession {
       ::DestroyWindow(flash_hwnd);
       flash_hwnd = nullptr;
     }
+    if (peek_bar_hwnd != nullptr) {
+      ::DestroyWindow(peek_bar_hwnd);
+      peek_bar_hwnd = nullptr;
+    }
+    if (tooltip_hwnd != nullptr) {
+      ::SetWindowLongPtrW(tooltip_hwnd, GWLP_USERDATA, 0);
+      ::DestroyWindow(tooltip_hwnd);
+      tooltip_hwnd = nullptr;
+    }
     if (toolbar_hwnd != nullptr) {
       ::KillTimer(toolbar_hwnd, kDiscoveryTimerId);
       ::KillTimer(toolbar_hwnd, kSyncTimerId);
       ::KillTimer(toolbar_hwnd, kPulseTimerId);
       ::KillTimer(toolbar_hwnd, kFlashTimerId);
-      ::KillTimer(toolbar_hwnd, kScreenshotBadgeTimerId);
+      ::KillTimer(toolbar_hwnd, kDockPollTimerId);
+      ::KillTimer(toolbar_hwnd, kDockAnimTimerId);
+      ::KillTimer(toolbar_hwnd, kTipTimerId);
       ::SetWindowLongPtrW(toolbar_hwnd, GWLP_USERDATA, 0);
       ::DestroyWindow(toolbar_hwnd);
       toolbar_hwnd = nullptr;
     }
-    tooltip_hwnd = nullptr;
+    tip_visible = false;
     scrcpy_hwnd = nullptr;
   }
 
@@ -393,10 +496,10 @@ struct ScrcpyOverlayManager::CompanionSession {
     separator_ys.clear();
 
     const int pad_x = ScalePx(5, dpi);
-    const int pad_y = ScalePx(6, dpi);
-    const int btn_size = ScalePx(32, dpi);
-    const int gap = ScalePx(3, dpi);
-    const int sep_gap = ScalePx(8, dpi);
+    const int pad_y = ScalePx(5, dpi);
+    const int btn_size = ScalePx(30, dpi);
+    const int gap = ScalePx(2, dpi);
+    const int sep_gap = ScalePx(7, dpi);
 
     toolbar_width = btn_size + pad_x * 2;
     int y = pad_y;
@@ -413,57 +516,190 @@ struct ScrcpyOverlayManager::CompanionSession {
     toolbar_height = y - gap + pad_y;
   }
 
-  void RebuildTooltips() {
-    if (toolbar_hwnd == nullptr) return;
-    if (tooltip_hwnd == nullptr) {
-      tooltip_hwnd = ::CreateWindowExW(
-          WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr,
-          WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, CW_USEDEFAULT,
-          CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, toolbar_hwnd, nullptr,
-          ::GetModuleHandleW(nullptr), nullptr);
-      if (tooltip_hwnd != nullptr) {
-        ::SendMessageW(tooltip_hwnd, TTM_SETDELAYTIME, TTDT_INITIAL, 300);
-        ::SendMessageW(tooltip_hwnd, TTM_SETDELAYTIME, TTDT_AUTOPOP, 5000);
-      }
+  std::wstring GetTooltipTextForIndex(int index) const {
+    if (index < 0 || index >= static_cast<int>(kToolbarButtons.size())) {
+      return std::wstring();
     }
-    if (tooltip_hwnd == nullptr) return;
-
-    for (UINT i = 0; i < static_cast<UINT>(kToolbarButtons.size()); ++i) {
-      TTTOOLINFOW del_ti{};
-      del_ti.cbSize = sizeof(del_ti);
-      del_ti.hwnd = toolbar_hwnd;
-      del_ti.uId = i + 1;
-      ::SendMessageW(tooltip_hwnd, TTM_DELTOOLW, 0,
-                     reinterpret_cast<LPARAM>(&del_ti));
-    }
-
     const bool use_en = manager != nullptr && manager->is_english_;
-    for (size_t i = 0; i < button_rects.size(); ++i) {
-      TTTOOLINFOW ti{};
-      ti.cbSize = sizeof(ti);
-      ti.uFlags = TTF_SUBCLASS;
-      ti.hwnd = toolbar_hwnd;
-      ti.uId = static_cast<UINT_PTR>(i + 1);
-      ti.rect = button_rects[i];
-      const wchar_t* tip = use_en ? kToolbarButtons[i].tooltip_en
-                                  : kToolbarButtons[i].tooltip_zh;
-      const std::string action = kToolbarButtons[i].action;
-      if (action == "record" && is_recording) {
-        tip = use_en
-                  ? L"Recording... Click to Stop & Save"
-                  : L"\u6B63\u5728\u5F55\u5C4F \u00B7 \u70B9\u51FB\u505C\u6B62\u5E76\u4FDD\u5B58";
-      } else if (action == "toggle_topmost" && always_on_top) {
-        tip = use_en
-                  ? L"Pinned on Top - Click to Unpin"
-                  : L"\u5DF2\u7F6E\u9876 \u00B7 \u70B9\u51FB\u53D6\u6D88\u7F6E\u9876";
-      } else if (action == "toggle_screen_off" && is_screen_off) {
-        tip = use_en
-                  ? L"Phone Screen Off - Click to Wake Screen"
-                  : L"\u624B\u673A\u5DF2\u7184\u5C4F \u00B7 \u70B9\u51FB\u70B9\u4EAE\u5C4F\u5E55";
+    const auto& def = kToolbarButtons[static_cast<size_t>(index)];
+    const std::string action = def.action;
+    if (action == "record" && is_recording) {
+      return use_en
+                 ? L"Recording... Click to Stop & Save"
+                 : L"\u6B63\u5728\u5F55\u5C4F \u00B7 \u70B9\u51FB\u505C\u6B62\u5E76\u4FDD\u5B58";
+    }
+    if (action == "toggle_topmost" && always_on_top) {
+      return use_en
+                 ? L"Pinned on Top - Click to Unpin"
+                 : L"\u5DF2\u7F6E\u9876 \u00B7 \u70B9\u51FB\u53D6\u6D88\u7F6E\u9876";
+    }
+    if (action == "toggle_screen_off" && is_screen_off) {
+      return use_en
+                 ? L"Phone Screen Off - Click to Wake Screen"
+                 : L"\u624B\u673A\u5DF2\u7184\u5C4F \u00B7 \u70B9\u51FB\u70B9\u4EAE\u5C4F\u5E55";
+    }
+    return use_en ? def.tooltip_en : def.tooltip_zh;
+  }
+
+  void HideCustomTooltip() {
+    if (toolbar_hwnd != nullptr) {
+      ::KillTimer(toolbar_hwnd, kTipTimerId);
+    }
+    tip_visible = false;
+    tip_index = -1;
+    if (tooltip_hwnd != nullptr && ::IsWindow(tooltip_hwnd)) {
+      ::ShowWindow(tooltip_hwnd, SW_HIDE);
+    }
+  }
+
+  void ShowCustomTooltipForIndex(int index) {
+    if (toolbar_hwnd == nullptr || !::IsWindowVisible(toolbar_hwnd) ||
+        manager == nullptr || !manager->tip_class_registered_) {
+      return;
+    }
+    if (index < 0 || index >= static_cast<int>(button_rects.size())) {
+      HideCustomTooltip();
+      return;
+    }
+
+    const std::wstring text = GetTooltipTextForIndex(index);
+    if (text.empty()) {
+      HideCustomTooltip();
+      return;
+    }
+
+    HDC screen_dc = ::GetDC(nullptr);
+    const wchar_t* font_name =
+        (screen_dc != nullptr && FontExists(screen_dc, L"Microsoft YaHei UI"))
+            ? L"Microsoft YaHei UI"
+            : L"Segoe UI";
+    HFONT tip_font = ::CreateFontW(
+        -ScalePx(12, dpi), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, font_name);
+
+    SIZE text_sz{80, 16};
+    if (screen_dc != nullptr) {
+      HGDIOBJ old_f = ::SelectObject(screen_dc, tip_font);
+      ::GetTextExtentPoint32W(screen_dc, text.c_str(),
+                              static_cast<int>(text.size()), &text_sz);
+      ::SelectObject(screen_dc, old_f);
+      ::ReleaseDC(nullptr, screen_dc);
+    }
+    ::DeleteObject(tip_font);
+
+    const int pad_x = ScalePx(10, dpi);
+    const int pad_y = ScalePx(6, dpi);
+    tip_width = text_sz.cx + pad_x * 2;
+    tip_height = text_sz.cy + pad_y * 2;
+    tip_text = text;
+    tip_index = index;
+
+    RECT tb_rc{};
+    if (!::GetWindowRect(toolbar_hwnd, &tb_rc)) return;
+    const RECT& btn_rc = button_rects[static_cast<size_t>(index)];
+    const int btn_mid_y = tb_rc.top + (btn_rc.top + btn_rc.bottom) / 2;
+    const int gap = ScalePx(8, dpi);
+
+    int tip_x = tb_rc.right + gap;
+    int tip_y = btn_mid_y - tip_height / 2;
+
+    HMONITOR monitor =
+        ::MonitorFromWindow(toolbar_hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (::GetMonitorInfoW(monitor, &mi)) {
+      const RECT& work = mi.rcWork;
+      if (tip_x + tip_width > work.right - 4) {
+        tip_x = tb_rc.left - gap - tip_width;
       }
-      ti.lpszText = const_cast<LPWSTR>(tip);
-      ::SendMessageW(tooltip_hwnd, TTM_ADDTOOLW, 0,
-                     reinterpret_cast<LPARAM>(&ti));
+      if (tip_x < work.left + 4) {
+        tip_x = work.left + 4;
+      }
+      if (tip_y + tip_height > work.bottom - 4) {
+        tip_y = work.bottom - tip_height - 4;
+      }
+      if (tip_y < work.top + 4) {
+        tip_y = work.top + 4;
+      }
+    }
+
+    if (tooltip_hwnd == nullptr || !::IsWindow(tooltip_hwnd)) {
+      tooltip_hwnd = ::CreateWindowExW(
+          WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW |
+              WS_EX_NOACTIVATE,
+          kTipClassName, nullptr, WS_POPUP, tip_x, tip_y, tip_width, tip_height,
+          nullptr, nullptr, ::GetModuleHandleW(nullptr), this);
+      if (tooltip_hwnd == nullptr) return;
+    }
+
+    const DWORD corner_pref = DWMWCP_ROUND;
+    HRESULT hr = ::DwmSetWindowAttribute(
+        tooltip_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner_pref,
+        sizeof(corner_pref));
+    if (FAILED(hr)) {
+      const int r = ScalePx(8, dpi);
+      HRGN rgn = ::CreateRoundRectRgn(0, 0, tip_width + 1, tip_height + 1, r, r);
+      ::SetWindowRgn(tooltip_hwnd, rgn, TRUE);
+    }
+
+    tip_visible = true;
+    ::SetWindowPos(tooltip_hwnd, HWND_TOPMOST, tip_x, tip_y, tip_width,
+                   tip_height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    ::ShowWindow(tooltip_hwnd, SW_SHOWNOACTIVATE);
+    ::InvalidateRect(tooltip_hwnd, nullptr, FALSE);
+    ::UpdateWindow(tooltip_hwnd);
+  }
+
+  void PaintTooltip(HDC hdc) const {
+    if (tip_width <= 0 || tip_height <= 0) return;
+
+    HDC mem_dc = ::CreateCompatibleDC(hdc);
+    HBITMAP bmp = ::CreateCompatibleBitmap(hdc, tip_width, tip_height);
+    HGDIOBJ old_bmp = ::SelectObject(mem_dc, bmp);
+
+    const bool dark = manager != nullptr && manager->is_dark_;
+    const COLORREF bg_color = dark ? RGB(20, 24, 32) : RGB(255, 255, 255);
+    const COLORREF border_color = dark ? RGB(64, 74, 92) : RGB(203, 213, 225);
+    const COLORREF fg_color = dark ? RGB(241, 245, 249) : RGB(30, 41, 59);
+
+    RECT client{0, 0, tip_width, tip_height};
+    HBRUSH bg_brush = ::CreateSolidBrush(bg_color);
+    ::FillRect(mem_dc, &client, bg_brush);
+    ::DeleteObject(bg_brush);
+
+    HPEN border_pen = ::CreatePen(PS_SOLID, 1, border_color);
+    HGDIOBJ old_pen = ::SelectObject(mem_dc, border_pen);
+    HGDIOBJ old_brush = ::SelectObject(mem_dc, ::GetStockObject(NULL_BRUSH));
+    ::Rectangle(mem_dc, 0, 0, tip_width, tip_height);
+    ::SelectObject(mem_dc, old_brush);
+    ::SelectObject(mem_dc, old_pen);
+    ::DeleteObject(border_pen);
+
+    const wchar_t* font_name =
+        FontExists(mem_dc, L"Microsoft YaHei UI") ? L"Microsoft YaHei UI"
+                                                  : L"Segoe UI";
+    HFONT tip_font = ::CreateFontW(
+        -ScalePx(12, dpi), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, font_name);
+    HGDIOBJ old_font = ::SelectObject(mem_dc, tip_font);
+    ::SetBkMode(mem_dc, TRANSPARENT);
+    ::SetTextColor(mem_dc, fg_color);
+    ::DrawTextW(mem_dc, tip_text.c_str(), static_cast<int>(tip_text.size()),
+                &client, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    ::SelectObject(mem_dc, old_font);
+    ::DeleteObject(tip_font);
+
+    ::BitBlt(hdc, 0, 0, tip_width, tip_height, mem_dc, 0, 0, SRCCOPY);
+    ::SelectObject(mem_dc, old_bmp);
+    ::DeleteObject(bmp);
+    ::DeleteDC(mem_dc);
+  }
+
+  void RebuildTooltips() {
+    if (tip_visible && hovered_index >= 0) {
+      ShowCustomTooltipForIndex(hovered_index);
     }
   }
 
@@ -500,25 +736,24 @@ struct ScrcpyOverlayManager::CompanionSession {
 
     if (flash_hwnd == nullptr || !::IsWindow(flash_hwnd)) {
       flash_hwnd = ::CreateWindowExW(
-          WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW |
-              WS_EX_NOACTIVATE,
+          WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST |
+              WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
           kFlashClassName, nullptr, WS_POPUP, top_left.x, top_left.y, width,
           height, nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr);
       if (flash_hwnd == nullptr) return;
     }
 
     flash_step = 0;
-    ::SetLayeredWindowAttributes(flash_hwnd, 0, 175, LWA_ALPHA);
-    HWND insert_after = always_on_top ? HWND_TOPMOST : HWND_TOP;
-    ::SetWindowPos(flash_hwnd, insert_after, top_left.x, top_left.y, width,
+    ::SetLayeredWindowAttributes(flash_hwnd, 0, 195, LWA_ALPHA);
+    ::SetWindowPos(flash_hwnd, HWND_TOPMOST, top_left.x, top_left.y, width,
                    height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     ::ShowWindow(flash_hwnd, SW_SHOWNOACTIVATE);
-    ::SetTimer(toolbar_hwnd, kFlashTimerId, 20, nullptr);
+    ::SetTimer(toolbar_hwnd, kFlashTimerId, 18, nullptr);
   }
 
   void StepShutterFlash() {
-    static constexpr std::array<BYTE, 8> kAlphas = {150, 118, 86, 58,
-                                                    36,  20,  9,  0};
+    static constexpr std::array<BYTE, 8> kAlphas = {
+        160, 122, 86, 56, 32, 14, 0, 0};
     if (flash_hwnd == nullptr || !::IsWindow(flash_hwnd) ||
         flash_step >= static_cast<int>(kAlphas.size())) {
       if (toolbar_hwnd != nullptr) {
@@ -542,25 +777,253 @@ struct ScrcpyOverlayManager::CompanionSession {
   }
 
   void SetScreenshotFeedback(const std::string& phase) {
-    if (toolbar_hwnd == nullptr) return;
     if (phase == "start") {
-      screenshot_state = ScreenshotFeedbackState::kCapturing;
       StartShutterFlash();
-      ::SetTimer(toolbar_hwnd, kScreenshotBadgeTimerId, 8000, nullptr);
-    } else if (phase == "success") {
-      if (screenshot_state == ScreenshotFeedbackState::kIdle) {
-        StartShutterFlash();
-      }
-      screenshot_state = ScreenshotFeedbackState::kSuccess;
-      ::SetTimer(toolbar_hwnd, kScreenshotBadgeTimerId, 1200, nullptr);
-    } else if (phase == "error") {
-      screenshot_state = ScreenshotFeedbackState::kError;
-      ::SetTimer(toolbar_hwnd, kScreenshotBadgeTimerId, 1200, nullptr);
-    } else {
-      screenshot_state = ScreenshotFeedbackState::kIdle;
-      ::KillTimer(toolbar_hwnd, kScreenshotBadgeTimerId);
     }
-    ::InvalidateRect(toolbar_hwnd, nullptr, FALSE);
+  }
+
+  void ShowPeekIndicator() {
+    if (manager == nullptr || !manager->peek_class_registered_) return;
+    if (docked_vis_w <= 24) return;
+    const int bar_h = (std::max)(3, ScalePx(4, dpi));
+    const int margin = ScalePx(12, dpi);
+    const int bar_w = (std::max)(36, docked_vis_w - margin * 2);
+    const int bar_x = docked_vis_left + (docked_vis_w - bar_w) / 2;
+    const int bar_y = docked_work_top;
+
+    if (peek_bar_hwnd == nullptr || !::IsWindow(peek_bar_hwnd)) {
+      peek_bar_hwnd = ::CreateWindowExW(
+          WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST |
+              WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+          kPeekClassName, nullptr, WS_POPUP, bar_x, bar_y, bar_w, bar_h,
+          nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr);
+      if (peek_bar_hwnd == nullptr) return;
+      ::SetLayeredWindowAttributes(peek_bar_hwnd, 0, 215, LWA_ALPHA);
+    }
+
+    const int r = ScalePx(3, dpi);
+    HRGN rgn = ::CreateRoundRectRgn(0, 0, bar_w + 1, bar_h + 1, r, r);
+    ::SetWindowRgn(peek_bar_hwnd, rgn, TRUE);
+    ::SetWindowPos(peek_bar_hwnd, HWND_TOPMOST, bar_x, bar_y, bar_w, bar_h,
+                   SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    ::ShowWindow(peek_bar_hwnd, SW_SHOWNOACTIVATE);
+  }
+
+  void HidePeekIndicator() {
+    if (peek_bar_hwnd != nullptr && ::IsWindow(peek_bar_hwnd)) {
+      ::ShowWindow(peek_bar_hwnd, SW_HIDE);
+    }
+  }
+
+  void ReleaseDockTopmostIfTemporary() {
+    if (!dock_forced_topmost) return;
+    dock_forced_topmost = false;
+    if (!always_on_top && scrcpy_hwnd != nullptr && ::IsWindow(scrcpy_hwnd)) {
+      ::SetWindowPos(scrcpy_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+  }
+
+  void StartDockSlide(bool hiding) {
+    if (toolbar_hwnd == nullptr || scrcpy_hwnd == nullptr ||
+        !::IsWindow(scrcpy_hwnd)) {
+      return;
+    }
+    RECT win_rc{};
+    if (!::GetWindowRect(scrcpy_hwnd, &win_rc)) return;
+
+    if (hiding) {
+      HideCustomTooltip();
+      ::ShowWindow(toolbar_hwnd, SW_HIDE);
+    } else {
+      HidePeekIndicator();
+    }
+
+    anim_hiding = hiding;
+    anim_active = true;
+    anim_step = 0;
+    anim_start_y = win_rc.top;
+    anim_target_y = hiding ? hidden_y : docked_y;
+    ::SetTimer(toolbar_hwnd, kDockAnimTimerId, 16, nullptr);
+  }
+
+  void StepDockSlide() {
+    static constexpr int kTotalSteps = 8;
+    if (!anim_active || scrcpy_hwnd == nullptr || !::IsWindow(scrcpy_hwnd)) {
+      anim_active = false;
+      if (toolbar_hwnd != nullptr) {
+        ::KillTimer(toolbar_hwnd, kDockAnimTimerId);
+      }
+      return;
+    }
+
+    anim_step++;
+    const double t =
+        static_cast<double>(anim_step) / static_cast<double>(kTotalSteps);
+    const double inv = 1.0 - t;
+    const double eased = 1.0 - inv * inv * inv;
+    const int cur_y =
+        anim_step >= kTotalSteps
+            ? anim_target_y
+            : anim_start_y +
+                  static_cast<int>((anim_target_y - anim_start_y) * eased);
+
+    ::SetWindowPos(scrcpy_hwnd, HWND_TOPMOST, docked_x, cur_y, 0, 0,
+                   SWP_NOSIZE | SWP_NOACTIVATE);
+
+    if (anim_step >= kTotalSteps) {
+      anim_active = false;
+      if (toolbar_hwnd != nullptr) {
+        ::KillTimer(toolbar_hwnd, kDockAnimTimerId);
+      }
+      if (anim_hiding) {
+        dock_state = TopDockState::kAutoHidden;
+        hidden_while_foreground = (::GetForegroundWindow() == scrcpy_hwnd);
+        ShowPeekIndicator();
+      } else {
+        dock_state = TopDockState::kDockedExpanded;
+        hover_leave_tick = 0;
+        SyncPositionAndVisibility();
+      }
+    }
+  }
+
+  void SetAutoHideEnabled(bool enabled) {
+    auto_hide_top_edge = enabled;
+    if (!enabled) {
+      if (toolbar_hwnd != nullptr) {
+        ::KillTimer(toolbar_hwnd, kDockAnimTimerId);
+      }
+      anim_active = false;
+      HidePeekIndicator();
+      if (dock_state == TopDockState::kAutoHidden && scrcpy_hwnd != nullptr &&
+          ::IsWindow(scrcpy_hwnd)) {
+        ::SetWindowPos(scrcpy_hwnd, always_on_top ? HWND_TOPMOST : HWND_TOP,
+                       docked_x, docked_y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+      }
+      dock_state = TopDockState::kNormal;
+      hover_leave_tick = 0;
+      ReleaseDockTopmostIfTemporary();
+      SyncPositionAndVisibility();
+    }
+  }
+
+  void TickTopDock() {
+    if (!auto_hide_top_edge || anim_active || toolbar_hwnd == nullptr) return;
+    if (!RebindScrcpyWindowIfNeeded() || !::IsWindowVisible(scrcpy_hwnd) ||
+        ::IsIconic(scrcpy_hwnd) || ::IsZoomed(scrcpy_hwnd)) {
+      HidePeekIndicator();
+      return;
+    }
+
+    // Never interfere while the user is holding the left mouse button
+    // (dragging, resizing, or swiping on the phone).
+    const bool lbutton_down = (::GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    if (lbutton_down) {
+      hover_leave_tick = 0;
+      return;
+    }
+
+    RECT win_rc{};
+    if (!::GetWindowRect(scrcpy_hwnd, &win_rc)) return;
+    RECT vis_rc = GetVisualWindowRect(scrcpy_hwnd);
+
+    HMONITOR monitor =
+        ::MonitorFromWindow(scrcpy_hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (!::GetMonitorInfoW(monitor, &mi)) return;
+    const RECT& work = mi.rcWork;
+
+    auto refresh_dock_geometry = [&]() {
+      docked_x = win_rc.left;
+      docked_w = win_rc.right - win_rc.left;
+      docked_h = win_rc.bottom - win_rc.top;
+      docked_vis_left = vis_rc.left;
+      docked_vis_w = vis_rc.right - vis_rc.left;
+      docked_work_top = work.top;
+      const int top_shadow = vis_rc.top - win_rc.top;
+      const int bottom_shadow = win_rc.bottom - vis_rc.bottom;
+      docked_y = work.top - top_shadow;
+      hidden_y = work.top - docked_h + bottom_shadow + ScalePx(4, dpi);
+    };
+
+    if (dock_state == TopDockState::kNormal) {
+      if (vis_rc.top <= work.top + ScalePx(6, dpi)) {
+        refresh_dock_geometry();
+        if (!always_on_top && !dock_forced_topmost) {
+          dock_forced_topmost = true;
+          ::SetWindowPos(scrcpy_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        dock_state = TopDockState::kDockedExpanded;
+        hover_leave_tick = 0;
+        SyncPositionAndVisibility();
+      }
+      return;
+    }
+
+    if (dock_state == TopDockState::kDockedExpanded) {
+      // If user dragged the window downward away from the top edge, undock.
+      if (vis_rc.top > work.top + ScalePx(22, dpi)) {
+        dock_state = TopDockState::kNormal;
+        hover_leave_tick = 0;
+        HidePeekIndicator();
+        ReleaseDockTopmostIfTemporary();
+        SyncPositionAndVisibility();
+        return;
+      }
+
+      refresh_dock_geometry();
+
+      POINT pt{};
+      ::GetCursorPos(&pt);
+      const int pad = ScalePx(12, dpi);
+      RECT hot_rc{vis_rc.left - pad, work.top - 4, vis_rc.right + pad,
+                  vis_rc.bottom + pad};
+      bool inside = (::PtInRect(&hot_rc, pt) != FALSE);
+      if (!inside && ::IsWindowVisible(toolbar_hwnd)) {
+        RECT tb_rc{};
+        if (::GetWindowRect(toolbar_hwnd, &tb_rc)) {
+          RECT tb_hot{tb_rc.left - pad, tb_rc.top - pad, tb_rc.right + pad,
+                      tb_rc.bottom + pad};
+          inside = (::PtInRect(&tb_hot, pt) != FALSE);
+        }
+      }
+
+      if (inside) {
+        hover_leave_tick = 0;
+      } else {
+        const DWORD now = ::GetTickCount();
+        if (hover_leave_tick == 0) {
+          hover_leave_tick = now;
+        } else if (static_cast<DWORD>(now - hover_leave_tick) >= 320) {
+          StartDockSlide(true);
+        }
+      }
+      return;
+    }
+
+    if (dock_state == TopDockState::kAutoHidden) {
+      POINT pt{};
+      ::GetCursorPos(&pt);
+      const int trigger_h = ScalePx(9, dpi);
+      const int trigger_x_pad = ScalePx(10, dpi);
+      const bool hit_top_strip =
+          pt.y >= docked_work_top - 2 && pt.y <= docked_work_top + trigger_h &&
+          pt.x >= docked_vis_left - trigger_x_pad &&
+          pt.x <= docked_vis_left + docked_vis_w + trigger_x_pad;
+
+      const bool fg_now = (::GetForegroundWindow() == scrcpy_hwnd);
+      const bool refocused = (!hidden_while_foreground && fg_now);
+      if (!fg_now) {
+        hidden_while_foreground = false;
+      }
+
+      if (hit_top_strip || refocused) {
+        StartDockSlide(false);
+      }
+    }
   }
 
   void ApplyCustomIconToScrcpy() {
@@ -623,6 +1086,7 @@ struct ScrcpyOverlayManager::CompanionSession {
     if (toolbar_hwnd == nullptr) return;
 
     if (!RebindScrcpyWindowIfNeeded()) {
+      HideCustomTooltip();
       ::ShowWindow(toolbar_hwnd, SW_HIDE);
       return;
     }
@@ -630,7 +1094,10 @@ struct ScrcpyOverlayManager::CompanionSession {
     ApplyCustomIconToScrcpy();
 
     if (!show_toolbar || !::IsWindowVisible(scrcpy_hwnd) ||
-        ::IsIconic(scrcpy_hwnd)) {
+        ::IsIconic(scrcpy_hwnd) ||
+        dock_state == TopDockState::kAutoHidden ||
+        (anim_active && anim_hiding)) {
+      HideCustomTooltip();
       ::ShowWindow(toolbar_hwnd, SW_HIDE);
       return;
     }
@@ -669,65 +1136,58 @@ struct ScrcpyOverlayManager::CompanionSession {
       }
     }
 
-    // Track whether the target scrcpy window is currently topmost.
-    const LONG_PTR ex_style = ::GetWindowLongPtrW(scrcpy_hwnd, GWL_EXSTYLE);
-    const bool target_topmost = (ex_style & WS_EX_TOPMOST) != 0;
-    if (target_topmost != always_on_top) {
-      always_on_top = target_topmost;
-      RebuildTooltips();
-      ::InvalidateRect(toolbar_hwnd, nullptr, FALSE);
+    // Track whether the target scrcpy window is currently topmost (ignore our
+    // temporary top-dock elevation so the Pin button reflects user choice).
+    if (!dock_forced_topmost) {
+      const LONG_PTR ex_style = ::GetWindowLongPtrW(scrcpy_hwnd, GWL_EXSTYLE);
+      const bool target_topmost = (ex_style & WS_EX_TOPMOST) != 0;
+      if (target_topmost != always_on_top) {
+        always_on_top = target_topmost;
+        RebuildTooltips();
+        ::InvalidateRect(toolbar_hwnd, nullptr, FALSE);
+      }
+    }
+
+    const bool effective_topmost = always_on_top || dock_forced_topmost;
+    const RECT target_rc{target_x, target_y, target_x + toolbar_width,
+                         target_y + toolbar_height};
+    const HWND fg = ::GetForegroundWindow();
+    const bool scrcpy_is_foreground = (fg == scrcpy_hwnd);
+
+    // Windows Foreground Lock prevents a background process (fScrcpy when main
+    // window is unfocused/minimized/in tray) from raising a non-topmost window
+    // above an active foreground window (scrcpy/IDE). Keep the toolbar in the
+    // TOPMOST band whenever visible, and automatically hide it if a real upper
+    // window covers the toolbar area while scrcpy is not pinned/foreground.
+    const bool covered =
+        !effective_topmost && !scrcpy_is_foreground &&
+        IsToolbarAreaCoveredAbove(scrcpy_hwnd, target_rc, toolbar_hwnd,
+                                  flash_hwnd, peek_bar_hwnd, tooltip_hwnd);
+    if (covered) {
+      HideCustomTooltip();
+      if (::IsWindowVisible(toolbar_hwnd)) {
+        ::ShowWindow(toolbar_hwnd, SW_HIDE);
+      }
+      return;
     }
 
     const bool toolbar_is_visible = ::IsWindowVisible(toolbar_hwnd) != FALSE;
     const bool toolbar_is_topmost =
         (::GetWindowLongPtrW(toolbar_hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
 
-    // When unpinning from topmost, explicitly clear WS_EX_TOPMOST first;
-    // passing a regular HWND to SetWindowPos does not strip topmost status.
-    if (!always_on_top && toolbar_is_topmost) {
-      ::SetWindowPos(toolbar_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
-                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
-
-    HWND insert_after = HWND_TOPMOST;
-    if (!always_on_top) {
-      if (::GetForegroundWindow() == scrcpy_hwnd) {
-        // When scrcpy is active, keep the companion toolbar at the top of the
-        // non-topmost band so hidden/IME/tooltip windows can never bury it.
-        insert_after = HWND_TOP;
-      } else {
-        // Find the first visible, non-topmost window immediately above scrcpy.
-        HWND prev = ::GetWindow(scrcpy_hwnd, GW_HWNDPREV);
-        while (prev != nullptr &&
-               (prev == toolbar_hwnd || !::IsWindowVisible(prev) ||
-                (::GetWindowLongPtrW(prev, GWL_EXSTYLE) & WS_EX_TOPMOST) !=
-                    0)) {
-          prev = ::GetWindow(prev, GW_HWNDPREV);
-        }
-        insert_after = (prev != nullptr) ? prev : HWND_TOP;
-      }
-    }
-
-    // Skip redundant SetWindowPos calls if geometry, visibility, and Z-order
-    // are already aligned to avoid DWM flicker.
     RECT cur_rc{};
     const bool same_rect =
         toolbar_is_visible && ::GetWindowRect(toolbar_hwnd, &cur_rc) &&
         cur_rc.left == target_x && cur_rc.top == target_y &&
         (cur_rc.right - cur_rc.left) == toolbar_width &&
         (cur_rc.bottom - cur_rc.top) == toolbar_height;
-    const bool z_ok =
-        always_on_top
-            ? (toolbar_is_topmost &&
-               ::GetWindow(toolbar_hwnd, GW_HWNDNEXT) == scrcpy_hwnd)
-            : (!toolbar_is_topmost &&
-               ::GetWindow(toolbar_hwnd, GW_HWNDNEXT) == scrcpy_hwnd);
-    if (same_rect && z_ok) {
+
+    if (same_rect && toolbar_is_topmost) {
       return;
     }
 
     UINT flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
-    ::SetWindowPos(toolbar_hwnd, insert_after, target_x, target_y,
+    ::SetWindowPos(toolbar_hwnd, HWND_TOPMOST, target_x, target_y,
                    toolbar_width, toolbar_height, flags);
     if (!toolbar_is_visible) {
       ::ShowWindow(toolbar_hwnd, SW_SHOWNOACTIVATE);
@@ -737,12 +1197,14 @@ struct ScrcpyOverlayManager::CompanionSession {
   void ToggleTopMost() {
     if (!RebindScrcpyWindowIfNeeded()) return;
     always_on_top = !always_on_top;
-    ::SetWindowPos(scrcpy_hwnd, always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
-                   0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    if (!always_on_top && toolbar_hwnd != nullptr) {
-      ::SetWindowPos(toolbar_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
-                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (always_on_top) {
+      dock_forced_topmost = false;
+    } else if (dock_state != TopDockState::kNormal) {
+      dock_forced_topmost = true;
     }
+    const bool effective_topmost = always_on_top || dock_forced_topmost;
+    ::SetWindowPos(scrcpy_hwnd, effective_topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
+                   0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     RebuildTooltips();
     SyncPositionAndVisibility();
     ::InvalidateRect(toolbar_hwnd, nullptr, FALSE);
@@ -785,7 +1247,6 @@ struct ScrcpyOverlayManager::CompanionSession {
     const COLORREF accent_bg = dark ? RGB(37, 99, 235) : RGB(37, 99, 235);
     const COLORREF accent_fg = RGB(255, 255, 255);
     const COLORREF screen_off_bg = dark ? RGB(99, 102, 241) : RGB(79, 70, 229);
-    const COLORREF success_bg = dark ? RGB(16, 185, 129) : RGB(5, 150, 105);
     const COLORREF danger_bg = dark ? RGB(185, 28, 28) : RGB(220, 38, 38);
 
     HBRUSH bg_brush = ::CreateSolidBrush(bg_color);
@@ -885,27 +1346,13 @@ struct ScrcpyOverlayManager::CompanionSession {
           (std::string(def.action) == "toggle_screen_off" && is_screen_off);
       const bool is_active_record =
           (std::string(def.action) == "record" && is_recording);
-      const bool is_screenshot_btn = (std::string(def.action) == "screenshot");
 
       COLORREF fg = icon_color;
       bool draw_pill = false;
       COLORREF pill_color = hover_bg;
       const wchar_t* glyph_to_draw = def.glyph;
 
-      if (is_screenshot_btn &&
-          screenshot_state != ScreenshotFeedbackState::kIdle) {
-        draw_pill = true;
-        fg = accent_fg;
-        if (screenshot_state == ScreenshotFeedbackState::kSuccess) {
-          pill_color = success_bg;
-          glyph_to_draw = L"\xE73E";
-        } else if (screenshot_state == ScreenshotFeedbackState::kError) {
-          pill_color = danger_bg;
-          glyph_to_draw = L"\xE783";
-        } else {
-          pill_color = accent_bg;
-        }
-      } else if (is_active_record) {
+      if (is_active_record) {
         draw_pill = true;
         pill_color = rec_pulse_on ? RGB(220, 38, 38) : RGB(175, 25, 25);
         fg = accent_fg;
@@ -1033,6 +1480,32 @@ ScrcpyOverlayManager::ScrcpyOverlayManager(HWND main_window,
     flash_class_registered_ = true;
   }
 
+  WNDCLASSEXW peek_wc{};
+  peek_wc.cbSize = sizeof(peek_wc);
+  peek_wc.lpfnWndProc = ::DefWindowProcW;
+  peek_wc.hInstance = instance;
+  HBRUSH peek_brush = ::CreateSolidBrush(RGB(16, 185, 129));
+  peek_wc.hbrBackground = peek_brush;
+  peek_wc.lpszClassName = kPeekClassName;
+  if (::RegisterClassExW(&peek_wc) != 0) {
+    peek_class_registered_ = true;
+  } else {
+    ::DeleteObject(peek_brush);
+    if (::GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
+      peek_class_registered_ = true;
+    }
+  }
+
+  WNDCLASSEXW tip_wc{};
+  tip_wc.cbSize = sizeof(tip_wc);
+  tip_wc.lpfnWndProc = &ScrcpyOverlayManager::TooltipWndProc;
+  tip_wc.hInstance = instance;
+  tip_wc.lpszClassName = kTipClassName;
+  if (::RegisterClassExW(&tip_wc) != 0 ||
+      ::GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
+    tip_class_registered_ = true;
+  }
+
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       messenger, "fscrcpy/mirror_overlay",
       &flutter::StandardMethodCodec::GetInstance());
@@ -1044,9 +1517,19 @@ ScrcpyOverlayManager::ScrcpyOverlayManager(HWND main_window,
 
   // Keep the system tray icon resident for the lifetime of the application.
   AddTrayIcon();
+
+  // Global foreground-change hook so companion toolbars update with zero delay
+  // when switching between scrcpy, IDE, browser, or minimizing fScrcpy.
+  foreground_hook_ = ::SetWinEventHook(
+      EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
+      &ScrcpyOverlayManager::WinEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
 }
 
 ScrcpyOverlayManager::~ScrcpyOverlayManager() {
+  if (foreground_hook_ != nullptr) {
+    ::UnhookWinEvent(foreground_hook_);
+    foreground_hook_ = nullptr;
+  }
   StopAllRecordingProcessesSync();
   RemoveTrayIcon();
   DetachAll();
@@ -1084,6 +1567,7 @@ void ScrcpyOverlayManager::HandleMethodCall(
     bool show_toolbar = true;
     bool is_recording = false;
     bool is_screen_off = false;
+    bool auto_hide_top_edge = true;
 
     auto it_id = args->find(flutter::EncodableValue("sessionId"));
     if (it_id != args->end()) {
@@ -1129,6 +1613,12 @@ void ScrcpyOverlayManager::HandleMethodCall(
         is_screen_off = *b;
       }
     }
+    auto it_dock = args->find(flutter::EncodableValue("autoHideOnTopEdge"));
+    if (it_dock != args->end()) {
+      if (const auto* b = std::get_if<bool>(&it_dock->second)) {
+        auto_hide_top_edge = *b;
+      }
+    }
 
     if (session_id.empty() || pid == 0) {
       result->Error("INVALID_ARGS", "sessionId and pid are required");
@@ -1136,7 +1626,7 @@ void ScrcpyOverlayManager::HandleMethodCall(
     }
 
     AttachSession(session_id, pid, always_on_top, is_dark, show_toolbar,
-                  is_recording, is_screen_off);
+                  is_recording, is_screen_off, auto_hide_top_edge);
     result->Success();
     return;
   }
@@ -1222,6 +1712,30 @@ void ScrcpyOverlayManager::HandleMethodCall(
       }
       if (!session_id.empty()) {
         SetRecordingState(session_id, is_recording);
+      }
+    }
+    result->Success();
+    return;
+  }
+
+  if (method == "setAutoHideTopEdge") {
+    if (args != nullptr) {
+      std::string session_id;
+      bool enabled = true;
+      auto it_id = args->find(flutter::EncodableValue("sessionId"));
+      if (it_id != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it_id->second)) {
+          session_id = *s;
+        }
+      }
+      auto it_en = args->find(flutter::EncodableValue("enabled"));
+      if (it_en != args->end()) {
+        if (const auto* b = std::get_if<bool>(&it_en->second)) {
+          enabled = *b;
+        }
+      }
+      if (!session_id.empty()) {
+        SetAutoHideTopEdge(session_id, enabled);
       }
     }
     result->Success();
@@ -1356,7 +1870,8 @@ void ScrcpyOverlayManager::AttachSession(const std::string& session_id,
                                          DWORD pid, bool always_on_top,
                                          bool is_dark, bool show_toolbar,
                                          bool is_recording,
-                                         bool is_screen_off) {
+                                         bool is_screen_off,
+                                         bool auto_hide_top_edge) {
   if (!class_registered_) return;
   is_dark_ = is_dark;
   sessions_.erase(session_id);
@@ -1369,6 +1884,7 @@ void ScrcpyOverlayManager::AttachSession(const std::string& session_id,
   session->show_toolbar = show_toolbar;
   session->is_recording = is_recording;
   session->is_screen_off = is_screen_off;
+  session->auto_hide_top_edge = auto_hide_top_edge;
   session->dpi = GetWindowDpiSafe(main_window_);
   session->ComputeLayout();
 
@@ -1387,6 +1903,8 @@ void ScrcpyOverlayManager::AttachSession(const std::string& session_id,
   ::SetTimer(hwnd, kDiscoveryTimerId, 120, nullptr);
   // Periodic guard sync for DPI changes, missed shell events, or recreated HWNDs.
   ::SetTimer(hwnd, kSyncTimerId, 250, nullptr);
+  // Classic QQ-style top-edge auto-hide hover/leave monitor.
+  ::SetTimer(hwnd, kDockPollTimerId, 80, nullptr);
 
   sessions_[session_id] = std::move(session);
 }
@@ -1401,6 +1919,9 @@ void ScrcpyOverlayManager::SetTheme(bool is_dark) {
   for (const auto& kv : sessions_) {
     if (kv.second->toolbar_hwnd != nullptr) {
       ::InvalidateRect(kv.second->toolbar_hwnd, nullptr, FALSE);
+    }
+    if (kv.second->tip_visible && kv.second->tooltip_hwnd != nullptr) {
+      ::InvalidateRect(kv.second->tooltip_hwnd, nullptr, FALSE);
     }
   }
 }
@@ -1424,6 +1945,13 @@ void ScrcpyOverlayManager::SetRecordingState(const std::string& session_id,
   if (it->second->toolbar_hwnd != nullptr) {
     ::InvalidateRect(it->second->toolbar_hwnd, nullptr, FALSE);
   }
+}
+
+void ScrcpyOverlayManager::SetAutoHideTopEdge(const std::string& session_id,
+                                              bool enabled) {
+  auto it = sessions_.find(session_id);
+  if (it == sessions_.end()) return;
+  it->second->SetAutoHideEnabled(enabled);
 }
 
 void ScrcpyOverlayManager::ToggleScreenOff(const std::string& session_id) {
@@ -1623,7 +2151,12 @@ bool ScrcpyOverlayManager::StartRecordingProcess(
 
   std::vector<wchar_t> env_block;
   LPVOID env_ptr = nullptr;
-  DWORD creation_flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+  // IMPORTANT: Do NOT set CREATE_NEW_PROCESS_GROUP here!
+  // On Windows, CREATE_NEW_PROCESS_GROUP implicitly disables CTRL_C_EVENT in
+  // the child process, causing scrcpy to ignore graceful Ctrl+C shutdown and
+  // leave MP4 files corrupted without a moov trailer. CREATE_NO_WINDOW alone
+  // gives scrcpy its own hidden console with CTRL_C_EVENT enabled.
+  DWORD creation_flags = CREATE_NO_WINDOW;
   if (!wide_adb.empty()) {
     env_block = BuildEnvironmentWithAdb(wide_adb);
     env_ptr = env_block.data();
@@ -1715,25 +2248,37 @@ bool ScrcpyOverlayManager::StopRecordingProcess(const std::string& record_id) {
 
   ManagedRecordProcess* proc = it->second.get();
   proc->stop_requested.store(true);
+  const DWORD pid = proc->pid;
 
-  const bool sent = SendCtrlCToPid(proc->pid);
-  if (!sent && proc->process_handle != nullptr) {
-    ::TerminateProcess(proc->process_handle, 1);
-    return true;
-  }
-
-  // Fallback watchdog: if scrcpy hangs > 6s after Ctrl+C, terminate cleanly.
+  // Run graceful Ctrl+C delivery on a background worker with retries so:
+  // 1) UI thread never stalls on AttachConsole/Sleep;
+  // 2) Stopping during the first 1-2s (while scrcpy is pushing server and
+  //    hasn't registered SetConsoleCtrlHandler yet) retries until caught;
+  // 3) scrcpy cleanly runs av_write_trailer() to finalize the MP4 moov atom.
   HANDLE dup = nullptr;
   if (proc->process_handle != nullptr &&
       ::DuplicateHandle(::GetCurrentProcess(), proc->process_handle,
                         ::GetCurrentProcess(), &dup,
                         PROCESS_TERMINATE | SYNCHRONIZE, FALSE, 0)) {
-    std::thread([dup]() {
-      if (::WaitForSingleObject(dup, 6000) == WAIT_TIMEOUT) {
+    std::thread([pid, dup]() {
+      bool exited = (::WaitForSingleObject(dup, 0) == WAIT_OBJECT_0);
+      for (int attempt = 0; attempt < 8 && !exited; ++attempt) {
+        SendCtrlCToPid(pid);
+        if (::WaitForSingleObject(dup, 350) == WAIT_OBJECT_0) {
+          exited = true;
+          break;
+        }
+      }
+      if (!exited && ::WaitForSingleObject(dup, 2500) == WAIT_TIMEOUT) {
         ::TerminateProcess(dup, 1);
       }
       ::CloseHandle(dup);
     }).detach();
+    return true;
+  }
+
+  if (!SendCtrlCToPid(pid) && proc->process_handle != nullptr) {
+    ::TerminateProcess(proc->process_handle, 1);
   }
   return true;
 }
@@ -1934,7 +2479,16 @@ void CALLBACK ScrcpyOverlayManager::WinEventProc(HWINEVENTHOOK hook,
                                                  DWORD event_thread,
                                                  DWORD event_time) {
   auto* mgr = active_instance_;
-  if (mgr == nullptr || id_object != OBJID_WINDOW || hwnd == nullptr) return;
+  if (mgr == nullptr) return;
+
+  if (event == EVENT_SYSTEM_FOREGROUND) {
+    for (const auto& kv : mgr->sessions_) {
+      kv.second->SyncPositionAndVisibility();
+    }
+    return;
+  }
+
+  if (id_object != OBJID_WINDOW || hwnd == nullptr) return;
 
   for (const auto& kv : mgr->sessions_) {
     auto* s = kv.second.get();
@@ -1942,13 +2496,14 @@ void CALLBACK ScrcpyOverlayManager::WinEventProc(HWINEVENTHOOK hook,
 
     if (event == EVENT_OBJECT_DESTROY) {
       s->scrcpy_hwnd = nullptr;
+      s->HidePeekIndicator();
+      s->HideCustomTooltip();
       if (s->toolbar_hwnd != nullptr) {
         ::ShowWindow(s->toolbar_hwnd, SW_HIDE);
       }
     } else if (event == EVENT_OBJECT_LOCATIONCHANGE ||
                event == EVENT_OBJECT_SHOW ||
                event == EVENT_OBJECT_HIDE ||
-               event == EVENT_SYSTEM_FOREGROUND ||
                event == EVENT_SYSTEM_MINIMIZESTART ||
                event == EVENT_SYSTEM_MINIMIZEEND) {
       s->SyncPositionAndVisibility();
@@ -2013,11 +2568,19 @@ LRESULT CALLBACK ScrcpyOverlayManager::ToolbarWndProc(HWND hwnd, UINT message,
         s->StepShutterFlash();
         return 0;
       }
-      if (wparam == kScreenshotBadgeTimerId) {
-        ::KillTimer(hwnd, kScreenshotBadgeTimerId);
-        s->screenshot_state =
-            CompanionSession::ScreenshotFeedbackState::kIdle;
-        ::InvalidateRect(hwnd, nullptr, FALSE);
+      if (wparam == kDockPollTimerId) {
+        s->TickTopDock();
+        return 0;
+      }
+      if (wparam == kDockAnimTimerId) {
+        s->StepDockSlide();
+        return 0;
+      }
+      if (wparam == kTipTimerId) {
+        ::KillTimer(hwnd, kTipTimerId);
+        if (s->hovered_index >= 0) {
+          s->ShowCustomTooltipForIndex(s->hovered_index);
+        }
         return 0;
       }
       break;
@@ -2038,12 +2601,21 @@ LRESULT CALLBACK ScrcpyOverlayManager::ToolbarWndProc(HWND hwnd, UINT message,
       if (hit != s->hovered_index) {
         s->hovered_index = hit;
         ::InvalidateRect(hwnd, nullptr, FALSE);
+        if (hit < 0) {
+          s->HideCustomTooltip();
+        } else if (s->tip_visible) {
+          // Already showing a tooltip: switch immediately with zero delay.
+          s->ShowCustomTooltipForIndex(hit);
+        } else {
+          ::SetTimer(hwnd, kTipTimerId, 180, nullptr);
+        }
       }
       return 0;
     }
 
     case WM_MOUSELEAVE:
       s->tracking_mouse = false;
+      s->HideCustomTooltip();
       if (s->hovered_index != -1 || s->pressed_index != -1) {
         s->hovered_index = -1;
         s->pressed_index = -1;
@@ -2052,6 +2624,7 @@ LRESULT CALLBACK ScrcpyOverlayManager::ToolbarWndProc(HWND hwnd, UINT message,
       return 0;
 
     case WM_LBUTTONDOWN: {
+      s->HideCustomTooltip();
       int x = static_cast<short>(LOWORD(lparam));
       int y = static_cast<short>(HIWORD(lparam));
       s->pressed_index = s->HitTestButton(x, y);
@@ -2100,5 +2673,39 @@ LRESULT CALLBACK ScrcpyOverlayManager::ToolbarWndProc(HWND hwnd, UINT message,
     }
   }
 
+  return ::DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+LRESULT CALLBACK ScrcpyOverlayManager::TooltipWndProc(HWND hwnd, UINT message,
+                                                      WPARAM wparam,
+                                                      LPARAM lparam) {
+  if (message == WM_NCCREATE) {
+    auto* cs = reinterpret_cast<CREATESTRUCTW*>(lparam);
+    ::SetWindowLongPtrW(hwnd, GWLP_USERDATA,
+                        reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+    return TRUE;
+  }
+
+  auto* s = reinterpret_cast<CompanionSession*>(
+      ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (s == nullptr) {
+    return ::DefWindowProcW(hwnd, message, wparam, lparam);
+  }
+
+  switch (message) {
+    case WM_MOUSEACTIVATE:
+      return MA_NOACTIVATE;
+    case WM_ERASEBKGND:
+      return 1;
+    case WM_PAINT: {
+      PAINTSTRUCT ps{};
+      HDC hdc = ::BeginPaint(hwnd, &ps);
+      s->PaintTooltip(hdc);
+      ::EndPaint(hwnd, &ps);
+      return 0;
+    }
+    default:
+      break;
+  }
   return ::DefWindowProcW(hwnd, message, wparam, lparam);
 }

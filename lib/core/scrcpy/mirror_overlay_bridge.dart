@@ -61,6 +61,7 @@ class MirrorOverlayBridge {
     required bool showToolbar,
     bool isRecording = false,
     bool isScreenOff = false,
+    bool autoHideOnTopEdge = true,
   }) async {
     if (!isSupported) return;
     try {
@@ -72,6 +73,7 @@ class MirrorOverlayBridge {
         'showToolbar': showToolbar,
         'isRecording': isRecording,
         'isScreenOff': isScreenOff,
+        'autoHideOnTopEdge': autoHideOnTopEdge,
       });
     } on MissingPluginException {
       // Safe no-op during headless unit/widget tests.
@@ -129,6 +131,21 @@ class MirrorOverlayBridge {
       await _channel.invokeMethod<void>('setRecordingState', <String, Object>{
         'sessionId': sessionId,
         'isRecording': isRecording,
+      });
+    } on MissingPluginException {
+      // Safe no-op during tests.
+    } catch (_) {}
+  }
+
+  Future<void> setAutoHideTopEdge({
+    required String sessionId,
+    required bool enabled,
+  }) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('setAutoHideTopEdge', <String, Object>{
+        'sessionId': sessionId,
+        'enabled': enabled,
       });
     } on MissingPluginException {
       // Safe no-op during tests.
