@@ -19,8 +19,12 @@
 namespace {
 
 constexpr wchar_t kToolbarClassName[] = L"FSCRCPY_COMPANION_TOOLBAR";
+constexpr wchar_t kFlashClassName[] = L"FSCRCPY_SHUTTER_FLASH";
 constexpr UINT_PTR kDiscoveryTimerId = 1;
 constexpr UINT_PTR kSyncTimerId = 2;
+constexpr UINT_PTR kPulseTimerId = 3;
+constexpr UINT_PTR kFlashTimerId = 4;
+constexpr UINT_PTR kScreenshotBadgeTimerId = 5;
 constexpr int kMaxDiscoveryAttempts = 120;
 constexpr UINT kTrayCallbackMsg = WM_APP + 101;
 constexpr UINT kRecordExitedMsg = WM_APP + 102;
@@ -46,7 +50,7 @@ struct ToolbarButtonDef {
   bool is_danger;
 };
 
-constexpr std::array<ToolbarButtonDef, 12> kToolbarButtons = {{
+constexpr std::array<ToolbarButtonDef, 13> kToolbarButtons = {{
     {"back", L"\xE72B", L"\u8FD4\u56DE", L"Back", false, false},
     {"home", L"\xE80F", L"\u4E3B\u9875", L"Home", false, false},
     {"recent", L"\xE7C4", L"\u6700\u8FD1\u5E94\u7528", L"Recents", false,
@@ -55,14 +59,17 @@ constexpr std::array<ToolbarButtonDef, 12> kToolbarButtons = {{
     {"volume_down", L"\xE738", L"\u97F3\u91CF -", L"Volume -", false, false},
     {"power", L"\xE7E8", L"\u7535\u6E90 / \u4EAE\u606F\u5C4F",
      L"Power / Wake", false, false},
+    {"toggle_screen_off", L"\xE708",
+     L"\u7184\u5C4F\u6295\u5C4F\uFF08\u4EC5\u5173\u624B\u673A\u5C4F\u5E55\uFF09",
+     L"Turn Phone Screen Off (Keep Mirroring)", false, false},
     {"screenshot", L"\xE722", L"\u4E00\u952E\u622A\u56FE", L"Screenshot", true,
      false},
-    {"record", L"\xE714", L"\u5F00\u59CB / \u505C\u6B62\u5F55\u5C4F",
-     L"Start / Stop Recording", false, false},
+    {"record", L"\xE714", L"\u5F00\u59CB\u5F55\u5C4F",
+     L"Start Recording", false, false},
     {"rotate", L"\xE7AD", L"\u65CB\u8F6C\u5C4F\u5E55", L"Rotate Screen", false,
      false},
     {"toggle_topmost", L"\xE718", L"\u7A97\u53E3\u7F6E\u9876",
-     L"Always on Top", false, false},
+     L"Pin Always on Top", false, false},
     {"focus_main", L"\xE770", L"\u8FD4\u56DE fScrcpy \u63A7\u5236\u4E2D\u5FC3",
      L"Open fScrcpy Control Center", true, false},
     {"stop", L"\xE711", L"\u505C\u6B62\u6295\u5C4F", L"Stop Mirroring", false,
@@ -271,6 +278,40 @@ bool SendCtrlCToPid(DWORD pid) {
   return sent != FALSE;
 }
 
+void SendScrcpyScreenPowerShortcut(HWND scrcpy_hwnd, bool turn_off) {
+  if (scrcpy_hwnd == nullptr || !::IsWindow(scrcpy_hwnd)) return;
+  if (::IsIconic(scrcpy_hwnd)) {
+    ::ShowWindow(scrcpy_hwnd, SW_RESTORE);
+  }
+  ::BringWindowToTop(scrcpy_hwnd);
+  ::SetForegroundWindow(scrcpy_hwnd);
+
+  auto make_key = [](WORD vk, bool key_up) -> INPUT {
+    INPUT in{};
+    in.type = INPUT_KEYBOARD;
+    in.ki.wVk = vk;
+    in.ki.wScan = static_cast<WORD>(::MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
+    in.ki.dwFlags = key_up ? KEYEVENTF_KEYUP : 0;
+    return in;
+  };
+
+  // scrcpy built-in shortcuts: Alt+O turns physical display off while keeping
+  // mirroring alive; Alt+Shift+O turns physical display back on.
+  std::vector<INPUT> inputs;
+  inputs.push_back(make_key(VK_LMENU, false));
+  if (!turn_off) {
+    inputs.push_back(make_key(VK_LSHIFT, false));
+  }
+  inputs.push_back(make_key('O', false));
+  inputs.push_back(make_key('O', true));
+  if (!turn_off) {
+    inputs.push_back(make_key(VK_LSHIFT, true));
+  }
+  inputs.push_back(make_key(VK_LMENU, true));
+
+  ::SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
+}
+
 }  // namespace
 
 struct ScrcpyOverlayManager::ManagedRecordProcess {
@@ -298,11 +339,18 @@ struct ScrcpyOverlayManager::CompanionSession {
   bool always_on_top = false;
   bool show_toolbar = true;
   bool is_recording = false;
+  bool is_screen_off = false;
+  bool rec_pulse_on = true;
   bool icon_applied = false;
   int discovery_attempts = 0;
 
+  enum class ScreenshotFeedbackState { kIdle, kCapturing, kSuccess, kError };
+  ScreenshotFeedbackState screenshot_state = ScreenshotFeedbackState::kIdle;
+  int flash_step = 0;
+
   HWND scrcpy_hwnd = nullptr;
   HWND toolbar_hwnd = nullptr;
+  HWND flash_hwnd = nullptr;
   HWND tooltip_hwnd = nullptr;
   HWINEVENTHOOK event_hook = nullptr;
 
@@ -322,9 +370,16 @@ struct ScrcpyOverlayManager::CompanionSession {
       ::UnhookWinEvent(event_hook);
       event_hook = nullptr;
     }
+    if (flash_hwnd != nullptr) {
+      ::DestroyWindow(flash_hwnd);
+      flash_hwnd = nullptr;
+    }
     if (toolbar_hwnd != nullptr) {
       ::KillTimer(toolbar_hwnd, kDiscoveryTimerId);
       ::KillTimer(toolbar_hwnd, kSyncTimerId);
+      ::KillTimer(toolbar_hwnd, kPulseTimerId);
+      ::KillTimer(toolbar_hwnd, kFlashTimerId);
+      ::KillTimer(toolbar_hwnd, kScreenshotBadgeTimerId);
       ::SetWindowLongPtrW(toolbar_hwnd, GWLP_USERDATA, 0);
       ::DestroyWindow(toolbar_hwnd);
       toolbar_hwnd = nullptr;
@@ -339,9 +394,9 @@ struct ScrcpyOverlayManager::CompanionSession {
 
     const int pad_x = ScalePx(5, dpi);
     const int pad_y = ScalePx(6, dpi);
-    const int btn_size = ScalePx(34, dpi);
+    const int btn_size = ScalePx(32, dpi);
     const int gap = ScalePx(3, dpi);
-    const int sep_gap = ScalePx(9, dpi);
+    const int sep_gap = ScalePx(8, dpi);
 
     toolbar_width = btn_size + pad_x * 2;
     int y = pad_y;
@@ -390,11 +445,122 @@ struct ScrcpyOverlayManager::CompanionSession {
       ti.hwnd = toolbar_hwnd;
       ti.uId = static_cast<UINT_PTR>(i + 1);
       ti.rect = button_rects[i];
-      ti.lpszText = const_cast<LPWSTR>(use_en ? kToolbarButtons[i].tooltip_en
-                                              : kToolbarButtons[i].tooltip_zh);
+      const wchar_t* tip = use_en ? kToolbarButtons[i].tooltip_en
+                                  : kToolbarButtons[i].tooltip_zh;
+      const std::string action = kToolbarButtons[i].action;
+      if (action == "record" && is_recording) {
+        tip = use_en
+                  ? L"Recording... Click to Stop & Save"
+                  : L"\u6B63\u5728\u5F55\u5C4F \u00B7 \u70B9\u51FB\u505C\u6B62\u5E76\u4FDD\u5B58";
+      } else if (action == "toggle_topmost" && always_on_top) {
+        tip = use_en
+                  ? L"Pinned on Top - Click to Unpin"
+                  : L"\u5DF2\u7F6E\u9876 \u00B7 \u70B9\u51FB\u53D6\u6D88\u7F6E\u9876";
+      } else if (action == "toggle_screen_off" && is_screen_off) {
+        tip = use_en
+                  ? L"Phone Screen Off - Click to Wake Screen"
+                  : L"\u624B\u673A\u5DF2\u7184\u5C4F \u00B7 \u70B9\u51FB\u70B9\u4EAE\u5C4F\u5E55";
+      }
+      ti.lpszText = const_cast<LPWSTR>(tip);
       ::SendMessageW(tooltip_hwnd, TTM_ADDTOOLW, 0,
                      reinterpret_cast<LPARAM>(&ti));
     }
+  }
+
+  void UpdateRecordingPulseTimer() {
+    if (toolbar_hwnd == nullptr) return;
+    if (is_recording) {
+      rec_pulse_on = true;
+      ::SetTimer(toolbar_hwnd, kPulseTimerId, 550, nullptr);
+    } else {
+      ::KillTimer(toolbar_hwnd, kPulseTimerId);
+      rec_pulse_on = false;
+    }
+  }
+
+  void StartShutterFlash() {
+    if (toolbar_hwnd == nullptr || manager == nullptr ||
+        !manager->flash_class_registered_) {
+      return;
+    }
+    if (!RebindScrcpyWindowIfNeeded() || !::IsWindowVisible(scrcpy_hwnd) ||
+        ::IsIconic(scrcpy_hwnd)) {
+      return;
+    }
+
+    RECT client_rc{};
+    if (!::GetClientRect(scrcpy_hwnd, &client_rc)) return;
+    POINT top_left{client_rc.left, client_rc.top};
+    POINT bottom_right{client_rc.right, client_rc.bottom};
+    ::ClientToScreen(scrcpy_hwnd, &top_left);
+    ::ClientToScreen(scrcpy_hwnd, &bottom_right);
+    const int width = bottom_right.x - top_left.x;
+    const int height = bottom_right.y - top_left.y;
+    if (width <= 0 || height <= 0) return;
+
+    if (flash_hwnd == nullptr || !::IsWindow(flash_hwnd)) {
+      flash_hwnd = ::CreateWindowExW(
+          WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW |
+              WS_EX_NOACTIVATE,
+          kFlashClassName, nullptr, WS_POPUP, top_left.x, top_left.y, width,
+          height, nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr);
+      if (flash_hwnd == nullptr) return;
+    }
+
+    flash_step = 0;
+    ::SetLayeredWindowAttributes(flash_hwnd, 0, 175, LWA_ALPHA);
+    HWND insert_after = always_on_top ? HWND_TOPMOST : HWND_TOP;
+    ::SetWindowPos(flash_hwnd, insert_after, top_left.x, top_left.y, width,
+                   height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    ::ShowWindow(flash_hwnd, SW_SHOWNOACTIVATE);
+    ::SetTimer(toolbar_hwnd, kFlashTimerId, 20, nullptr);
+  }
+
+  void StepShutterFlash() {
+    static constexpr std::array<BYTE, 8> kAlphas = {150, 118, 86, 58,
+                                                    36,  20,  9,  0};
+    if (flash_hwnd == nullptr || !::IsWindow(flash_hwnd) ||
+        flash_step >= static_cast<int>(kAlphas.size())) {
+      if (toolbar_hwnd != nullptr) {
+        ::KillTimer(toolbar_hwnd, kFlashTimerId);
+      }
+      if (flash_hwnd != nullptr && ::IsWindow(flash_hwnd)) {
+        ::ShowWindow(flash_hwnd, SW_HIDE);
+      }
+      return;
+    }
+    const BYTE alpha = kAlphas[static_cast<size_t>(flash_step)];
+    flash_step++;
+    if (alpha == 0) {
+      ::ShowWindow(flash_hwnd, SW_HIDE);
+      if (toolbar_hwnd != nullptr) {
+        ::KillTimer(toolbar_hwnd, kFlashTimerId);
+      }
+    } else {
+      ::SetLayeredWindowAttributes(flash_hwnd, 0, alpha, LWA_ALPHA);
+    }
+  }
+
+  void SetScreenshotFeedback(const std::string& phase) {
+    if (toolbar_hwnd == nullptr) return;
+    if (phase == "start") {
+      screenshot_state = ScreenshotFeedbackState::kCapturing;
+      StartShutterFlash();
+      ::SetTimer(toolbar_hwnd, kScreenshotBadgeTimerId, 8000, nullptr);
+    } else if (phase == "success") {
+      if (screenshot_state == ScreenshotFeedbackState::kIdle) {
+        StartShutterFlash();
+      }
+      screenshot_state = ScreenshotFeedbackState::kSuccess;
+      ::SetTimer(toolbar_hwnd, kScreenshotBadgeTimerId, 1200, nullptr);
+    } else if (phase == "error") {
+      screenshot_state = ScreenshotFeedbackState::kError;
+      ::SetTimer(toolbar_hwnd, kScreenshotBadgeTimerId, 1200, nullptr);
+    } else {
+      screenshot_state = ScreenshotFeedbackState::kIdle;
+      ::KillTimer(toolbar_hwnd, kScreenshotBadgeTimerId);
+    }
+    ::InvalidateRect(toolbar_hwnd, nullptr, FALSE);
   }
 
   void ApplyCustomIconToScrcpy() {
@@ -425,7 +591,11 @@ struct ScrcpyOverlayManager::CompanionSession {
   }
 
   void AttachHookIfNeeded() {
-    if (scrcpy_hwnd == nullptr || event_hook != nullptr) return;
+    if (scrcpy_hwnd == nullptr) return;
+    if (event_hook != nullptr) {
+      ::UnhookWinEvent(event_hook);
+      event_hook = nullptr;
+    }
     DWORD thread_id = ::GetWindowThreadProcessId(scrcpy_hwnd, nullptr);
     event_hook = ::SetWinEventHook(
         EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_LOCATIONCHANGE, nullptr,
@@ -433,10 +603,26 @@ struct ScrcpyOverlayManager::CompanionSession {
         WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
   }
 
+  bool RebindScrcpyWindowIfNeeded() {
+    if (scrcpy_hwnd != nullptr && ::IsWindow(scrcpy_hwnd)) {
+      return true;
+    }
+    HWND found = FindMainWindowForPid(pid);
+    if (found == nullptr) {
+      scrcpy_hwnd = nullptr;
+      return false;
+    }
+    scrcpy_hwnd = found;
+    icon_applied = false;
+    ApplyCustomIconToScrcpy();
+    AttachHookIfNeeded();
+    return true;
+  }
+
   void SyncPositionAndVisibility() {
     if (toolbar_hwnd == nullptr) return;
 
-    if (scrcpy_hwnd == nullptr || !::IsWindow(scrcpy_hwnd)) {
+    if (!RebindScrcpyWindowIfNeeded()) {
       ::ShowWindow(toolbar_hwnd, SW_HIDE);
       return;
     }
@@ -484,29 +670,89 @@ struct ScrcpyOverlayManager::CompanionSession {
     }
 
     // Track whether the target scrcpy window is currently topmost.
-    LONG_PTR ex_style = ::GetWindowLongPtrW(scrcpy_hwnd, GWL_EXSTYLE);
-    bool target_topmost = (ex_style & WS_EX_TOPMOST) != 0;
+    const LONG_PTR ex_style = ::GetWindowLongPtrW(scrcpy_hwnd, GWL_EXSTYLE);
+    const bool target_topmost = (ex_style & WS_EX_TOPMOST) != 0;
     if (target_topmost != always_on_top) {
       always_on_top = target_topmost;
+      RebuildTooltips();
       ::InvalidateRect(toolbar_hwnd, nullptr, FALSE);
     }
 
-    HWND insert_after = always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST;
+    const bool toolbar_is_visible = ::IsWindowVisible(toolbar_hwnd) != FALSE;
+    const bool toolbar_is_topmost =
+        (::GetWindowLongPtrW(toolbar_hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+
+    // When unpinning from topmost, explicitly clear WS_EX_TOPMOST first;
+    // passing a regular HWND to SetWindowPos does not strip topmost status.
+    if (!always_on_top && toolbar_is_topmost) {
+      ::SetWindowPos(toolbar_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    HWND insert_after = HWND_TOPMOST;
     if (!always_on_top) {
-      HWND prev = ::GetWindow(scrcpy_hwnd, GW_HWNDPREV);
-      insert_after = (prev != nullptr && prev != toolbar_hwnd) ? prev : HWND_TOP;
+      if (::GetForegroundWindow() == scrcpy_hwnd) {
+        // When scrcpy is active, keep the companion toolbar at the top of the
+        // non-topmost band so hidden/IME/tooltip windows can never bury it.
+        insert_after = HWND_TOP;
+      } else {
+        // Find the first visible, non-topmost window immediately above scrcpy.
+        HWND prev = ::GetWindow(scrcpy_hwnd, GW_HWNDPREV);
+        while (prev != nullptr &&
+               (prev == toolbar_hwnd || !::IsWindowVisible(prev) ||
+                (::GetWindowLongPtrW(prev, GWL_EXSTYLE) & WS_EX_TOPMOST) !=
+                    0)) {
+          prev = ::GetWindow(prev, GW_HWNDPREV);
+        }
+        insert_after = (prev != nullptr) ? prev : HWND_TOP;
+      }
+    }
+
+    // Skip redundant SetWindowPos calls if geometry, visibility, and Z-order
+    // are already aligned to avoid DWM flicker.
+    RECT cur_rc{};
+    const bool same_rect =
+        toolbar_is_visible && ::GetWindowRect(toolbar_hwnd, &cur_rc) &&
+        cur_rc.left == target_x && cur_rc.top == target_y &&
+        (cur_rc.right - cur_rc.left) == toolbar_width &&
+        (cur_rc.bottom - cur_rc.top) == toolbar_height;
+    const bool z_ok =
+        always_on_top
+            ? (toolbar_is_topmost &&
+               ::GetWindow(toolbar_hwnd, GW_HWNDNEXT) == scrcpy_hwnd)
+            : (!toolbar_is_topmost &&
+               ::GetWindow(toolbar_hwnd, GW_HWNDNEXT) == scrcpy_hwnd);
+    if (same_rect && z_ok) {
+      return;
     }
 
     UINT flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
     ::SetWindowPos(toolbar_hwnd, insert_after, target_x, target_y,
                    toolbar_width, toolbar_height, flags);
+    if (!toolbar_is_visible) {
+      ::ShowWindow(toolbar_hwnd, SW_SHOWNOACTIVATE);
+    }
   }
 
   void ToggleTopMost() {
-    if (scrcpy_hwnd == nullptr || !::IsWindow(scrcpy_hwnd)) return;
+    if (!RebindScrcpyWindowIfNeeded()) return;
     always_on_top = !always_on_top;
     ::SetWindowPos(scrcpy_hwnd, always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
                    0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (!always_on_top && toolbar_hwnd != nullptr) {
+      ::SetWindowPos(toolbar_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+    RebuildTooltips();
+    SyncPositionAndVisibility();
+    ::InvalidateRect(toolbar_hwnd, nullptr, FALSE);
+  }
+
+  void ToggleScreenOff() {
+    if (!RebindScrcpyWindowIfNeeded()) return;
+    is_screen_off = !is_screen_off;
+    SendScrcpyScreenPowerShortcut(scrcpy_hwnd, is_screen_off);
+    RebuildTooltips();
     SyncPositionAndVisibility();
     ::InvalidateRect(toolbar_hwnd, nullptr, FALSE);
   }
@@ -538,6 +784,8 @@ struct ScrcpyOverlayManager::CompanionSession {
     const COLORREF rocker_border = dark ? RGB(54, 62, 78) : RGB(218, 226, 236);
     const COLORREF accent_bg = dark ? RGB(37, 99, 235) : RGB(37, 99, 235);
     const COLORREF accent_fg = RGB(255, 255, 255);
+    const COLORREF screen_off_bg = dark ? RGB(99, 102, 241) : RGB(79, 70, 229);
+    const COLORREF success_bg = dark ? RGB(16, 185, 129) : RGB(5, 150, 105);
     const COLORREF danger_bg = dark ? RGB(185, 28, 28) : RGB(220, 38, 38);
 
     HBRUSH bg_brush = ::CreateSolidBrush(bg_color);
@@ -552,6 +800,18 @@ struct ScrcpyOverlayManager::CompanionSession {
     ::SelectObject(mem_dc, old_brush);
     ::SelectObject(mem_dc, old_pen);
     ::DeleteObject(border_pen);
+
+    // Top status accent strip: crimson when recording, cobalt when pinned.
+    if (is_recording || always_on_top) {
+      const COLORREF strip_color =
+          is_recording ? (rec_pulse_on ? RGB(239, 68, 68) : RGB(185, 28, 28))
+                       : accent_bg;
+      const int strip_h = (std::max)(2, ScalePx(3, dpi));
+      RECT strip_rc{1, 1, toolbar_width - 1, 1 + strip_h};
+      HBRUSH strip_brush = ::CreateSolidBrush(strip_color);
+      ::FillRect(mem_dc, &strip_rc, strip_brush);
+      ::DeleteObject(strip_brush);
+    }
 
     // Group dividers
     HPEN sep_pen = ::CreatePen(PS_SOLID, 1, sep_color);
@@ -621,23 +881,45 @@ struct ScrcpyOverlayManager::CompanionSession {
       const bool is_vol_down = (std::string(def.action) == "volume_down");
       const bool is_active_pin =
           (std::string(def.action) == "toggle_topmost" && always_on_top);
+      const bool is_active_screen_off =
+          (std::string(def.action) == "toggle_screen_off" && is_screen_off);
       const bool is_active_record =
           (std::string(def.action) == "record" && is_recording);
+      const bool is_screenshot_btn = (std::string(def.action) == "screenshot");
 
       COLORREF fg = icon_color;
       bool draw_pill = false;
       COLORREF pill_color = hover_bg;
       const wchar_t* glyph_to_draw = def.glyph;
 
-      if (is_active_record) {
+      if (is_screenshot_btn &&
+          screenshot_state != ScreenshotFeedbackState::kIdle) {
         draw_pill = true;
-        pill_color = danger_bg;
+        fg = accent_fg;
+        if (screenshot_state == ScreenshotFeedbackState::kSuccess) {
+          pill_color = success_bg;
+          glyph_to_draw = L"\xE73E";
+        } else if (screenshot_state == ScreenshotFeedbackState::kError) {
+          pill_color = danger_bg;
+          glyph_to_draw = L"\xE783";
+        } else {
+          pill_color = accent_bg;
+        }
+      } else if (is_active_record) {
+        draw_pill = true;
+        pill_color = rec_pulse_on ? RGB(220, 38, 38) : RGB(175, 25, 25);
         fg = accent_fg;
         glyph_to_draw = L"\xE71A";
+      } else if (is_active_screen_off) {
+        draw_pill = true;
+        pill_color = screen_off_bg;
+        fg = accent_fg;
+        glyph_to_draw = L"\xE706";
       } else if (is_active_pin) {
         draw_pill = true;
         pill_color = accent_bg;
         fg = accent_fg;
+        glyph_to_draw = L"\xE840";
       } else if (def.is_danger && (is_hovered || is_pressed)) {
         draw_pill = true;
         pill_color = danger_bg;
@@ -674,6 +956,27 @@ struct ScrcpyOverlayManager::CompanionSession {
       ::SetTextColor(mem_dc, fg);
       ::DrawTextW(mem_dc, glyph_to_draw, -1, &rc,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+      // Corner state badge dot for active recording, screen-off, or pinned.
+      if (is_active_record || is_active_screen_off || is_active_pin) {
+        const int dot_d = (std::max)(4, ScalePx(5, dpi));
+        const int margin = ScalePx(4, dpi);
+        const COLORREF dot_color =
+            is_active_record
+                ? (rec_pulse_on ? RGB(255, 255, 255) : RGB(254, 202, 202))
+                : (is_active_screen_off ? RGB(224, 231, 255)
+                                        : RGB(191, 219, 254));
+        HBRUSH dot_brush = ::CreateSolidBrush(dot_color);
+        HPEN dot_pen = ::CreatePen(PS_SOLID, 1, dot_color);
+        HGDIOBJ prev_b = ::SelectObject(mem_dc, dot_brush);
+        HGDIOBJ prev_p = ::SelectObject(mem_dc, dot_pen);
+        ::Ellipse(mem_dc, rc.right - margin - dot_d, rc.top + margin,
+                  rc.right - margin, rc.top + margin + dot_d);
+        ::SelectObject(mem_dc, prev_b);
+        ::SelectObject(mem_dc, prev_p);
+        ::DeleteObject(dot_brush);
+        ::DeleteObject(dot_pen);
+      }
     }
 
     ::SelectObject(mem_dc, old_font);
@@ -717,6 +1020,17 @@ ScrcpyOverlayManager::ScrcpyOverlayManager(HWND main_window,
   if (::RegisterClassExW(&wc) != 0 ||
       ::GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
     class_registered_ = true;
+  }
+
+  WNDCLASSEXW flash_wc{};
+  flash_wc.cbSize = sizeof(flash_wc);
+  flash_wc.lpfnWndProc = ::DefWindowProcW;
+  flash_wc.hInstance = instance;
+  flash_wc.hbrBackground = static_cast<HBRUSH>(::GetStockObject(WHITE_BRUSH));
+  flash_wc.lpszClassName = kFlashClassName;
+  if (::RegisterClassExW(&flash_wc) != 0 ||
+      ::GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
+    flash_class_registered_ = true;
   }
 
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -769,6 +1083,7 @@ void ScrcpyOverlayManager::HandleMethodCall(
     bool is_dark = is_dark_;
     bool show_toolbar = true;
     bool is_recording = false;
+    bool is_screen_off = false;
 
     auto it_id = args->find(flutter::EncodableValue("sessionId"));
     if (it_id != args->end()) {
@@ -808,6 +1123,12 @@ void ScrcpyOverlayManager::HandleMethodCall(
         is_recording = *b;
       }
     }
+    auto it_soff = args->find(flutter::EncodableValue("isScreenOff"));
+    if (it_soff != args->end()) {
+      if (const auto* b = std::get_if<bool>(&it_soff->second)) {
+        is_screen_off = *b;
+      }
+    }
 
     if (session_id.empty() || pid == 0) {
       result->Error("INVALID_ARGS", "sessionId and pid are required");
@@ -815,7 +1136,7 @@ void ScrcpyOverlayManager::HandleMethodCall(
     }
 
     AttachSession(session_id, pid, always_on_top, is_dark, show_toolbar,
-                  is_recording);
+                  is_recording, is_screen_off);
     result->Success();
     return;
   }
@@ -901,6 +1222,43 @@ void ScrcpyOverlayManager::HandleMethodCall(
       }
       if (!session_id.empty()) {
         SetRecordingState(session_id, is_recording);
+      }
+    }
+    result->Success();
+    return;
+  }
+
+  if (method == "toggleScreenOff") {
+    if (args != nullptr) {
+      auto it_id = args->find(flutter::EncodableValue("sessionId"));
+      if (it_id != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it_id->second)) {
+          ToggleScreenOff(*s);
+        }
+      }
+    }
+    result->Success();
+    return;
+  }
+
+  if (method == "triggerScreenshotFeedback") {
+    if (args != nullptr) {
+      std::string session_id;
+      std::string phase;
+      auto it_id = args->find(flutter::EncodableValue("sessionId"));
+      if (it_id != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it_id->second)) {
+          session_id = *s;
+        }
+      }
+      auto it_phase = args->find(flutter::EncodableValue("phase"));
+      if (it_phase != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it_phase->second)) {
+          phase = *s;
+        }
+      }
+      if (!session_id.empty() && !phase.empty()) {
+        TriggerScreenshotFeedback(session_id, phase);
       }
     }
     result->Success();
@@ -997,7 +1355,8 @@ void ScrcpyOverlayManager::HandleMethodCall(
 void ScrcpyOverlayManager::AttachSession(const std::string& session_id,
                                          DWORD pid, bool always_on_top,
                                          bool is_dark, bool show_toolbar,
-                                         bool is_recording) {
+                                         bool is_recording,
+                                         bool is_screen_off) {
   if (!class_registered_) return;
   is_dark_ = is_dark;
   sessions_.erase(session_id);
@@ -1009,6 +1368,7 @@ void ScrcpyOverlayManager::AttachSession(const std::string& session_id,
   session->always_on_top = always_on_top;
   session->show_toolbar = show_toolbar;
   session->is_recording = is_recording;
+  session->is_screen_off = is_screen_off;
   session->dpi = GetWindowDpiSafe(main_window_);
   session->ComputeLayout();
 
@@ -1021,11 +1381,12 @@ void ScrcpyOverlayManager::AttachSession(const std::string& session_id,
   session->toolbar_hwnd = hwnd;
   session->ApplyWindowRounding();
   session->RebuildTooltips();
+  session->UpdateRecordingPulseTimer();
 
   // Poll briefly until scrcpy finishes pushing server and creates its SDL window.
   ::SetTimer(hwnd, kDiscoveryTimerId, 120, nullptr);
-  // Low-frequency fallback sync for DPI changes or missed shell events.
-  ::SetTimer(hwnd, kSyncTimerId, 450, nullptr);
+  // Periodic guard sync for DPI changes, missed shell events, or recreated HWNDs.
+  ::SetTimer(hwnd, kSyncTimerId, 250, nullptr);
 
   sessions_[session_id] = std::move(session);
 }
@@ -1058,9 +1419,24 @@ void ScrcpyOverlayManager::SetRecordingState(const std::string& session_id,
   if (it == sessions_.end()) return;
   if (it->second->is_recording == is_recording) return;
   it->second->is_recording = is_recording;
+  it->second->UpdateRecordingPulseTimer();
+  it->second->RebuildTooltips();
   if (it->second->toolbar_hwnd != nullptr) {
     ::InvalidateRect(it->second->toolbar_hwnd, nullptr, FALSE);
   }
+}
+
+void ScrcpyOverlayManager::ToggleScreenOff(const std::string& session_id) {
+  auto it = sessions_.find(session_id);
+  if (it == sessions_.end()) return;
+  it->second->ToggleScreenOff();
+}
+
+void ScrcpyOverlayManager::TriggerScreenshotFeedback(
+    const std::string& session_id, const std::string& phase) {
+  auto it = sessions_.find(session_id);
+  if (it == sessions_.end()) return;
+  it->second->SetScreenshotFeedback(phase);
 }
 
 bool ScrcpyOverlayManager::CopyImageToClipboard(const std::string& utf8_path) {
@@ -1570,6 +1946,8 @@ void CALLBACK ScrcpyOverlayManager::WinEventProc(HWINEVENTHOOK hook,
         ::ShowWindow(s->toolbar_hwnd, SW_HIDE);
       }
     } else if (event == EVENT_OBJECT_LOCATIONCHANGE ||
+               event == EVENT_OBJECT_SHOW ||
+               event == EVENT_OBJECT_HIDE ||
                event == EVENT_SYSTEM_FOREGROUND ||
                event == EVENT_SYSTEM_MINIMIZESTART ||
                event == EVENT_SYSTEM_MINIMIZEEND) {
@@ -1619,9 +1997,27 @@ LRESULT CALLBACK ScrcpyOverlayManager::ToolbarWndProc(HWND hwnd, UINT message,
         return 0;
       }
       if (wparam == kSyncTimerId) {
-        if (s->scrcpy_hwnd != nullptr) {
-          s->SyncPositionAndVisibility();
+        s->SyncPositionAndVisibility();
+        return 0;
+      }
+      if (wparam == kPulseTimerId) {
+        if (s->is_recording) {
+          s->rec_pulse_on = !s->rec_pulse_on;
+          ::InvalidateRect(hwnd, nullptr, FALSE);
+        } else {
+          ::KillTimer(hwnd, kPulseTimerId);
         }
+        return 0;
+      }
+      if (wparam == kFlashTimerId) {
+        s->StepShutterFlash();
+        return 0;
+      }
+      if (wparam == kScreenshotBadgeTimerId) {
+        ::KillTimer(hwnd, kScreenshotBadgeTimerId);
+        s->screenshot_state =
+            CompanionSession::ScreenshotFeedbackState::kIdle;
+        ::InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
       }
       break;
@@ -1676,6 +2072,10 @@ LRESULT CALLBACK ScrcpyOverlayManager::ToolbarWndProc(HWND hwnd, UINT message,
         const std::string action = kToolbarButtons[hit].action;
         if (action == "toggle_topmost") {
           s->ToggleTopMost();
+        } else if (action == "toggle_screen_off") {
+          s->ToggleScreenOff();
+        } else if (action == "screenshot") {
+          s->SetScreenshotFeedback("start");
         } else if (action == "focus_main") {
           if (s->manager != nullptr) {
             s->manager->FocusMainWindow();

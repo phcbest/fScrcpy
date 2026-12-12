@@ -42,11 +42,14 @@ class ScrcpyOverlayManager {
 
   void AttachSession(const std::string& session_id, DWORD pid,
                      bool always_on_top, bool is_dark, bool show_toolbar,
-                     bool is_recording);
+                     bool is_recording, bool is_screen_off);
   void DetachSession(const std::string& session_id);
   void SetTheme(bool is_dark);
   void SetLocale(bool is_english);
   void SetRecordingState(const std::string& session_id, bool is_recording);
+  void ToggleScreenOff(const std::string& session_id);
+  void TriggerScreenshotFeedback(const std::string& session_id,
+                                 const std::string& phase);
 
   bool CopyImageToClipboard(const std::string& utf8_path);
   bool StartRecordingProcess(const std::string& record_id,
@@ -84,6 +87,7 @@ class ScrcpyOverlayManager {
   bool is_dark_ = false;
   bool is_english_ = false;
   bool class_registered_ = false;
+  bool flash_class_registered_ = false;
   bool tray_icon_added_ = false;
   bool hidden_in_tray_ = false;
   UINT taskbar_created_msg_ = 0;

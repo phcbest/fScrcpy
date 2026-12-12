@@ -60,6 +60,7 @@ class MirrorOverlayBridge {
     required bool isDark,
     required bool showToolbar,
     bool isRecording = false,
+    bool isScreenOff = false,
   }) async {
     if (!isSupported) return;
     try {
@@ -70,6 +71,7 @@ class MirrorOverlayBridge {
         'isDark': isDark,
         'showToolbar': showToolbar,
         'isRecording': isRecording,
+        'isScreenOff': isScreenOff,
       });
     } on MissingPluginException {
       // Safe no-op during headless unit/widget tests.
@@ -128,6 +130,37 @@ class MirrorOverlayBridge {
         'sessionId': sessionId,
         'isRecording': isRecording,
       });
+    } on MissingPluginException {
+      // Safe no-op during tests.
+    } catch (_) {}
+  }
+
+  Future<void> toggleScreenOff({required String sessionId}) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('toggleScreenOff', <String, Object>{
+        'sessionId': sessionId,
+      });
+    } on MissingPluginException {
+      // Safe no-op during tests.
+    } catch (_) {}
+  }
+
+  /// Triggers the native shutter flash over the scrcpy window and animates the
+  /// screenshot toolbar button (`phase`: `'start'`, `'success'`, `'error'`, `'idle'`).
+  Future<void> triggerScreenshotFeedback({
+    required String sessionId,
+    required String phase,
+  }) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>(
+        'triggerScreenshotFeedback',
+        <String, Object>{
+          'sessionId': sessionId,
+          'phase': phase,
+        },
+      );
     } on MissingPluginException {
       // Safe no-op during tests.
     } catch (_) {}
