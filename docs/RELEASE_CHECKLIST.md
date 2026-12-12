@@ -4,11 +4,30 @@
 
 ---
 
+## 0. Git Tag 与版本号规范（SemVer）
+
+`fScrcpy` 统一遵循语义化版本（Semantic Versioning）与单一真源原则：
+
+- **版本号真源**：根目录 [`VERSION`](../VERSION)，格式为 `MAJOR.MINOR.PATCH[-prerelease]+BUILD`（例如 `1.0.0+1`、`1.0.0-beta.1+2`）。
+- **Tag 与 `VERSION` 对应关系**：Git Tag 必须以小写 `v` 开头，且主体部分与 `VERSION`（去掉 `+BUILD`）保持一致。
+
+| Tag 格式 | 示例 | 定位与适用阶段 | GitHub Actions 发布行为 |
+| :--- | :--- | :--- | :--- |
+| `vX.Y.Z` | `v1.0.0` | **正式稳定版（Stable）**：全量验收通过后发布 | 自动发布为 **Latest Release** |
+| `vX.Y.Z-alpha.N` | `v1.0.0-alpha.1` | **内测版（Alpha）**：打包链路试跑或早期功能验证 | 自动勾选 **Pre-release**，不覆盖 Latest |
+| `vX.Y.Z-beta.N` | `v1.0.0-beta.1` | **公测版（Beta）**：功能基本冻结，面向小范围真机实测 | 自动勾选 **Pre-release**，不覆盖 Latest |
+| `vX.Y.Z-rc.N` | `v1.0.0-rc.1` | **发布候选版（RC）**：发版前最终回归，无阻塞问题即转正式版 | 自动勾选 **Pre-release**，不覆盖 Latest |
+
+- **CI 判定规则**：只要推送的 Tag 名称包含 `-`（例如 `-alpha` / `-beta` / `-rc`），[`.github/workflows/release.yml`](../.github/workflows/release.yml) 会自动标记 `prerelease: true`；若只想测打包不发 Release，直接到 Actions 页面手动点 **Run workflow**（`workflow_dispatch`）下载 Artifacts 即可。
+- **不可变纪律**：已公开发布的正式版 Tag 严禁删除重推；若发现问题，顺延递增预发布编号（如 `-beta.2`）或补丁版本号（如 `v1.0.1`），同时递增 `+BUILD`。
+
+---
+
 ## 1. 版本号与文档同步
 
-- [ ] 更新根目录 [`VERSION`](../VERSION) 文件（格式：`MAJOR.MINOR.PATCH+BUILD`，例如 `1.1.0+2`），或直接运行命令一步更新并同步：
+- [ ] 更新根目录 [`VERSION`](../VERSION) 文件（支持正式版如 `1.1.0+2` 或预发布版如 `1.0.0-beta.1+2`），一键更新并同步：
   ```powershell
-  ./scripts/sync_version.ps1 -Set "1.1.0+2"
+  ./scripts/sync_version.ps1 -Set "1.0.0-beta.1+2"
   ```
 - [ ] 确认 `pubspec.yaml` 与 `lib/core/app_version.dart` 已与 `VERSION` 一致：
   ```powershell
@@ -67,10 +86,10 @@
   ```powershell
   git push origin master
   ```
-- [ ] 创建并推送与 `VERSION` 一致的 Release Tag（以 `v1.0.0` 为例）：
+- [ ] 创建并推送与 `VERSION` 一致的 Release Tag（测试版用 `v1.0.0-beta.1` 自动标 Pre-release；正式版用 `v1.0.0`）：
   ```powershell
-  git tag v1.0.0
-  git push origin v1.0.0
+  git tag v1.0.0-beta.1
+  git push origin v1.0.0-beta.1
   ```
 - [ ] 在 GitHub Actions 确认 **Desktop Release Build** 流水线绿灯通过：
   - [ ] `Build Windows (x64)`：`fScrcpy-v<ver>-windows-x64-portable.zip` + `fScrcpy-v<ver>-windows-x64-setup.exe`

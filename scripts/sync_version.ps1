@@ -26,8 +26,8 @@ if (-not [string]::IsNullOrWhiteSpace($Set)) {
     throw "Cannot combine -Set and -Check."
   }
   $trimmedSet = $Set.Trim()
-  if ($trimmedSet -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$') {
-    throw "Invalid version format '$trimmedSet'. Expected MAJOR.MINOR.PATCH+BUILD (e.g. 1.0.0+1)."
+  if ($trimmedSet -notmatch '^([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\+([0-9]+)$') {
+    throw "Invalid version format '$trimmedSet'. Expected MAJOR.MINOR.PATCH[-prerelease]+BUILD (e.g. 1.0.0+1 or 1.0.0-beta.1+2)."
   }
   Set-Content -Path $versionFile -Value $trimmedSet -Encoding UTF8
   Write-Host "Updated VERSION -> $trimmedSet"
@@ -38,8 +38,8 @@ if (-not (Test-Path $versionFile)) {
 }
 
 $rawVersion = (Get-Content -Path $versionFile -Raw).Trim()
-if ($rawVersion -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$') {
-  throw "Invalid VERSION content '$rawVersion'. Expected MAJOR.MINOR.PATCH+BUILD (e.g. 1.0.0+1)."
+if ($rawVersion -notmatch '^([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\+([0-9]+)$') {
+  throw "Invalid VERSION content '$rawVersion'. Expected MAJOR.MINOR.PATCH[-prerelease]+BUILD (e.g. 1.0.0+1 or 1.0.0-beta.1+2)."
 }
 $verName = $Matches[1]
 $verBuild = [int]$Matches[2]
