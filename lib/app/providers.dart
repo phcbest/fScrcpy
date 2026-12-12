@@ -13,6 +13,7 @@ import '../core/scrcpy/scrcpy_cli_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
 import '../core/storage/app_settings_store.dart';
 import '../features/devices/device_registry_notifier.dart';
+import '../features/mirroring/crash_time_machine_notifier.dart';
 import '../features/mirroring/mirror_session_notifier.dart';
 import '../features/mirroring/screen_recording_notifier.dart';
 import '../features/settings/runtime_updater_notifier.dart';
@@ -192,6 +193,20 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
   }
+
+  Future<void> setCrashTimeMachine({
+    bool? enabled,
+    bool? foregroundOnly,
+  }) async {
+    final current = state.value ?? const AppSettings();
+    final updated = current.copyWith(
+      crashTimeMachineEnabled: enabled ?? current.crashTimeMachineEnabled,
+      crashTimeMachineForegroundOnly:
+          foregroundOnly ?? current.crashTimeMachineForegroundOnly,
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
 }
 
 final appSettingsProvider =
@@ -293,6 +308,11 @@ final mirrorSessionsProvider =
 final screenRecordingProvider =
     NotifierProvider<ScreenRecordingNotifier, Map<String, ScreenRecordingRecord>>(
   ScreenRecordingNotifier.new,
+);
+
+final crashTimeMachineProvider =
+    NotifierProvider<CrashTimeMachineNotifier, CrashTimeMachineState>(
+  CrashTimeMachineNotifier.new,
 );
 
 final runtimeUpdaterProvider =

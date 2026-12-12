@@ -57,6 +57,7 @@ class AdbSocketConnection {
   int? _waitingByteCount;
   bool _waitingForEof = false;
   Completer<Uint8List>? _pendingCompleter;
+  StreamController<Uint8List>? _rawStreamController;
 
   static Uint8List encodeCommand(String command) {
     final payload = utf8.encode(command);
@@ -192,6 +193,36 @@ class AdbSocketConnection {
     );
   }
 
+  /// Transitions this connection into continuous raw-byte streaming mode after
+  /// ADB handshake commands (`host:transport` + `shell:...`) have succeeded.
+  Stream<Uint8List> streamRawBytes() {
+    if (_pendingCompleter != null || _rawStreamController != null) {
+      throw StateError('Connection is already being read.');
+    }
+    late final StreamController<Uint8List> controller;
+    controller = StreamController<Uint8List>(
+      onListen: () {
+        if (_bufferedBytes > 0) {
+          controller.add(_takeBytes(_bufferedBytes));
+        }
+        if (_streamError != null) {
+          controller.addError(
+            AdbException('ADB socket error while streaming.', _streamError),
+          );
+        }
+        if (_isDone && !controller.isClosed) {
+          unawaited(controller.close());
+        }
+      },
+      onCancel: () {
+        _rawStreamController = null;
+        unawaited(close());
+      },
+    );
+    _rawStreamController = controller;
+    return controller.stream;
+  }
+
   Future<void> close() async {
     if (_isClosed) return;
     _isClosed = true;
@@ -201,6 +232,12 @@ class AdbSocketConnection {
     _clearPending();
     if (pending != null && !pending.isCompleted) {
       pending.completeError(const AdbException('ADB socket closed.'));
+    }
+
+    final rawStream = _rawStreamController;
+    _rawStreamController = null;
+    if (rawStream != null && !rawStream.isClosed) {
+      unawaited(rawStream.close());
     }
 
     try {
@@ -213,6 +250,13 @@ class AdbSocketConnection {
 
   void _onData(Uint8List chunk) {
     if (chunk.isEmpty) return;
+    final rawStream = _rawStreamController;
+    if (rawStream != null) {
+      if (!rawStream.isClosed) {
+        rawStream.add(chunk);
+      }
+      return;
+    }
     _chunks.addLast(chunk);
     _bufferedBytes += chunk.length;
     _tryCompletePending();
@@ -220,6 +264,15 @@ class AdbSocketConnection {
 
   void _onError(Object error, StackTrace stackTrace) {
     _streamError = error;
+    final rawStream = _rawStreamController;
+    if (rawStream != null && !rawStream.isClosed) {
+      rawStream.addError(
+        AdbException('ADB socket transport error.', error),
+        stackTrace,
+      );
+      unawaited(rawStream.close());
+      _rawStreamController = null;
+    }
     final pending = _pendingCompleter;
     _clearPending();
     if (pending != null && !pending.isCompleted) {
@@ -232,6 +285,14 @@ class AdbSocketConnection {
 
   void _onDone() {
     _isDone = true;
+    final rawStream = _rawStreamController;
+    if (rawStream != null) {
+      _rawStreamController = null;
+      if (!rawStream.isClosed) {
+        unawaited(rawStream.close());
+      }
+      return;
+    }
     final pending = _pendingCompleter;
     if (pending == null || pending.isCompleted) {
       return;
@@ -464,6 +525,92 @@ class AdbSocketClient {
     } finally {
       await conn.close();
     }
+  }
+
+  /// Opens a live streaming shell command over 5037 TCP and emits decoded lines.
+  ///
+  /// Cancelling the returned subscription immediately closes the underlying TCP
+  /// socket so long-running device commands (such as `logcat`) exit cleanly.
+  Stream<String> watchShellLines(
+    String serial,
+    String command, {
+    Duration connectTimeout = const Duration(seconds: 8),
+  }) {
+    late final StreamController<String> controller;
+    AdbSocketConnection? activeConn;
+    StreamSubscription<String>? lineSub;
+    var cancelled = false;
+
+    Future<void> start() async {
+      try {
+        final conn = await openConnection(
+          autoStartServer: false,
+          timeout: connectTimeout,
+        );
+        if (cancelled) {
+          await conn.close();
+          return;
+        }
+        activeConn = conn;
+        await conn.sendCommand('host:transport:$serial', timeout: connectTimeout);
+        await conn.sendCommand('shell:$command', timeout: connectTimeout);
+        if (cancelled) {
+          await conn.close();
+          return;
+        }
+
+        final lines = conn
+            .streamRawBytes()
+            .cast<List<int>>()
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .transform(const LineSplitter());
+        lineSub = lines.listen(
+          (line) {
+            if (!controller.isClosed) {
+              controller.add(line);
+            }
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (!controller.isClosed) {
+              controller.addError(error, stackTrace);
+            }
+          },
+          onDone: () {
+            if (!controller.isClosed) {
+              unawaited(controller.close());
+            }
+          },
+        );
+      } catch (e, st) {
+        if (!cancelled && !controller.isClosed) {
+          controller.addError(e, st);
+          unawaited(controller.close());
+        }
+        final conn = activeConn;
+        activeConn = null;
+        if (conn != null) {
+          await conn.close();
+        }
+      }
+    }
+
+    controller = StreamController<String>(
+      onListen: () {
+        unawaited(start());
+      },
+      onCancel: () async {
+        cancelled = true;
+        await lineSub?.cancel();
+        lineSub = null;
+        final conn = activeConn;
+        activeConn = null;
+        if (conn != null) {
+          await conn.close();
+        }
+      },
+    );
+
+    return controller.stream;
   }
 
   /// Opens a persistent `host:track-devices-l` stream with automatic backoff reconnect.
