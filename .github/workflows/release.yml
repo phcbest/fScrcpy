@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
+      build_number: ${{ steps.ver.outputs.build_number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,14 +23,24 @@ jobs:
       - name: Determine release version
         id: ver
         run: |
+          FILE_RAW="$(tr -d '[:space:]' < VERSION)"
+          FILE_VER="${FILE_RAW%%+*}"
+          BUILD_NUM="${FILE_RAW#*+}"
+          if [[ "$BUILD_NUM" == "$FILE_RAW" || -z "$BUILD_NUM" ]]; then
+            BUILD_NUM="1"
+          fi
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             RAW="${GITHUB_REF#refs/tags/v}"
             VERSION="${RAW%%+*}"
+            if [[ "$VERSION" != "$FILE_VER" ]]; then
+              echo "::warning::Git tag v${VERSION} differs from VERSION file (${FILE_VER}). Using tag version for release artifacts."
+            fi
           else
-            VERSION="$(python3 -c 'import re; m = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)", open("pubspec.yaml").read(), re.M); print(m.group(1) if m else "1.0.0")')"
+            VERSION="${FILE_VER}"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Resolved release version: v${VERSION}"
+          echo "build_number=${BUILD_NUM}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: v${VERSION} (build ${BUILD_NUM})"
 
   build-windows:
     name: Build Windows (${{ matrix.arch }})
@@ -74,6 +85,11 @@ jobs:
       - name: Install Dart dependencies
         run: flutter pub get
 
+      - name: Verify version file sync
+        if: matrix.run_tests
+        shell: pwsh
+        run: ./scripts/sync_version.ps1 -Check
+
       - name: Run static analysis & unit tests
         if: matrix.run_tests
         run: |
@@ -81,7 +97,7 @@ jobs:
           flutter test
 
       - name: Build Windows release bundle
-        run: flutter build windows --release --build-name=${{ needs.resolve-version.outputs.version }}
+        run: flutter build windows --release --build-name=${{ needs.resolve-version.outputs.version }} --build-number=${{ needs.resolve-version.outputs.build_number }}
 
       - name: Ensure Inno Setup 6 is installed
         shell: pwsh
@@ -145,7 +161,7 @@ jobs:
         run: flutter pub get
 
       - name: Build macOS release app
-        run: flutter build macos --release --build-name=${{ needs.resolve-version.outputs.version }}
+        run: flutter build macos --release --build-name=${{ needs.resolve-version.outputs.version }} --build-number=${{ needs.resolve-version.outputs.build_number }}
 
       - name: Package macOS DMG
         run: |

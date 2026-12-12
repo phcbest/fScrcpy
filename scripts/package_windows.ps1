@@ -31,11 +31,20 @@ $ProgressPreference = "SilentlyContinue"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
-  $pubspec = Get-Content (Join-Path $repoRoot "pubspec.yaml") -Raw
-  if ($pubspec -match '(?m)^version:\s*([0-9]+\.[0-9]+\.[0-9]+)') {
-    $Version = $Matches[1]
-  } else {
-    $Version = "1.0.0"
+  $versionFile = Join-Path $repoRoot "VERSION"
+  if (Test-Path $versionFile) {
+    $rawVer = (Get-Content $versionFile -Raw).Trim()
+    if ($rawVer -match '^([0-9]+\.[0-9]+\.[0-9]+)') {
+      $Version = $Matches[1]
+    }
+  }
+  if ([string]::IsNullOrWhiteSpace($Version)) {
+    $pubspec = Get-Content (Join-Path $repoRoot "pubspec.yaml") -Raw
+    if ($pubspec -match '(?m)^version:\s*([0-9]+\.[0-9]+\.[0-9]+)') {
+      $Version = $Matches[1]
+    } else {
+      $Version = "1.0.0"
+    }
   }
 }
 

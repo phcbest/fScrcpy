@@ -6,6 +6,7 @@ import '../../app/app_localizations.dart';
 import '../../app/app_typography.dart';
 import '../../app/providers.dart';
 import '../../core/adb/device_quick_actions.dart';
+import '../../core/app_version.dart';
 import '../../core/binary/binary_info.dart';
 import '../../core/binary/runtime_manager.dart';
 import '../../core/binary/runtime_models.dart';
@@ -187,6 +188,22 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
               Text(
                 s.settingsCenter,
                 style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  AppVersion.display,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
               const Spacer(),
               OutlinedButton.icon(

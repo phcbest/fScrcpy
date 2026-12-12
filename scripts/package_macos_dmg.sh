@@ -29,13 +29,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 if [[ -z "$VERSION" ]]; then
-  VERSION="$(python3 - "$REPO_ROOT/pubspec.yaml" <<'PY'
+  if [[ -f "$REPO_ROOT/VERSION" ]]; then
+    VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION" | cut -d'+' -f1)"
+  fi
+  if [[ -z "$VERSION" ]]; then
+    VERSION="$(python3 - "$REPO_ROOT/pubspec.yaml" <<'PY'
 import re, sys
 with open(sys.argv[1], "r", encoding="utf-8") as f:
     m = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)", f.read(), re.M)
 print(m.group(1) if m else "1.0.0")
 PY
 )"
+  fi
 fi
 
 if [[ -z "$ARCH" ]]; then

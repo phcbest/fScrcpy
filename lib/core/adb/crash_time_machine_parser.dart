@@ -1,3 +1,4 @@
+import '../app_version.dart';
 import 'models/adb_device.dart';
 
 /// Category of application crash captured by the Crash Time Machine.
@@ -677,6 +678,7 @@ class CrashTimeMachineParser {
     buf.writeln('| Field | Value |');
     buf.writeln('| :--- | :--- |');
     buf.writeln('| **Captured At** | `${capturedAt.toIso8601String()}` |');
+    buf.writeln('| **fScrcpy Version** | `${AppVersion.full}` |');
     buf.writeln('| **Crash Type** | `${signal.kind.label}` |');
     buf.writeln('| **Application Package** | `$pkg` |');
     buf.writeln('| **Process / PID** | `$proc` (PID: `${signal.pid ?? "unknown"}`) |');
