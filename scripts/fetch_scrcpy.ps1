@@ -1,24 +1,58 @@
 <#
 .SYNOPSIS
-  Downloads and extracts an official Windows scrcpy release bundle into third_party/scrcpy/windows
-  for embedded packaging in fScrcpy release builds.
+  Downloads, verifies (SHA-256), and extracts the locked official Windows scrcpy
+  runtime bundle into third_party/scrcpy/windows for embedded fScrcpy builds.
 .PARAMETER Version
-  scrcpy release version without leading "v" (e.g. 3.1).
+  Optional version override without leading "v" (defaults to third_party/scrcpy/runtime-lock.json).
 .PARAMETER MirrorPrefix
   Optional GitHub download mirror prefix (e.g. https://gh-proxy.com/).
+.PARAMETER Force
+  Re-download and re-extract even if the locked version is already present.
 #>
 param(
-  [string]$Version = "5.1",
-  [string]$MirrorPrefix = ""
+  [string]$Version = "",
+  [string]$MirrorPrefix = "",
+  [switch]$Force
 )
 
 $ErrorActionPreference = "Stop"
+# Disable PowerShell 5.1 progress bar rendering which severely throttles Invoke-WebRequest.
+$ProgressPreference = "SilentlyContinue"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$lockPath = Join-Path $repoRoot "third_party\scrcpy\runtime-lock.json"
 $targetDir = Join-Path $repoRoot "third_party\scrcpy\windows"
-$archiveName = "scrcpy-win64-v$Version.zip"
-$githubUrl = "https://github.com/Genymobile/scrcpy/releases/download/v$Version/$archiveName"
+$stampFile = Join-Path $targetDir ".runtime-lock-sha256"
+
+$expectedHash = ""
+if ([string]::IsNullOrWhiteSpace($Version)) {
+  if (-not (Test-Path $lockPath)) {
+    throw "Lockfile not found: $lockPath"
+  }
+  $lock = Get-Content -Path $lockPath -Raw | ConvertFrom-Json
+  $entry = $lock.platforms.'windows-x64'
+  if (-not $entry) {
+    throw "Missing windows-x64 entry in $lockPath"
+  }
+  $Version = [string]$lock.version
+  $archiveName = [string]$entry.archive
+  $githubUrl = [string]$entry.url
+  $expectedHash = ([string]$entry.sha256).ToLowerInvariant()
+} else {
+  $archiveName = "scrcpy-win64-v$Version.zip"
+  $githubUrl = "https://github.com/Genymobile/scrcpy/releases/download/v$Version/$archiveName"
+}
+
 $shaUrl = "https://github.com/Genymobile/scrcpy/releases/download/v$Version/SHA256SUMS.txt"
+
+# Fast-path idempotency check when lockfile SHA-256 already matches installed bundle.
+if (-not $Force -and $expectedHash -ne "" -and (Test-Path $stampFile) -and (Test-Path (Join-Path $targetDir "scrcpy.exe"))) {
+  $installedHash = (Get-Content -Path $stampFile -Raw).Trim().ToLowerInvariant()
+  if ($installedHash -eq $expectedHash) {
+    Write-Host "Locked scrcpy v$Version ($expectedHash) already ready at: $targetDir"
+    exit 0
+  }
+}
 
 if ($MirrorPrefix -ne "") {
   $prefix = $MirrorPrefix.TrimEnd('/') + '/'
@@ -38,23 +72,35 @@ try {
   $extractPath = Join-Path $tempRoot "extract"
 
   Write-Host "Downloading $downloadUrl ..."
-  Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath
-
+  [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+  $wc = New-Object System.Net.WebClient
   try {
+    $wc.DownloadFile($downloadUrl, $zipPath)
+  } finally {
+    $wc.Dispose()
+  }
+
+  $actualHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+
+  if ($expectedHash -ne "") {
+    if ($actualHash -ne $expectedHash) {
+      throw "SHA-256 mismatch against runtime-lock.json! Expected $expectedHash, got $actualHash"
+    }
+    Write-Host "SHA-256 verified against runtime-lock.json: $actualHash"
+  } else {
     Write-Host "Fetching SHA256SUMS.txt for verification..."
     Invoke-WebRequest -Uri $shaDownloadUrl -OutFile $shaPath
     $shaLines = Get-Content $shaPath
     $expectedLine = $shaLines | Where-Object { $_ -match [regex]::Escape($archiveName) } | Select-Object -First 1
-    if ($expectedLine) {
-      $expectedHash = ($expectedLine -split '\s+')[0].ToLowerInvariant()
-      $actualHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-      if ($actualHash -ne $expectedHash) {
-        throw "SHA-256 mismatch! Expected $expectedHash, got $actualHash"
-      }
-      Write-Host "SHA-256 verified: $actualHash"
+    if (-not $expectedLine) {
+      throw "Could not find $archiveName in SHA256SUMS.txt"
     }
-  } catch {
-    Write-Warning "Could not verify SHA256SUMS.txt: $_"
+    $remoteHash = ($expectedLine -split '\s+')[0].ToLowerInvariant()
+    if ($actualHash -ne $remoteHash) {
+      throw "SHA-256 mismatch! Expected $remoteHash, got $actualHash"
+    }
+    $expectedHash = $remoteHash
+    Write-Host "SHA-256 verified against SHA256SUMS.txt: $actualHash"
   }
 
   Write-Host "Extracting to $extractPath ..."
@@ -71,6 +117,7 @@ try {
   }
   New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
   Copy-Item -Path (Join-Path $sourceRoot "*") -Destination $targetDir -Recurse -Force
+  Set-Content -Path $stampFile -Value $expectedHash -NoNewline
 
   Write-Host "Bundled scrcpy v$Version ready at: $targetDir"
 } finally {
