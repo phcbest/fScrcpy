@@ -73,11 +73,12 @@ class _ShellPageState extends ConsumerState<ShellPage>
   }
 
   Future<void> _renameDevice(ManagedDevice device) async {
+    final s = AppStrings.of(context);
     final controller = TextEditingController(text: device.alias ?? '');
     final result = await showDialog<String?>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('设置设备别名'),
+        title: Text(s.renameDialogTitle),
         content: SizedBox(
           width: 360,
           child: Column(
@@ -85,7 +86,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '别名绑定到归一化硬件标识 (${device.deviceUid})，切换 USB / Wi-Fi 后自动沿用。留空则恢复默认型号名。',
+                s.renameDialogHint(device.deviceUid),
                 style: Theme.of(ctx).textTheme.bodySmall,
               ),
               const SizedBox(height: 12),
@@ -93,7 +94,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
                 controller: controller,
                 autofocus: true,
                 decoration: InputDecoration(
-                  labelText: '设备别名',
+                  labelText: s.aliasLabel,
                   hintText: device.details?.model ?? device.serial,
                   border: const OutlineInputBorder(),
                   isDense: true,
@@ -106,11 +107,11 @@ class _ShellPageState extends ConsumerState<ShellPage>
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
+            child: Text(s.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('保存'),
+            child: Text(s.save),
           ),
         ],
       ),
@@ -125,6 +126,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
   }
 
   Future<void> _toggleMirrorForDevice(ManagedDevice device) async {
+    final s = AppStrings.of(context);
     final sessionsNotifier = ref.read(mirrorSessionsProvider.notifier);
     final active = sessionsNotifier.activeSessionForSerial(device.serial);
     if (active != null) {
@@ -138,32 +140,33 @@ class _ShellPageState extends ConsumerState<ShellPage>
       return;
     }
 
-    final settings = ref.read(appSettingsProvider).asData?.value;
-    final config =
-        settings?.mirrorConfigFor(device.deviceUid) ?? ScrcpyLaunchConfig.dailyDev();
+    final settings = ref.read(appSettingsProvider).value;
+    final config = settings?.mirrorConfigFor(device.deviceUid) ??
+        ScrcpyLaunchConfig.dailyDev();
 
     try {
       await sessionsNotifier.startMirroring(device, config);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('启动投屏失败: $e')),
+        SnackBar(content: Text(s.launchMirrorFailed(e))),
       );
     }
   }
 
   Future<void> _switchUsbToWireless(ManagedDevice device) async {
+    final s = AppStrings.of(context);
     final ip = device.details?.wifiIp;
     if (ip == null || ip.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('未检测到设备 WLAN IP，请先连接同一 Wi-Fi 后刷新设备信息')),
+        SnackBar(content: Text(s.noWifiIpWarning)),
       );
       return;
     }
 
     try {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('正在为 ${device.displayName} 开启 tcpip 5555 并连接 $ip:5555...')),
+        SnackBar(content: Text(s.switchingToWifiMsg(device.displayName, ip))),
       );
       await ref.read(adbCliRunnerProvider).enableTcpIp(device.serial);
       await Future<void>.delayed(const Duration(milliseconds: 900));
@@ -172,12 +175,14 @@ class _ShellPageState extends ConsumerState<ShellPage>
           .connectWireless('$ip:5555');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(resp.isEmpty ? '已连接 $ip:5555' : resp)),
+        SnackBar(
+          content: Text(resp.isEmpty ? s.connectedToAddr('$ip:5555') : resp),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('切换无线失败: $e')),
+        SnackBar(content: Text(s.switchWifiFailed(e))),
       );
     }
   }
@@ -341,29 +346,29 @@ class _ShellPageState extends ConsumerState<ShellPage>
                                                   onInspectSessionLogs:
                                                       _openConsoleForSession,
                                                 ),
-                                                const _PlannedFeatureTab(
+                                                _PlannedFeatureTab(
                                                   icon: Icons.apps_rounded,
-                                                  title: '应用管理 (Sprint 3)',
+                                                  title: s.plannedAppsTitle,
                                                   description:
-                                                      '支持第三方/系统包检索、窗口拖拽安装 APK / Split APKs、导出 APK 与前台 Activity 一键探测。',
+                                                      s.plannedAppsDesc,
                                                 ),
-                                                const _PlannedFeatureTab(
+                                                _PlannedFeatureTab(
                                                   icon: Icons.folder_outlined,
-                                                  title: '可视化文件管理 (Sprint 3)',
+                                                  title: s.plannedFilesTitle,
                                                   description:
-                                                      '基于 ADB sync 二进制协议实现，支持目录浏览、拖拽上传/下载、实时字节进度与随时取消。',
+                                                      s.plannedFilesDesc,
                                                 ),
-                                                const _PlannedFeatureTab(
+                                                _PlannedFeatureTab(
                                                   icon: Icons.article_outlined,
-                                                  title: '实时 Logcat 查看器 (Sprint 3)',
+                                                  title: s.plannedLogcatTitle,
                                                   description:
-                                                      '定长环形缓冲 + 80ms 节流刷新，支持按包名自动跟踪 PID、级别与正则过滤。',
+                                                      s.plannedLogcatDesc,
                                                 ),
-                                                const _PlannedFeatureTab(
+                                                _PlannedFeatureTab(
                                                   icon: Icons.terminal_rounded,
-                                                  title: '快捷调试与命令片段 (Sprint 4)',
+                                                  title: s.plannedToolsTitle,
                                                   description:
-                                                      '支持抓包代理一键开关、物理按键快捷栏以及自定义 ADB Shell 命令片段。',
+                                                      s.plannedToolsDesc,
                                                 ),
                                               ],
                                             ),
@@ -407,18 +412,21 @@ class _ShellPageState extends ConsumerState<ShellPage>
   }
 
   Future<void> _disconnectWireless(String serial) async {
+    final s = AppStrings.of(context);
     try {
       final msg = await ref
           .read(deviceRegistryProvider.notifier)
           .disconnectWireless(serial);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg.isEmpty ? '已断开 $serial' : msg)),
+        SnackBar(
+          content: Text(msg.isEmpty ? s.disconnectedFromAddr(serial) : msg),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('断开失败: $e')),
+        SnackBar(content: Text(s.disconnectFailed(e))),
       );
     }
   }
@@ -485,8 +493,8 @@ class _DeviceSidebar extends StatelessWidget {
                   const Spacer(),
                   Tooltip(
                     message: trackerConnected
-                        ? '已直连 ADB Server (5037)'
-                        : (registry.errorMessage ?? '正在连接 ADB Server...'),
+                        ? s.adbBadgeConnectedTip
+                        : (registry.errorMessage ?? s.adbBadgeConnectingTip),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(999),
                       onTap: onReconnect,
@@ -515,7 +523,7 @@ class _DeviceSidebar extends StatelessWidget {
                             ),
                             const SizedBox(width: 5),
                             Text(
-                              trackerConnected ? 'ADB' : '重连',
+                              trackerConnected ? 'ADB' : s.adbReconnectShort,
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
@@ -624,8 +632,8 @@ class _DeviceSidebar extends StatelessWidget {
               title: Text(s.settingsCenter),
               subtitle: Text(
                 env == null
-                    ? '...'
-                    : 'scrcpy ${env!.scrcpy.isAvailable ? "v${env!.scrcpy.version} (${env!.scrcpy.source.label})" : (s.isEn ? "Not installed" : "未安装 · 点此升级")}',
+                    ? s.detecting
+                    : 'scrcpy ${env!.scrcpy.isAvailable ? "v${env!.scrcpy.version} (${s.binarySourceLabel(env!.scrcpy.source)})" : s.notInstalled}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11),
@@ -683,6 +691,7 @@ class _DeviceListTileState extends State<_DeviceListTile> {
     final isMirroring = widget.isMirroring;
     final onToggleMirror = widget.onToggleMirror;
 
+    final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final stateColor = switch (device.state) {
       DeviceConnectionState.device => Colors.green,
@@ -745,9 +754,9 @@ class _DeviceListTileState extends State<_DeviceListTile> {
                         color: Colors.green.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: const Text(
-                        '投屏中',
-                        style: TextStyle(
+                      child: Text(
+                        s.mirroringBadge,
+                        style: const TextStyle(
                           fontSize: 10,
                           color: Colors.green,
                           fontWeight: FontWeight.w700,
@@ -767,7 +776,7 @@ class _DeviceListTileState extends State<_DeviceListTile> {
                   if (onToggleMirror != null) ...[
                     const SizedBox(width: 2),
                     IconButton(
-                      tooltip: isMirroring ? '停止投屏' : '一键投屏',
+                      tooltip: isMirroring ? s.stopCast : s.oneClickCast,
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints.tightFor(
@@ -857,6 +866,7 @@ class _DeviceWorkspaceHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final details = device.details;
     final scrcpyReady = env?.scrcpy.isAvailable ?? false;
@@ -883,7 +893,7 @@ class _DeviceWorkspaceHeader extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     IconButton(
-                      tooltip: '重命名设备别名',
+                      tooltip: s.renameDeviceTip,
                       icon: const Icon(Icons.edit_outlined, size: 17),
                       visualDensity: VisualDensity.compact,
                       onPressed: onRename,
@@ -914,7 +924,10 @@ class _DeviceWorkspaceHeader extends StatelessWidget {
                       ),
                     if (details?.batteryLevel != null)
                       Text(
-                        '电量 ${details!.batteryLevel}%${details.isCharging == true ? " ⚡" : ""}',
+                        s.batteryText(
+                          details!.batteryLevel!,
+                          details.isCharging == true,
+                        ),
                         style: TextStyle(
                           fontSize: 12,
                           color: colorScheme.onSurfaceVariant,
@@ -929,7 +942,7 @@ class _DeviceWorkspaceHeader extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: onSwitchToWireless,
               icon: const Icon(Icons.wifi_rounded, size: 16),
-              label: const Text('切无线'),
+              label: Text(s.switchToWifi),
             ),
             const SizedBox(width: 8),
           ],
@@ -937,12 +950,12 @@ class _DeviceWorkspaceHeader extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: onDisconnectWireless,
               icon: const Icon(Icons.link_off_rounded, size: 16),
-              label: const Text('断开无线'),
+              label: Text(s.disconnectWifi),
             ),
             const SizedBox(width: 8),
           ],
           IconButton(
-            tooltip: '刷新设备信息',
+            tooltip: s.refreshDeviceTip,
             onPressed: device.state.isReady ? onRefresh : null,
             icon: device.isLoadingDetails
                 ? const SizedBox(
@@ -965,8 +978,8 @@ class _DeviceWorkspaceHeader extends StatelessWidget {
             ),
             label: Text(
               isMirroring
-                  ? '停止投屏'
-                  : (scrcpyReady ? '一键投屏' : '获取 scrcpy'),
+                  ? s.stopCast
+                  : (scrcpyReady ? s.oneClickCast : s.getScrcpy),
             ),
           ),
         ],
@@ -990,6 +1003,7 @@ class _DeviceOverviewTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final details = device.details;
 
@@ -1006,11 +1020,11 @@ class _DeviceOverviewTab extends StatelessWidget {
                   Icons.warning_amber_rounded,
                   color: colorScheme.onErrorContainer,
                 ),
-                title: Text('设备当前状态: ${device.state.label}'),
+                title: Text(s.deviceNotReadyTitle(s.deviceStateLabel(device.state))),
                 subtitle: Text(
                   device.state == DeviceConnectionState.unauthorized
-                      ? '请在手机屏幕上确认“允许 USB 调试”弹窗后继续。'
-                      : '设备当前不可执行 Shell 命令，请检查数据线或无线连接状态。',
+                      ? s.deviceUnauthorizedDesc
+                      : s.deviceUnavailableDesc,
                 ),
               ),
             ),
@@ -1021,13 +1035,11 @@ class _DeviceOverviewTab extends StatelessWidget {
               color: colorScheme.tertiaryContainer.withValues(alpha: 0.55),
               child: ListTile(
                 leading: const Icon(Icons.system_update_alt_rounded),
-                title: const Text('scrcpy 运行时未安装'),
-                subtitle: const Text(
-                  '可点击右侧按钮在“运行时与在线升级”中一键下载最新官方 scrcpy，或导入本地离线 zip 压缩包。',
-                ),
+                title: Text(s.scrcpyMissingBannerTitle),
+                subtitle: Text(s.scrcpyMissingBannerDesc),
                 trailing: FilledButton.tonal(
                   onPressed: onOpenSettings,
-                  child: const Text('安装运行时'),
+                  child: Text(s.installRuntimeBtn),
                 ),
               ),
             ),
@@ -1045,20 +1057,20 @@ class _DeviceOverviewTab extends StatelessWidget {
             runSpacing: 16,
             children: [
               _InfoPanelCard(
-                title: '硬件与系统规格',
+                title: s.hardwareSpecTitle,
                 icon: Icons.memory_rounded,
                 rows: [
-                  _InfoRow('厂商', details?.manufacturer ?? '-'),
-                  _InfoRow('型号', details?.model ?? device.raw.model ?? '-'),
+                  _InfoRow(s.manufacturerLabel, details?.manufacturer ?? '-'),
+                  _InfoRow(s.modelLabel, details?.model ?? device.raw.model ?? '-'),
                   _InfoRow(
-                    'Android 版本',
+                    s.androidVersionLabel,
                     details?.androidVersion != null
                         ? '${details!.androidVersion} (API ${details.sdkInt ?? "-"})'
                         : '-',
                   ),
-                  _InfoRow('CPU ABI', details?.abi ?? '-'),
+                  _InfoRow(s.abiLabel, details?.abi ?? '-'),
                   _InfoRow(
-                    '屏幕规格',
+                    s.screenSpecLabel,
                     details?.screenResolution != null
                         ? '${details!.screenResolution}${details.screenDensity != null ? " · ${details.screenDensity} dpi" : ""}'
                         : '-',
@@ -1066,14 +1078,14 @@ class _DeviceOverviewTab extends StatelessWidget {
                 ],
               ),
               _InfoPanelCard(
-                title: '连接与身份标识',
+                title: s.connectionIdTitle,
                 icon: Icons.hub_outlined,
                 rows: [
-                  _InfoRow('归一化 UID', device.deviceUid, copyable: true),
-                  _InfoRow('ADB Serial', device.serial, copyable: true),
-                  _InfoRow('传输方式', device.transportType.label),
-                  _InfoRow('WLAN IP', details?.wifiIp ?? '-', copyable: true),
-                  _InfoRow('Transport ID', device.raw.transportId ?? '-'),
+                  _InfoRow(s.normalizedUidLabel, device.deviceUid, copyable: true),
+                  _InfoRow(s.adbSerialLabel, device.serial, copyable: true),
+                  _InfoRow(s.transportLabel, device.transportType.label),
+                  _InfoRow(s.wlanIpLabel, details?.wifiIp ?? '-', copyable: true),
+                  _InfoRow(s.transportIdLabel, device.raw.transportId ?? '-'),
                 ],
               ),
             ],
@@ -1081,7 +1093,7 @@ class _DeviceOverviewTab extends StatelessWidget {
           if (device.detailsError != null) ...[
             const SizedBox(height: 12),
             Text(
-              '属性探测提示: ${device.detailsError}',
+              s.inspectErrorTip(device.detailsError!),
               style: TextStyle(fontSize: 12, color: colorScheme.error),
             ),
           ],
@@ -1154,14 +1166,17 @@ class _InfoPanelCard extends StatelessWidget {
                       ),
                       if (row.copyable && row.value != '-')
                         IconButton(
-                          tooltip: '复制',
+                          tooltip: AppStrings.of(context).copy,
                           visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.copy_rounded, size: 14),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: row.value));
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('已复制 ${row.label}: ${row.value}'),
+                                content: Text(
+                                  AppStrings.of(context)
+                                      .copiedFeedback(row.label, row.value),
+                                ),
                                 duration: const Duration(seconds: 1),
                               ),
                             );
@@ -1203,6 +1218,7 @@ class _EmptyWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final adbMissing = env != null && !env!.adb.isAvailable;
 
@@ -1223,7 +1239,7 @@ class _EmptyWorkspace extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                adbMissing ? '未检测到 ADB 环境' : '等待连接 Android 设备',
+                adbMissing ? s.adbMissingTitle : s.waitingConnectTitle,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -1231,9 +1247,8 @@ class _EmptyWorkspace extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 adbMissing
-                    ? '请在“运行时与设置”中在线安装 scrcpy（内置最新 adb），或手动指定本地 adb 路径。'
-                    : (registry.errorMessage ??
-                        '通过 USB 连接已开启调试的设备，或点击下方按钮使用二维码 / 配对码无线连接。'),
+                    ? s.adbMissingSubtitle
+                    : (registry.errorMessage ?? s.waitingConnectSubtitle),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
@@ -1253,13 +1268,15 @@ class _EmptyWorkspace extends StatelessWidget {
                           : Icons.qr_code_2_rounded,
                       size: 18,
                     ),
-                    label: Text(adbMissing ? '打开运行时管理' : '无线连接 / 扫码配对'),
+                    label: Text(
+                      adbMissing ? s.openRuntimeManager : s.wirelessConnect,
+                    ),
                   ),
                   if (!adbMissing)
                     OutlinedButton.icon(
                       onPressed: onReconnect,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('重连 ADB Server'),
+                      label: Text(s.reconnectAdb),
                     ),
                 ],
               ),
@@ -1438,8 +1455,8 @@ class _BottomStatusBar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 child: Text(
                   env == null
-                      ? '环境检测中...'
-                      : 'adb: ${env.adb.version ?? "未找到"}   |   scrcpy: ${env.scrcpy.version ?? "未安装"} (${env.scrcpy.source.label})',
+                      ? s.detecting
+                      : 'adb: ${env.adb.version ?? s.notFound}   |   scrcpy: ${env.scrcpy.version ?? s.notInstalled} (${s.binarySourceLabel(env.scrcpy.source)})',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: colorScheme.onSurfaceVariant,

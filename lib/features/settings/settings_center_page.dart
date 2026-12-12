@@ -348,9 +348,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
       children: [
         _SettingsGroupCard(
           title: s.themeModeTitle,
-          description: s.isEn
-              ? 'Switch between light, dark, or system theme.'
-              : '切换浅色、深色或跟随系统主题，伴生右侧工具栏同步适配。',
+          description: s.themeModeDesc,
           child: SegmentedButton<ThemeMode>(
             segments: [
               ButtonSegment(
@@ -752,6 +750,7 @@ class _RuntimeUpdaterSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final env = envAsync.value;
     final inventory = updater.inventory;
@@ -775,16 +774,15 @@ class _RuntimeUpdaterSection extends StatelessWidget {
             child: LinearProgressIndicator(),
           ),
           error: (e, _) => Text(
-            '探测失败: $e',
+            '${s.isEn ? "Probe failed" : "探测失败"}: $e',
             style: TextStyle(color: colorScheme.error),
           ),
           data: (data) => _EnvironmentSummaryCard(env: data),
         ),
         const SizedBox(height: 16),
         _SettingsGroupCard(
-          title: 'scrcpy 运行时在线热升级 / 离线导入',
-          description:
-              '优先级：自定义路径 > 在线热升级版 > 发版内嵌标准版 > 系统 PATH。升级采用独立版本目录解压与冒烟自检，支持秒级回滚。',
+          title: s.runtimeUpdateTitle,
+          description: s.runtimeUpdateDesc,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -794,10 +792,10 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                     child: TextField(
                       controller: mirrorController,
                       enabled: !updater.isBusy,
-                      decoration: const InputDecoration(
-                        labelText: 'GitHub 镜像加速前缀（可选）',
-                        hintText: '例如 https://gh-proxy.com/',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: s.mirrorPrefixLabel,
+                        hintText: s.mirrorPrefixHint,
+                        border: const OutlineInputBorder(),
                         isDense: true,
                       ),
                     ),
@@ -807,10 +805,10 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                     child: TextField(
                       controller: manifestController,
                       enabled: !updater.isBusy,
-                      decoration: const InputDecoration(
-                        labelText: '自定义 Manifest JSON（可选）',
-                        hintText: '留空默认查询官方 GitHub Releases',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: s.customManifestLabel,
+                        hintText: s.customManifestHint,
+                        border: const OutlineInputBorder(),
                         isDense: true,
                       ),
                     ),
@@ -825,19 +823,19 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                   FilledButton.icon(
                     onPressed: updater.isBusy ? null : onCheckUpdates,
                     icon: const Icon(Icons.cloud_sync_rounded, size: 18),
-                    label: const Text('检查在线更新'),
+                    label: Text(s.checkOnlineUpdateBtn),
                   ),
                   OutlinedButton.icon(
                     onPressed: updater.isBusy ? null : onImportOffline,
                     icon: const Icon(Icons.archive_outlined, size: 18),
-                    label: const Text('导入离线压缩包 (.zip / .tar.gz)'),
+                    label: Text(s.importOfflineBtn),
                   ),
                   if (updater.isBusy &&
                       progress.stage == RuntimeUpdateStage.downloading)
                     TextButton.icon(
                       onPressed: onCancelDownload,
                       icon: const Icon(Icons.cancel_outlined, size: 18),
-                      label: const Text('取消下载'),
+                      label: Text(s.cancelDownloadBtn),
                     ),
                 ],
               ),
@@ -882,7 +880,10 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '最新版本: scrcpy v${release.version}${hasNewerVersion ? " (可升级)" : " (已是最新)"}',
+                              s.latestReleaseLabel(
+                                release.version,
+                                hasNewerVersion,
+                              ),
                               style:
                                   const TextStyle(fontWeight: FontWeight.w700),
                             ),
@@ -899,7 +900,11 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                             ? null
                             : () => onDownloadRelease(release),
                         icon: const Icon(Icons.download_rounded, size: 18),
-                        label: Text(hasNewerVersion ? '下载并热升级' : '重新安装'),
+                        label: Text(
+                          hasNewerVersion
+                              ? s.downloadAndUpgradeBtn
+                              : s.reinstallBtn,
+                        ),
                       ),
                     ],
                   ),
@@ -912,7 +917,7 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                 Row(
                   children: [
                     Text(
-                      '已安装的隔离版本（支持回滚）',
+                      s.installedVersionsTitle,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
@@ -923,8 +928,8 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                         onPressed: updater.isBusy ? null : onResetToBundled,
                         child: Text(
                           inventory.hasBundledRuntime
-                              ? '恢复内嵌标准版'
-                              : '恢复系统 PATH',
+                              ? s.resetToBundledBtn
+                              : s.resetToPathBtn,
                         ),
                       ),
                   ],
@@ -933,8 +938,8 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                 if (inventory.installedVersions.isEmpty)
                   Text(
                     inventory.hasBundledRuntime
-                        ? '当前使用随包内嵌标准版 (${inventory.bundledDir})。'
-                        : '暂无通过升级模块安装的隔离版本。',
+                        ? s.usingBundledHint(inventory.bundledDir!)
+                        : s.noManagedVersionsHint,
                     style: Theme.of(context).textTheme.bodySmall,
                   )
                 else
@@ -967,7 +972,7 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    'v${item.version}  (${item.origin == "offline" ? "离线导入" : "在线安装"})',
+                                    'v${item.version}  (${item.origin == "offline" ? s.originOffline : s.originOnline})',
                                     style: const TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
@@ -975,9 +980,9 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                                   ),
                                 ),
                                 if (item.version == inventory.activeVersion)
-                                  const Text(
-                                    '当前激活',
-                                    style: TextStyle(
+                                  Text(
+                                    s.activeTag,
+                                    style: const TextStyle(
                                       fontSize: 11.5,
                                       color: Colors.green,
                                       fontWeight: FontWeight.w600,
@@ -988,7 +993,7 @@ class _RuntimeUpdaterSection extends StatelessWidget {
                                     onPressed: updater.isBusy
                                         ? null
                                         : () => onSwitchVersion(item.version),
-                                    child: const Text('切换此版本'),
+                                    child: Text(s.switchToVersionBtn),
                                   ),
                               ],
                             ),
@@ -1023,6 +1028,7 @@ class _EnvironmentSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cap = env.scrcpyCapability;
     return Container(
       width: double.infinity,
@@ -1048,18 +1054,18 @@ class _EnvironmentSummaryCard extends StatelessWidget {
               spacing: 6,
               runSpacing: 6,
               children: [
-                _CapabilityChip(label: '音频转发', enabled: cap.supportsAudio),
-                _CapabilityChip(label: '摄像头投屏', enabled: cap.supportsCamera),
+                _CapabilityChip(label: s.capAudio, enabled: cap.supportsAudio),
+                _CapabilityChip(label: s.capCamera, enabled: cap.supportsCamera),
                 _CapabilityChip(
-                  label: '虚拟屏 (3.x+)',
+                  label: s.capVirtualDisplay,
                   enabled: cap.supportsNewDisplay,
                 ),
                 _CapabilityChip(
-                  label: '应用启动 (3.x+)',
+                  label: s.capStartApp,
                   enabled: cap.supportsStartApp,
                 ),
                 _CapabilityChip(
-                  label: 'Gamepad (3.x+)',
+                  label: s.capGamepad,
                   enabled: cap.supportsGamepad,
                 ),
               ],
@@ -1078,6 +1084,7 @@ class _BinaryStatusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final statusColor = info.isAvailable ? Colors.green : colorScheme.error;
 
@@ -1106,7 +1113,7 @@ class _BinaryStatusRow extends StatelessWidget {
                   Text(
                     info.isAvailable
                         ? 'v${info.version ?? "unknown"}'
-                        : '未就绪',
+                        : s.notReady,
                     style: TextStyle(
                       fontSize: 12,
                       color: statusColor,
@@ -1122,7 +1129,7 @@ class _BinaryStatusRow extends StatelessWidget {
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      info.source.label,
+                      s.binarySourceLabel(info.source),
                       style: TextStyle(
                         fontSize: 10.5,
                         color: colorScheme.onSecondaryContainer,
@@ -1136,7 +1143,7 @@ class _BinaryStatusRow extends StatelessWidget {
               SelectableText(
                 info.isAvailable
                     ? (info.path ?? '')
-                    : (info.error ?? '未检测到可执行文件'),
+                    : (info.error ?? s.notFound),
                 style: AppTypography.mono(
                   context,
                   fontSize: 12,

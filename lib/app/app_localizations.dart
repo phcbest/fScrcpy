@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// Lightweight bilingual (Simplified Chinese / English) string provider.
+import '../core/adb/models/adb_device.dart';
+import '../core/binary/binary_info.dart';
+import '../core/scrcpy/scrcpy_launch_config.dart';
+
+/// Complete bilingual (Simplified Chinese / English) string dictionary.
 class AppStrings {
   const AppStrings(this.isEn);
 
@@ -12,7 +16,7 @@ class AppStrings {
     return AppStrings(isEn);
   }
 
-  // General & Navigation
+  // General
   String get wirelessConnect => isEn ? 'Wireless / QR Pair' : '无线连接 / 扫码配对';
   String get devicesTitle => isEn ? 'Devices' : '设备列表';
   String get doubleClickToCast => isEn ? 'Double-click to cast' : '双击投屏';
@@ -21,21 +25,69 @@ class AppStrings {
   String get close => isEn ? 'Close' : '关闭';
   String get cancel => isEn ? 'Cancel' : '取消';
   String get save => isEn ? 'Save' : '保存';
+  String get copy => isEn ? 'Copy' : '复制';
+  String get dismiss => isEn ? 'Dismiss' : '忽略';
+  String get clear => isEn ? 'Clear' : '清空';
+  String get browse => isEn ? 'Browse...' : '浏览...';
+  String get detecting => isEn ? 'Detecting...' : '检测中...';
+  String get notInstalled => isEn ? 'Not installed' : '未安装';
+  String get notFound => isEn ? 'Not found' : '未找到';
+  String get notReady => isEn ? 'Not ready' : '未就绪';
+
+  // Enum labels
+  String binarySourceLabel(BinarySource source) => switch (source) {
+        BinarySource.custom => isEn ? 'Custom Path' : '自定义路径',
+        BinarySource.managed => isEn ? 'Hot-Updated' : '在线热升级版',
+        BinarySource.bundled => isEn ? 'Bundled' : '内嵌标准版',
+        BinarySource.systemPath => isEn ? 'System PATH' : '系统 PATH',
+        BinarySource.missing => isEn ? 'Missing' : '未配置',
+      };
+
+  String deviceStateLabel(DeviceConnectionState state) => switch (state) {
+        DeviceConnectionState.device => isEn ? 'Online' : '在线',
+        DeviceConnectionState.offline => isEn ? 'Offline' : '离线',
+        DeviceConnectionState.unauthorized => isEn ? 'Unauthorized' : '未授权',
+        DeviceConnectionState.authorizing => isEn ? 'Authorizing' : '授权中',
+        DeviceConnectionState.bootloader => 'Bootloader',
+        DeviceConnectionState.recovery => 'Recovery',
+        DeviceConnectionState.sideload => 'Sideload',
+        DeviceConnectionState.unknown => isEn ? 'Unknown' : '未知',
+      };
+
+  String codecLabel(ScrcpyVideoCodec codec) => switch (codec) {
+        ScrcpyVideoCodec.h264 =>
+          isEn ? 'H.264 (Best Compat)' : 'H.264 (兼容性最佳)',
+        ScrcpyVideoCodec.h265 => 'H.265 / HEVC',
+        ScrcpyVideoCodec.av1 => 'AV1',
+      };
 
   // Tabs
   String get tabOverview => isEn ? 'Overview & Mirror' : '概览与投屏';
   String get tabApps => isEn ? 'Apps' : '应用';
   String get tabFiles => isEn ? 'Files' : '文件';
-  String get tabLogcat => isEn ? 'Logcat' : 'Logcat';
+  String get tabLogcat => 'Logcat';
   String get tabTools => isEn ? 'Shortcuts' : '快捷命令';
 
-  // Device status & actions
+  // Sidebar & Device Header
+  String get adbBadgeConnectedTip =>
+      isEn ? 'Connected directly to ADB Server (5037)' : '已直连 ADB Server (5037)';
+  String get adbBadgeConnectingTip =>
+      isEn ? 'Connecting to ADB Server...' : '正在连接 ADB Server...';
+  String get adbReconnectShort => isEn ? 'Retry' : '重连';
   String get noDevicesHint => isEn
       ? 'No devices detected\nConnect via USB debugging or use wireless pairing above'
       : '未检测到设备\n请插入 USB 并开启调试，或点击上方无线配对';
   String get waitingAdb => isEn ? 'Waiting for ADB Server...' : '等待 ADB Server 就绪...';
-  String get waitingConnectTitle => isEn ? 'Waiting for Android Devices' : '等待连接 Android 设备';
+  String get waitingConnectTitle =>
+      isEn ? 'Waiting for Android Devices' : '等待连接 Android 设备';
+  String get waitingConnectSubtitle => isEn
+      ? 'Plug in a USB device with debugging enabled, or pair wirelessly via QR code / pairing code.'
+      : '通过 USB 连接已开启调试的设备，或点击下方按钮使用二维码 / 配对码无线连接。';
   String get adbMissingTitle => isEn ? 'ADB Environment Not Found' : '未检测到 ADB 环境';
+  String get adbMissingSubtitle => isEn
+      ? 'Install the bundled/online scrcpy runtime (includes adb) in Settings Center, or configure a custom adb path.'
+      : '请在“设置中心”中在线安装 scrcpy（内置最新 adb），或手动指定本地 adb 路径。';
+  String get openRuntimeManager => isEn ? 'Open Runtime Settings' : '打开运行时管理';
   String get reconnectAdb => isEn ? 'Reconnect ADB Server' : '重连 ADB Server';
   String get oneClickCast => isEn ? 'Mirror Now' : '一键投屏';
   String get stopCast => isEn ? 'Stop Mirroring' : '停止投屏';
@@ -43,6 +95,200 @@ class AppStrings {
   String get mirroringBadge => isEn ? 'Live' : '投屏中';
   String get switchToWifi => isEn ? 'Switch to Wi-Fi' : '切无线';
   String get disconnectWifi => isEn ? 'Disconnect' : '断开无线';
+  String get renameDeviceTip => isEn ? 'Rename device alias' : '重命名设备别名';
+  String get refreshDeviceTip => isEn ? 'Refresh device details' : '刷新设备信息';
+  String get renameDialogTitle => isEn ? 'Set Device Alias' : '设置设备别名';
+  String renameDialogHint(String uid) => isEn
+      ? 'Alias binds to normalized hardware UID ($uid) and persists across USB / Wi-Fi. Leave empty to restore default model name.'
+      : '别名绑定到归一化硬件标识 ($uid)，切换 USB / Wi-Fi 后自动沿用。留空则恢复默认型号名。';
+  String get aliasLabel => isEn ? 'Device Alias' : '设备别名';
+  String batteryText(int level, bool charging) => isEn
+      ? 'Battery $level%${charging ? " ⚡" : ""}'
+      : '电量 $level%${charging ? " ⚡" : ""}';
+  String get noWifiIpWarning => isEn
+      ? 'No WLAN IP detected. Connect the phone to the same Wi-Fi and refresh device details.'
+      : '未检测到设备 WLAN IP，请先连接同一 Wi-Fi 后刷新设备信息';
+  String switchingToWifiMsg(String name, String ip) => isEn
+      ? 'Enabling tcpip 5555 for $name and connecting to $ip:5555...'
+      : '正在为 $name 开启 tcpip 5555 并连接 $ip:5555...';
+  String connectedToAddr(String addr) => isEn ? 'Connected to $addr' : '已连接 $addr';
+  String disconnectedFromAddr(String addr) =>
+      isEn ? 'Disconnected $addr' : '已断开 $addr';
+  String switchWifiFailed(Object e) => isEn ? 'Switch to Wi-Fi failed: $e' : '切换无线失败: $e';
+  String disconnectFailed(Object e) => isEn ? 'Disconnect failed: $e' : '断开失败: $e';
+  String launchMirrorFailed(Object e) => isEn ? 'Failed to launch mirror: $e' : '启动投屏失败: $e';
+  String copiedFeedback(String label, String val) =>
+      isEn ? 'Copied $label: $val' : '已复制 $label: $val';
+
+  // Overview cards
+  String deviceNotReadyTitle(String stateLabel) =>
+      isEn ? 'Device status: $stateLabel' : '设备当前状态: $stateLabel';
+  String get deviceUnauthorizedDesc => isEn
+      ? 'Please tap "Allow USB debugging" on your Android device to continue.'
+      : '请在手机屏幕上确认“允许 USB 调试”弹窗后继续。';
+  String get deviceUnavailableDesc => isEn
+      ? 'Shell commands are currently unavailable. Check your USB cable or Wi-Fi connection.'
+      : '设备当前不可执行 Shell 命令，请检查数据线或无线连接状态。';
+  String get scrcpyMissingBannerTitle =>
+      isEn ? 'scrcpy Runtime Not Installed' : 'scrcpy 运行时未安装';
+  String get scrcpyMissingBannerDesc => isEn
+      ? 'Download the latest official scrcpy or import a local zip archive in Settings Center.'
+      : '可点击右侧按钮在“设置中心”中一键下载最新官方 scrcpy，或导入本地离线 zip 压缩包。';
+  String get installRuntimeBtn => isEn ? 'Install Runtime' : '安装运行时';
+  String get hardwareSpecTitle => isEn ? 'Hardware & System' : '硬件与系统规格';
+  String get connectionIdTitle => isEn ? 'Connection & Identity' : '连接与身份标识';
+  String get manufacturerLabel => isEn ? 'Manufacturer' : '厂商';
+  String get modelLabel => isEn ? 'Model' : '型号';
+  String get androidVersionLabel => isEn ? 'Android' : 'Android 版本';
+  String get abiLabel => 'CPU ABI';
+  String get screenSpecLabel => isEn ? 'Display' : '屏幕规格';
+  String get normalizedUidLabel => isEn ? 'Normalized UID' : '归一化 UID';
+  String get adbSerialLabel => 'ADB Serial';
+  String get transportLabel => isEn ? 'Transport' : '传输方式';
+  String get wlanIpLabel => 'WLAN IP';
+  String get transportIdLabel => 'Transport ID';
+  String inspectErrorTip(String err) =>
+      isEn ? 'Inspection warning: $err' : '属性探测提示: $err';
+
+  // Planned Sprint 3/4 Tabs
+  String get plannedAppsTitle => isEn ? 'App Manager (Sprint 3)' : '应用管理 (Sprint 3)';
+  String get plannedAppsDesc => isEn
+      ? 'Package search, drag-and-drop APK / Split APKs installation, APK export, and foreground Activity inspector.'
+      : '支持第三方/系统包检索、窗口拖拽安装 APK / Split APKs、导出 APK 与前台 Activity 一键探测。';
+  String get plannedFilesTitle =>
+      isEn ? 'Visual File Explorer (Sprint 3)' : '可视化文件管理 (Sprint 3)';
+  String get plannedFilesDesc => isEn
+      ? 'Built on ADB sync binary protocol with directory browsing, drag-and-drop transfers, live byte progress, and cancellation.'
+      : '基于 ADB sync 二进制协议实现，支持目录浏览、拖拽上传/下载、实时字节进度与随时取消。';
+  String get plannedLogcatTitle =>
+      isEn ? 'Live Logcat Viewer (Sprint 3)' : '实时 Logcat 查看器 (Sprint 3)';
+  String get plannedLogcatDesc => isEn
+      ? 'Fixed-size ring buffer with throttled UI refresh, package-to-PID auto tracking, level and regex filtering.'
+      : '定长环形缓冲 + 80ms 节流刷新，支持按包名自动跟踪 PID、级别与正则过滤。';
+  String get plannedToolsTitle =>
+      isEn ? 'Shortcuts & Snippets (Sprint 4)' : '快捷调试与命令片段 (Sprint 4)';
+  String get plannedToolsDesc => isEn
+      ? 'One-click HTTP capture proxy toggle, hardware control bar, and custom ADB shell command snippets.'
+      : '支持抓包代理一键开关、物理按键快捷栏以及自定义 ADB Shell 命令片段。';
+
+  // Mirror Config Panel & Quick Remote
+  String get mirrorPanelTitle =>
+      isEn ? 'Mirroring Config & Device Presets' : '投屏参数与设备级预设';
+  String boundUidHint(String uid) =>
+      isEn ? 'Saved per UID ($uid)' : '自动绑定到 UID ($uid)';
+  String stopMirrorPid(int? pid) =>
+      isEn ? 'Stop (PID ${pid ?? "..."})' : '停止投屏 (PID ${pid ?? "..."})';
+  String get startWithCurrentConfig =>
+      isEn ? 'Start Mirroring' : '按当前参数投屏';
+  String get installScrcpyFirst => isEn ? 'Install scrcpy First' : '先安装 scrcpy';
+  String get quickRemoteLabel => isEn ? 'Quick Remote:' : '快捷遥控:';
+  String get actBack => isEn ? 'Back' : '返回';
+  String get actHome => isEn ? 'Home' : '主页';
+  String get actRecent => isEn ? 'Recents' : '最近应用';
+  String get actVolUp => isEn ? 'Volume +' : '音量 +';
+  String get actVolDown => isEn ? 'Volume -' : '音量 -';
+  String get actPower => isEn ? 'Power / Wake' : '电源 / 亮息屏';
+  String get actRotate => isEn ? 'Rotate Screen' : '旋转屏幕';
+  String get actScreenshot => isEn ? 'Screenshot' : '一键截图';
+  String screenshotSavedMsg(String path) =>
+      isEn ? 'Screenshot saved: $path' : '截图已保存: $path';
+  String actionFailedMsg(String label, Object e) =>
+      isEn ? '$label failed: $e' : '$label 失败: $e';
+  String get quickPresetsLabel => isEn ? 'Presets:' : '快捷预设:';
+  String get presetDaily => isEn ? 'Daily Dev (1280 · 8M)' : '日常开发 (1280 · 8M)';
+  String get presetHighQuality =>
+      isEn ? 'High Quality (Native · 16M · H.265)' : '高画质演示 (原画 · 16M · H.265)';
+  String get presetBattery =>
+      isEn ? 'Battery Saver (1024 · 4M · Off)' : '息屏省电 (1024 · 4M · 息屏)';
+  String get maxSizeLabel => isEn ? 'Max Size' : '最大尺寸';
+  String get nativeResolution => isEn ? 'Native Resolution' : '原始分辨率';
+  String get bitrateLabel => isEn ? 'Video Bitrate' : '视频码率';
+  String get maxFpsLabel => isEn ? 'Max FPS' : '帧率上限';
+  String get codecFieldLabel => isEn ? 'Video Codec' : '视频编码器';
+  String get initialWindowSizeLabel => isEn ? 'Initial Window Size' : '初始窗口尺寸';
+  String get autoFitDisplay =>
+      isEn ? 'Auto-fit (~72% height)' : '自适应屏幕 (~72% 屏高)';
+  String get compactWindow => isEn ? 'Compact (640 px)' : '紧凑 (640 px)';
+  String get standardWindow => isEn ? 'Standard (800 px)' : '标准 (800 px)';
+  String get largeWindow => isEn ? 'Large (1000 px)' : '大屏 (1000 px)';
+  String get nativeWindow => isEn ? 'Unlimited (Native)' : '不限制 (跟随原画)';
+  String get chipSideToolbar => isEn ? 'Right Side Toolbar' : '右侧快捷工具栏';
+  String get chipRememberWindow =>
+      isEn ? 'Remember Window Bounds' : '记忆窗口尺寸与位置';
+  String savedBoundsChip(int w, int h) =>
+      isEn ? 'Saved $w×$h' : '已记忆 $w×$h';
+  String get resetSavedBoundsTip =>
+      isEn ? 'Reset remembered window size & position' : '重置已记忆的窗口尺寸与位置';
+  String get chipAudio => isEn ? 'Audio Forwarding' : '音频转发';
+  String get chipTurnScreenOff => isEn ? 'Turn Screen Off (-S)' : '息屏投屏 (-S)';
+  String get chipStayAwake => isEn ? 'Stay Awake (-w)' : '保持唤醒 (-w)';
+  String get chipShowTouches => isEn ? 'Show Touches (-t)' : '显示触摸点 (-t)';
+  String get chipAlwaysOnTop => isEn ? 'Always on Top' : '窗口置顶';
+  String get chipBorderless => isEn ? 'Borderless' : '无边框窗口';
+  String get chipPowerOffOnClose => isEn ? 'Power Off on Close' : '关闭时息屏';
+  String get chipForceForward => isEn ? 'Force adb forward' : '强制 adb forward';
+  String get virtualDisplayTitle =>
+      isEn ? 'Virtual Display / App Window (scrcpy 3.x+)' : '虚拟屏 / 独立应用窗口模式 (scrcpy 3.x+)';
+  String get virtualDisplayEnabledDesc => isEn
+      ? 'Launch an app inside an isolated virtual display without disturbing the main phone screen.'
+      : '开启后将在独立虚拟屏运行指定应用，不干扰手机当前主屏。';
+  String get virtualDisplayDisabledDesc => isEn
+      ? 'Current scrcpy version is below 3.0. Upgrade in Settings Center -> Runtime & Updates.'
+      : '当前运行时版本低于 3.0，可在“设置中心 -> 运行时与热升级”一键热升级。';
+  String get vdSpecLabel => isEn ? 'Virtual Display Spec (optional)' : '虚拟屏规格（可选）';
+  String get vdSpecHint =>
+      isEn ? 'Blank for auto, or e.g. 1080x2400/420' : '留空自适应，或如 1080x2400/420';
+  String get startAppLabel => isEn ? 'Start App Package (optional)' : '启动应用包名（可选）';
+  String get startAppHint =>
+      isEn ? 'e.g. +com.android.settings' : '例如 +com.android.settings';
+  String totalActiveMirrors(int count) =>
+      isEn ? 'Total active mirrors: $count' : '当前全部活跃投屏数: $count';
+  String get viewLogsBtn => isEn ? 'View Logs' : '查看日志';
+  String get quickFixRetryBtn => isEn ? 'Quick Fix & Retry' : '一键修复重试';
+
+  // Docked Mirror Console Panel
+  String get consoleEmptyHint => isEn
+      ? 'No mirroring sessions yet. Live scrcpy logs will stream here once started.'
+      : '暂无投屏会话，启动投屏后将在此实时输出日志';
+  String get stopCurrent => isEn ? 'Stop' : '停止当前';
+  String get stopAll => isEn ? 'Stop All' : '停止全部';
+  String get autoScrollOnTip => isEn ? 'Auto-scroll enabled' : '已开启自动滚底';
+  String get autoScrollOffTip => isEn ? 'Auto-scroll paused' : '已暂停自动滚底';
+  String get copySessionLogsTip => isEn ? 'Copy session logs' : '复制当前会话日志';
+  String get copiedSessionLogs => isEn ? 'Mirror logs copied' : '已复制当前投屏日志';
+  String get clearFinishedTip =>
+      isEn ? 'Clear finished sessions' : '清理已结束会话';
+  String get collapseConsoleTip => isEn ? 'Collapse console' : '收起日志面板';
+  String get waitingScrcpyOutput =>
+      isEn ? 'Waiting for scrcpy output...' : '等待 scrcpy 输出...';
+
+  // Wireless Connect Dialog
+  String get wirelessDialogTitle =>
+      isEn ? 'Wireless ADB Connect & Pairing' : '无线 ADB 连接与配对';
+  String get wirelessTabQr => isEn ? 'QR Pair (11+)' : '扫码配对 (11+)';
+  String get wirelessTabCode => isEn ? 'Pairing Code' : '配对码配对';
+  String get wirelessTabIp => isEn ? 'Direct IP' : 'IP 直连';
+  String get qrWaitingHint => isEn
+      ? 'On phone: Developer Options -> Wireless Debugging -> Pair device with QR code'
+      : '请在手机“开发者选项 -> 无线调试 -> 使用二维码配对设备”扫描上方二维码';
+  String get qrWaitingMdns => isEn
+      ? 'Waiting for phone broadcast (_adb-tls-pairing._tcp)...'
+      : '等待手机扫码广播 (_adb-tls-pairing._tcp)...';
+  String get refreshQrBtn => isEn ? 'Refresh QR Code' : '刷新二维码';
+  String get pairAddrLabel => isEn ? 'Pairing IP & Port' : '配对 IP 和端口';
+  String get pairAddrHint => isEn ? 'e.g. 192.168.1.25:37123' : '例如 192.168.1.25:37123';
+  String get pairCodeLabel => isEn ? '6-Digit Pairing Code' : '6 位 WLAN 配对码';
+  String get pairCodeHint => isEn ? 'e.g. 482910' : '例如 482910';
+  String get connectPortLabel =>
+      isEn ? 'Wireless Debug Port (optional auto-connect)' : '无线调试主端口（可选，配对后自动连接）';
+  String get connectPortHint =>
+      isEn ? 'e.g. 192.168.1.25:41589' : '例如 192.168.1.25:41589';
+  String get runPairBtn => isEn ? 'Pair Device' : '执行配对';
+  String get directIpDesc => isEn
+      ? 'Connect directly via ADB 5037 protocol (defaults to port 5555 when omitted).'
+      : '通过 ADB 5037 协议直接连接已开启无线调试或 tcpip 的设备（省略端口默认 5555）。';
+  String get deviceAddrLabel => isEn ? 'Device Address' : '设备地址';
+  String get connectNowBtn => isEn ? 'Connect' : '立即连接';
 
   // Bottom status bar
   String get adbConnected => isEn ? 'ADB 5037 Connected' : 'ADB 5037 已连接';
@@ -59,27 +305,28 @@ class AppStrings {
   String closeDialogBody(int activeMirrors) {
     if (isEn) {
       return activeMirrors > 0
-          ? 'There are $activeMirrors active mirroring session(s). Choose whether to minimize the main window (keeping mirroring alive) or exit completely.'
-          : 'Choose how fScrcpy should behave when closing the main window:';
+          ? 'There are $activeMirrors active mirroring session(s). Choose whether to minimize to the system tray (keeping mirroring alive) or exit completely.'
+          : 'Choose how fScrcpy should behave when closing the main control center:';
     }
     return activeMirrors > 0
-        ? '当前还有 $activeMirrors 个正在运行的投屏会话。请选择最小化主窗口（保持投屏继续运行），或彻底退出应用：'
-        : '请选择点击关闭按钮时的操作方式：';
+        ? '当前还有 $activeMirrors 个正在运行的投屏会话。请选择最小化到系统托盘（隐藏任务栏、保持投屏运行），或彻底退出应用：'
+        : '请选择关闭主控制中心窗口时的操作方式：';
   }
 
   String get minimizeOptionTitle =>
-      isEn ? 'Minimize Window' : '最小化到后台';
+      isEn ? 'Minimize to System Tray' : '最小化到系统托盘';
   String get minimizeOptionSubtitle => isEn
-      ? 'Keep active scrcpy sessions and ADB tracking running'
-      : '最小化主窗口，保持当前投屏会话与设备监听继续运行';
+      ? 'Hide from taskbar and stay in system tray; click tray icon to restore'
+      : '从任务栏隐藏并驻留右下角托盘，单击托盘图标即可唤回主窗口';
   String get exitOptionTitle => isEn ? 'Exit Application' : '彻底退出应用';
   String get exitOptionSubtitle => isEn
       ? 'Stop managed scrcpy sessions and close fScrcpy (ADB server stays alive)'
       : '关闭所有托管的投屏会话并退出应用（不会杀掉 ADB Server）';
-  String get rememberChoice =>
-      isEn ? 'Remember my choice (changeable anytime in Settings Center)' : '记住我的选择（后续可随时在「设置中心」修改）';
+  String get rememberChoice => isEn
+      ? 'Remember my choice (changeable anytime in Settings Center)'
+      : '记住我的选择（后续可随时在「设置中心」修改）';
 
-  // Settings Center sections
+  // Settings Center
   String get navGeneral => isEn ? 'General & Window' : '通用与窗口';
   String get navAppearance => isEn ? 'Appearance & Color' : '外观与配色';
   String get navRuntime => isEn ? 'Runtime & Updates' : '运行时与热升级';
@@ -93,16 +340,21 @@ class AppStrings {
   String get langZh => '简体中文';
   String get langEn => 'English';
 
-  String get closeBehaviorTitle => isEn ? 'When Closing Main Window' : '关闭主窗口行为';
+  String get closeBehaviorTitle =>
+      isEn ? 'When Closing Control Center' : '关闭主控制中心行为';
   String get closeBehaviorDesc => isEn
-      ? 'Control whether clicking the close button asks, minimizes, or exits directly.'
-      : '设置在点击主窗口右上角关闭按钮时，是弹出询问面板、直接最小化还是彻底退出。';
+      ? 'Control whether clicking the close button asks, minimizes to tray, or exits directly.'
+      : '设置在点击主窗口右上角关闭按钮时，是弹出询问面板、最小化到系统托盘还是彻底退出。';
   String get closeAsk => isEn ? 'Ask every time' : '每次弹出操作面板询问';
-  String get closeMinimize =>
-      isEn ? 'Minimize window (keep mirroring active)' : '最小化窗口（保留后台投屏）';
+  String get closeMinimize => isEn
+      ? 'Minimize to system tray (hide taskbar)'
+      : '最小化到系统托盘（隐藏任务栏，保留投屏）';
   String get closeExit => isEn ? 'Exit application directly' : '直接彻底退出应用';
 
   String get themeModeTitle => isEn ? 'Theme Mode' : '主题模式';
+  String get themeModeDesc => isEn
+      ? 'Switch between light, dark, or system theme. Companion toolbar adapts automatically.'
+      : '切换浅色、深色或跟随系统主题，伴生右侧工具栏同步适配。';
   String get themeSystem => isEn ? 'System' : '跟随系统';
   String get themeLight => isEn ? 'Light' : '浅色';
   String get themeDark => isEn ? 'Dark' : '深色';
@@ -111,4 +363,48 @@ class AppStrings {
   String get accentColorDesc => isEn
       ? 'Customize primary accent colors across buttons, tabs, and highlights.'
       : '自定义按钮、选中态、标签与高亮控件的全局主题色。';
+
+  // Settings Center: Runtime & Updates
+  String get runtimeUpdateTitle =>
+      isEn ? 'scrcpy Online Hot-Update & Offline Import' : 'scrcpy 运行时在线热升级 / 离线导入';
+  String get runtimeUpdateDesc => isEn
+      ? 'Resolution order: Custom Path > Hot-Updated > Bundled Standard > System PATH. Updates extract into isolated version directories with smoke tests and instant rollback.'
+      : '优先级：自定义路径 > 在线热升级版 > 发版内嵌标准版 > 系统 PATH。升级采用独立版本目录解压与冒烟自检，支持秒级回滚。';
+  String get mirrorPrefixLabel =>
+      isEn ? 'GitHub Mirror Prefix (optional)' : 'GitHub 镜像加速前缀（可选）';
+  String get mirrorPrefixHint =>
+      isEn ? 'e.g. https://gh-proxy.com/' : '例如 https://gh-proxy.com/';
+  String get customManifestLabel =>
+      isEn ? 'Custom Manifest JSON (optional)' : '自定义 Manifest JSON（可选）';
+  String get customManifestHint => isEn
+      ? 'Leave blank for official GitHub Releases'
+      : '留空默认查询官方 GitHub Releases';
+  String get checkOnlineUpdateBtn => isEn ? 'Check Updates' : '检查在线更新';
+  String get importOfflineBtn =>
+      isEn ? 'Import Offline Archive (.zip / .tar.gz)' : '导入离线压缩包 (.zip / .tar.gz)';
+  String get cancelDownloadBtn => isEn ? 'Cancel Download' : '取消下载';
+  String latestReleaseLabel(String ver, bool newer) => isEn
+      ? 'Latest: scrcpy v$ver ${newer ? "(Update available)" : "(Up to date)"}'
+      : '最新版本: scrcpy v$ver${newer ? " (可升级)" : " (已是最新)"}';
+  String get downloadAndUpgradeBtn =>
+      isEn ? 'Download & Hot-Update' : '下载并热升级';
+  String get reinstallBtn => isEn ? 'Reinstall' : '重新安装';
+  String get installedVersionsTitle =>
+      isEn ? 'Installed Isolated Versions (Rollback Ready)' : '已安装的隔离版本（支持回滚）';
+  String get resetToBundledBtn => isEn ? 'Restore Bundled' : '恢复内嵌标准版';
+  String get resetToPathBtn => isEn ? 'Restore System PATH' : '恢复系统 PATH';
+  String usingBundledHint(String dir) => isEn
+      ? 'Currently using bundled standard runtime ($dir).'
+      : '当前使用随包内嵌标准版 ($dir)。';
+  String get noManagedVersionsHint =>
+      isEn ? 'No hot-updated runtime versions installed yet.' : '暂无通过升级模块安装的隔离版本。';
+  String get activeTag => isEn ? 'Active' : '当前激活';
+  String get switchToVersionBtn => isEn ? 'Activate' : '切换此版本';
+  String get originOffline => isEn ? 'Offline' : '离线导入';
+  String get originOnline => isEn ? 'Online' : '在线安装';
+  String get capAudio => isEn ? 'Audio' : '音频转发';
+  String get capCamera => isEn ? 'Camera' : '摄像头投屏';
+  String get capVirtualDisplay => isEn ? 'Virtual Display (3.x+)' : '虚拟屏 (3.x+)';
+  String get capStartApp => isEn ? 'Start App (3.x+)' : '应用启动 (3.x+)';
+  String get capGamepad => isEn ? 'Gamepad (3.x+)' : 'Gamepad (3.x+)';
 }
