@@ -1,0 +1,134 @@
+name: Desktop Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Cache locked scrcpy runtime
+        uses: actions/cache@v4
+        with:
+          path: third_party/scrcpy/windows
+          key: scrcpy-runtime-windows-${{ hashFiles('third_party/scrcpy/runtime-lock.json') }}
+
+      - name: Fetch & verify locked scrcpy runtime
+        shell: pwsh
+        run: ./scripts/fetch_scrcpy.ps1
+
+      - name: Install Dart dependencies
+        run: flutter pub get
+
+      - name: Run static analysis & unit tests
+        run: |
+          dart analyze
+          flutter test
+
+      - name: Build Windows release bundle
+        run: flutter build windows --release
+
+      - name: Verify embedded scrcpy runtime in bundle
+        shell: pwsh
+        run: |
+          $scrcpy = "build/windows/x64/runner/Release/runtime/scrcpy/scrcpy.exe"
+          $adb = "build/windows/x64/runner/Release/runtime/scrcpy/adb.exe"
+          if (-not (Test-Path $scrcpy) -or -not (Test-Path $adb)) {
+            throw "Embedded runtime missing from Windows Release output!"
+          }
+
+      - name: Archive Windows release zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "fScrcpy-windows-x64.zip" -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fScrcpy-windows-x64
+          path: fScrcpy-windows-x64.zip
+
+  build-macos:
+    name: Build macOS (Apple Silicon)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Cache locked scrcpy runtime
+        uses: actions/cache@v4
+        with:
+          path: third_party/scrcpy/macos
+          key: scrcpy-runtime-macos-arm64-${{ hashFiles('third_party/scrcpy/runtime-lock.json') }}
+
+      - name: Fetch & verify locked scrcpy runtime
+        run: bash scripts/fetch_scrcpy_macos.sh --arch aarch64
+
+      - name: Install Dart dependencies
+        run: flutter pub get
+
+      - name: Build macOS release app
+        run: flutter build macos --release
+
+      - name: Embed scrcpy runtime into .app bundle
+        run: |
+          APP_DIR="build/macos/Build/Products/Release/fscrcpy.app"
+          DST="${APP_DIR}/Contents/Resources/runtime/scrcpy"
+          mkdir -p "${DST}"
+          cp -R third_party/scrcpy/macos/. "${DST}/"
+          chmod +x "${DST}/scrcpy" "${DST}/adb"
+
+      - name: Archive macOS release tar.gz
+        run: |
+          tar -czf fScrcpy-macos-arm64.tar.gz -C build/macos/Build/Products/Release fscrcpy.app
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fScrcpy-macos-arm64
+          path: fScrcpy-macos-arm64.tar.gz
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*
