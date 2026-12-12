@@ -5,12 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/adb/adb_socket_client.dart';
 import '../core/adb/models/adb_device.dart';
 import '../core/binary/binary_info.dart';
+import '../core/scrcpy/mirror_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/devices/wireless_connect_dialog.dart';
 import '../features/mirroring/mirror_config_panel.dart';
+import '../features/mirroring/mirror_console_panel.dart';
 import '../features/mirroring/mirror_session_notifier.dart';
-import '../features/mirroring/sessions_dialog.dart';
 import '../features/settings/settings_dialog.dart';
 import 'app_typography.dart';
 import 'providers.dart';
@@ -25,6 +26,9 @@ class ShellPage extends ConsumerStatefulWidget {
 class _ShellPageState extends ConsumerState<ShellPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  bool _consoleExpanded = false;
+  double _consoleHeight = 230;
+  String? _consoleFocusedSessionId;
 
   static const _tabs = <Tab>[
     Tab(icon: Icon(Icons.dashboard_outlined, size: 18), text: '概览与投屏'),
@@ -60,11 +64,17 @@ class _ShellPageState extends ConsumerState<ShellPage>
     );
   }
 
-  void _openSessionsDialog() {
-    showDialog<void>(
-      context: context,
-      builder: (_) => const MirrorSessionsDialog(),
-    );
+  void _toggleConsole() {
+    setState(() {
+      _consoleExpanded = !_consoleExpanded;
+    });
+  }
+
+  void _openConsoleForSession(String sessionId) {
+    setState(() {
+      _consoleExpanded = true;
+      _consoleFocusedSessionId = sessionId;
+    });
   }
 
   Future<void> _renameDevice(ManagedDevice device) async {
@@ -215,94 +225,137 @@ class _ShellPageState extends ConsumerState<ShellPage>
                   color: colorScheme.outlineVariant,
                 ),
                 Expanded(
-                  child: selected == null
-                      ? _EmptyWorkspace(
-                          registry: registry,
-                          env: envAsync.asData?.value,
-                          onOpenWireless: _openWirelessConnect,
-                          onOpenSettings: _openSettings,
-                          onReconnect: () => ref
-                              .read(deviceRegistryProvider.notifier)
-                              .reconnectTracker(),
-                        )
-                      : Column(
-                          children: [
-                            _DeviceWorkspaceHeader(
-                              device: selected,
-                              env: envAsync.asData?.value,
-                              isMirroring:
-                                  activeSerials.contains(selected.serial),
-                              onRename: () => _renameDevice(selected),
-                              onRefresh: () => ref
-                                  .read(deviceRegistryProvider.notifier)
-                                  .refreshDeviceDetails(selected.serial),
-                              onToggleMirror: () =>
-                                  _toggleMirrorForDevice(selected),
-                              onSwitchToWireless: selected.transportType ==
-                                          DeviceTransportType.usb &&
-                                      selected.state.isReady &&
-                                      selected.details?.wifiIp != null
-                                  ? () => _switchUsbToWireless(selected)
-                                  : null,
-                              onDisconnectWireless: selected.transportType ==
-                                      DeviceTransportType.wifi
-                                  ? () => _disconnectWireless(selected.serial)
-                                  : null,
-                            ),
-                            Container(
-                              alignment: Alignment.centerLeft,
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: colorScheme.outlineVariant,
-                                  ),
-                                ),
-                              ),
-                              child: TabBar(
-                                controller: _tabController,
-                                isScrollable: true,
-                                tabAlignment: TabAlignment.start,
-                                tabs: _tabs,
-                              ),
-                            ),
-                            Expanded(
-                              child: TabBarView(
-                                controller: _tabController,
-                                children: [
-                                  _DeviceOverviewTab(
-                                    device: selected,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final maxConsoleHeight =
+                          (constraints.maxHeight * 0.62).clamp(150.0, 480.0);
+                      final effectiveConsoleHeight =
+                          _consoleHeight.clamp(140.0, maxConsoleHeight);
+
+                      return Column(
+                        children: [
+                          Expanded(
+                            child: selected == null
+                                ? _EmptyWorkspace(
+                                    registry: registry,
                                     env: envAsync.asData?.value,
+                                    onOpenWireless: _openWirelessConnect,
                                     onOpenSettings: _openSettings,
+                                    onReconnect: () => ref
+                                        .read(deviceRegistryProvider.notifier)
+                                        .reconnectTracker(),
+                                  )
+                                : Column(
+                                    children: [
+                                      _DeviceWorkspaceHeader(
+                                        device: selected,
+                                        env: envAsync.asData?.value,
+                                        isMirroring: activeSerials
+                                            .contains(selected.serial),
+                                        onRename: () => _renameDevice(selected),
+                                        onRefresh: () => ref
+                                            .read(
+                                              deviceRegistryProvider.notifier,
+                                            )
+                                            .refreshDeviceDetails(
+                                              selected.serial,
+                                            ),
+                                        onToggleMirror: () =>
+                                            _toggleMirrorForDevice(selected),
+                                        onSwitchToWireless:
+                                            selected.transportType ==
+                                                        DeviceTransportType
+                                                            .usb &&
+                                                    selected.state.isReady &&
+                                                    selected.details?.wifiIp !=
+                                                        null
+                                                ? () => _switchUsbToWireless(
+                                                      selected,
+                                                    )
+                                                : null,
+                                        onDisconnectWireless:
+                                            selected.transportType ==
+                                                    DeviceTransportType.wifi
+                                                ? () => _disconnectWireless(
+                                                      selected.serial,
+                                                    )
+                                                : null,
+                                      ),
+                                      Container(
+                                        alignment: Alignment.centerLeft,
+                                        decoration: BoxDecoration(
+                                          border: Border(
+                                            bottom: BorderSide(
+                                              color: colorScheme.outlineVariant,
+                                            ),
+                                          ),
+                                        ),
+                                        child: TabBar(
+                                          controller: _tabController,
+                                          isScrollable: true,
+                                          tabAlignment: TabAlignment.start,
+                                          tabs: _tabs,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: TabBarView(
+                                          controller: _tabController,
+                                          children: [
+                                            _DeviceOverviewTab(
+                                              device: selected,
+                                              env: envAsync.asData?.value,
+                                              onOpenSettings: _openSettings,
+                                              onInspectSessionLogs:
+                                                  _openConsoleForSession,
+                                            ),
+                                            const _PlannedFeatureTab(
+                                              icon: Icons.apps_rounded,
+                                              title: '应用管理 (Sprint 3)',
+                                              description:
+                                                  '支持第三方/系统包检索、窗口拖拽安装 APK / Split APKs、导出 APK 与前台 Activity 一键探测。',
+                                            ),
+                                            const _PlannedFeatureTab(
+                                              icon: Icons.folder_outlined,
+                                              title: '可视化文件管理 (Sprint 3)',
+                                              description:
+                                                  '基于 ADB sync 二进制协议实现，支持目录浏览、拖拽上传/下载、实时字节进度与随时取消。',
+                                            ),
+                                            const _PlannedFeatureTab(
+                                              icon: Icons.article_outlined,
+                                              title: '实时 Logcat 查看器 (Sprint 3)',
+                                              description:
+                                                  '定长环形缓冲 + 80ms 节流刷新，支持按包名自动跟踪 PID、级别与正则过滤。',
+                                            ),
+                                            const _PlannedFeatureTab(
+                                              icon: Icons.terminal_rounded,
+                                              title: '快捷调试与命令片段 (Sprint 4)',
+                                              description:
+                                                  '支持抓包代理一键开关、物理按键快捷栏以及自定义 ADB Shell 命令片段。',
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const _PlannedFeatureTab(
-                                    icon: Icons.apps_rounded,
-                                    title: '应用管理 (Sprint 3)',
-                                    description:
-                                        '支持第三方/系统包检索、窗口拖拽安装 APK / Split APKs、导出 APK 与前台 Activity 一键探测。',
-                                  ),
-                                  const _PlannedFeatureTab(
-                                    icon: Icons.folder_outlined,
-                                    title: '可视化文件管理 (Sprint 3)',
-                                    description:
-                                        '基于 ADB sync 二进制协议实现，支持目录浏览、拖拽上传/下载、实时字节进度与随时取消。',
-                                  ),
-                                  const _PlannedFeatureTab(
-                                    icon: Icons.article_outlined,
-                                    title: '实时 Logcat 查看器 (Sprint 3)',
-                                    description:
-                                        '定长环形缓冲 + 80ms 节流刷新，支持按包名自动跟踪 PID、级别与正则过滤。',
-                                  ),
-                                  const _PlannedFeatureTab(
-                                    icon: Icons.terminal_rounded,
-                                    title: '快捷调试与命令片段 (Sprint 4)',
-                                    description:
-                                        '支持抓包代理一键开关、物理按键快捷栏以及自定义 ADB Shell 命令片段。',
-                                  ),
-                                ],
-                              ),
+                          ),
+                          if (_consoleExpanded)
+                            MirrorConsolePanel(
+                              height: effectiveConsoleHeight,
+                              preferredSessionId: _consoleFocusedSessionId,
+                              onHeightChanged: (nextHeight) {
+                                setState(() {
+                                  _consoleHeight =
+                                      nextHeight.clamp(140.0, maxConsoleHeight);
+                                });
+                              },
+                              onClose: () {
+                                setState(() => _consoleExpanded = false);
+                              },
                             ),
-                          ],
-                        ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ],
             ),
@@ -311,8 +364,9 @@ class _ShellPageState extends ConsumerState<ShellPage>
             registry: registry,
             envAsync: envAsync,
             sessions: sessionsMap.values.toList(growable: false),
+            consoleExpanded: _consoleExpanded,
             onOpenSettings: _openSettings,
-            onOpenSessions: _openSessionsDialog,
+            onToggleConsole: _toggleConsole,
           ),
         ],
       ),
@@ -820,11 +874,13 @@ class _DeviceOverviewTab extends StatelessWidget {
     required this.device,
     required this.env,
     required this.onOpenSettings,
+    required this.onInspectSessionLogs,
   });
 
   final ManagedDevice device;
   final EnvironmentStatus? env;
   final VoidCallback onOpenSettings;
+  final ValueChanged<String> onInspectSessionLogs;
 
   @override
   Widget build(BuildContext context) {
@@ -875,6 +931,7 @@ class _DeviceOverviewTab extends StatelessWidget {
             device: device,
             env: env,
             onOpenSettings: onOpenSettings,
+            onInspectSessionLogs: onInspectSessionLogs,
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -1159,21 +1216,24 @@ class _BottomStatusBar extends StatelessWidget {
     required this.registry,
     required this.envAsync,
     required this.sessions,
+    required this.consoleExpanded,
     required this.onOpenSettings,
-    required this.onOpenSessions,
+    required this.onToggleConsole,
   });
 
   final DeviceRegistryState registry;
   final AsyncValue<EnvironmentStatus> envAsync;
   final List<MirrorSessionRecord> sessions;
+  final bool consoleExpanded;
   final VoidCallback onOpenSettings;
-  final VoidCallback onOpenSessions;
+  final VoidCallback onToggleConsole;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final env = envAsync.asData?.value;
     final activeCount = sessions.where((s) => s.isActive).length;
+    final hasFailed = sessions.any((s) => s.state == MirrorSessionState.failed);
 
     final trackerLabel = switch (registry.trackerStatus) {
       AdbTrackerStatus.connected => 'ADB 5037 已连接',
@@ -1181,6 +1241,14 @@ class _BottomStatusBar extends StatelessWidget {
       AdbTrackerStatus.reconnecting => 'ADB 5037 重连中...',
       AdbTrackerStatus.disconnected => 'ADB 5037 未连接',
     };
+
+    final consoleAccent = activeCount > 0
+        ? Colors.green
+        : (hasFailed
+            ? colorScheme.error
+            : (consoleExpanded
+                ? colorScheme.primary
+                : colorScheme.onSurfaceVariant));
 
     return Material(
       color: colorScheme.surfaceContainer,
@@ -1206,34 +1274,52 @@ class _BottomStatusBar extends StatelessWidget {
             const SizedBox(width: 14),
             InkWell(
               borderRadius: BorderRadius.circular(4),
-              onTap: onOpenSessions,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.cast_connected_rounded,
-                      size: 13,
-                      color: activeCount > 0
-                          ? Colors.green
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      activeCount > 0
-                          ? '活跃投屏: $activeCount (点击查看日志)'
-                          : '投屏日志 (${sessions.length})',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight:
-                            activeCount > 0 ? FontWeight.w600 : FontWeight.normal,
-                        color: activeCount > 0
-                            ? Colors.green
-                            : colorScheme.onSurfaceVariant,
+              onTap: onToggleConsole,
+              child: Ink(
+                decoration: BoxDecoration(
+                  color: consoleExpanded
+                      ? colorScheme.primaryContainer.withValues(alpha: 0.55)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.terminal_rounded,
+                        size: 13,
+                        color: consoleAccent,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      Text(
+                        activeCount > 0
+                            ? '活跃投屏: $activeCount'
+                            : (hasFailed
+                                ? '投屏日志 (有异常)'
+                                : '投屏日志 (${sessions.length})'),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: (activeCount > 0 ||
+                                  hasFailed ||
+                                  consoleExpanded)
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          color: consoleAccent,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        consoleExpanded
+                            ? Icons.keyboard_arrow_down_rounded
+                            : Icons.keyboard_arrow_up_rounded,
+                        size: 14,
+                        color: consoleAccent,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -61,6 +61,42 @@ void main() {
       expect(args.any((a) => a.startsWith('--new-display')), isFalse);
       expect(args.any((a) => a.startsWith('--start-app')), isFalse);
     });
+
+    test('applies auto initial window height and prefers remembered window bounds',
+        () {
+      const cap = ScrcpyCapability(
+        major: 5,
+        minor: 1,
+        patch: 0,
+        rawVersion: 'scrcpy 5.1',
+      );
+
+      final autoArgs = ScrcpyArgsBuilder.build(
+        config: ScrcpyLaunchConfig.dailyDev(),
+        serial: '9defb867',
+        windowTitle: 'MI 9',
+        capability: cap,
+        suggestedAutoWindowHeight: 820,
+      );
+      expect(autoArgs, containsAllInOrder(['--window-height', '820']));
+
+      final rememberedArgs = ScrcpyArgsBuilder.build(
+        config: ScrcpyLaunchConfig.dailyDev().copyWith(
+          rememberWindowBounds: true,
+          savedWindowX: 420,
+          savedWindowY: 110,
+          savedWindowWidth: 390,
+          savedWindowHeight: 844,
+        ),
+        serial: '9defb867',
+        windowTitle: 'MI 9',
+        capability: cap,
+        suggestedAutoWindowHeight: 820,
+      );
+      expect(rememberedArgs, containsAllInOrder(['--window-height', '844']));
+      expect(rememberedArgs, containsAllInOrder(['--window-x', '420']));
+      expect(rememberedArgs, containsAllInOrder(['--window-y', '110']));
+    });
   });
 
   group('ScrcpyErrorDiagnoser', () {

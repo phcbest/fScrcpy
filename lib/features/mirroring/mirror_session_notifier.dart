@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
@@ -7,6 +8,7 @@ import '../../core/adb/models/adb_device.dart';
 import '../../core/scrcpy/mirror_driver.dart';
 import '../../core/scrcpy/scrcpy_error_diagnoser.dart';
 import '../../core/scrcpy/scrcpy_launch_config.dart';
+import '../../core/scrcpy/window_bounds_tracker.dart';
 
 /// Immutable record tracking one managed mirroring session and its rolling logs.
 class MirrorSessionRecord {
@@ -70,17 +72,36 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
   static const int _maxLogLinesPerSession = 150;
   final Map<String, StreamSubscription<MirrorSessionEvent>> _subs =
       <String, StreamSubscription<MirrorSessionEvent>>{};
+  final Map<String, Timer> _boundsTimers = <String, Timer>{};
+  final Map<String, MirrorWindowBounds> _lastObservedBounds =
+      <String, MirrorWindowBounds>{};
+  final Map<String, MirrorWindowBounds> _lastPersistedBounds =
+      <String, MirrorWindowBounds>{};
   int _seq = 0;
 
   @override
   Map<String, MirrorSessionRecord> build() {
     ref.onDispose(() {
+      for (final timer in _boundsTimers.values) {
+        timer.cancel();
+      }
+      _boundsTimers.clear();
       for (final sub in _subs.values) {
         unawaited(sub.cancel());
       }
       _subs.clear();
+      _lastObservedBounds.clear();
+      _lastPersistedBounds.clear();
     });
     return const <String, MirrorSessionRecord>{};
+  }
+
+  int _computeAutoWindowHeight() {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return 760;
+    final displayHeight = views.first.display.size.height;
+    if (displayHeight <= 0) return 760;
+    return (displayHeight * 0.72).round().clamp(520, 1400);
   }
 
   List<MirrorSessionRecord> get activeSessions =>
@@ -112,7 +133,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     ManagedDevice device,
     ScrcpyLaunchConfig config,
   ) async {
-    final env = ref.read(environmentStatusProvider).asData?.value;
+    final env = ref.read(environmentStatusProvider).value;
     final capability = env?.scrcpyCapability;
     if (env == null || !env.scrcpy.isAvailable || capability == null) {
       throw StateError('scrcpy 运行时未就绪，请先在设置中下载或导入运行时。');
@@ -134,6 +155,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       serial: device.serial,
       windowTitle: windowTitle,
       capability: capability,
+      suggestedAutoWindowHeight: _computeAutoWindowHeight(),
     );
 
     final initialRecord = MirrorSessionRecord(
@@ -159,6 +181,8 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
         deviceSerial: device.serial,
         deviceDisplayName: device.displayName,
         extraArgs: args,
+        scrcpyExecutablePath: env.scrcpy.path,
+        adbExecutablePath: env.adb.path,
       ),
     );
 
@@ -176,6 +200,9 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     final existing = state[sessionId];
     if (existing == null || !existing.isActive) return;
 
+    await _captureAndPersistBounds(sessionId, forcePersist: true);
+    _stopBoundsTracking(sessionId);
+
     state = Map<String, MirrorSessionRecord>.unmodifiable({
       ...state,
       sessionId: existing.copyWith(state: MirrorSessionState.stopping),
@@ -184,6 +211,10 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
   }
 
   Future<void> stopAllSessions() async {
+    for (final sessionId in state.keys.toList()) {
+      await _captureAndPersistBounds(sessionId, forcePersist: true);
+      _stopBoundsTracking(sessionId);
+    }
     await ref.read(mirrorDriverProvider).stopAll();
   }
 
@@ -191,6 +222,14 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     final target = state[sessionId];
     if (target == null || target.isActive) return;
     final next = Map<String, MirrorSessionRecord>.of(state)..remove(sessionId);
+    state = Map<String, MirrorSessionRecord>.unmodifiable(next);
+  }
+
+  void clearFinishedSessions() {
+    final next = <String, MirrorSessionRecord>{
+      for (final entry in state.entries)
+        if (entry.value.isActive) entry.key: entry.value,
+    };
     state = Map<String, MirrorSessionRecord>.unmodifiable(next);
   }
 
@@ -250,5 +289,86 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
         diagnosis: diagnosis,
       ),
     });
+
+    if (event.state == MirrorSessionState.running &&
+        event.pid != null &&
+        current.config.rememberWindowBounds) {
+      _startBoundsTracking(event.sessionId, event.pid!);
+    } else if (event.state == MirrorSessionState.stopped ||
+        event.state == MirrorSessionState.failed) {
+      unawaited(_finalizeBoundsOnExit(event.sessionId));
+    }
+  }
+
+  void _startBoundsTracking(String sessionId, int pid) {
+    if (_boundsTimers.containsKey(sessionId)) return;
+    _boundsTimers[sessionId] = Timer.periodic(
+      const Duration(milliseconds: 1200),
+      (_) => unawaited(_captureAndPersistBounds(sessionId)),
+    );
+  }
+
+  void _stopBoundsTracking(String sessionId) {
+    _boundsTimers.remove(sessionId)?.cancel();
+  }
+
+  Future<void> _finalizeBoundsOnExit(String sessionId) async {
+    _stopBoundsTracking(sessionId);
+    final last = _lastObservedBounds.remove(sessionId);
+    final persisted = _lastPersistedBounds.remove(sessionId);
+    final session = state[sessionId];
+    if (session == null || !session.config.rememberWindowBounds) return;
+    if (last != null && last != persisted) {
+      await _persistBoundsForDevice(session.deviceUid, last);
+    }
+  }
+
+  Future<void> _captureAndPersistBounds(
+    String sessionId, {
+    bool forcePersist = false,
+  }) async {
+    final session = state[sessionId];
+    if (session == null ||
+        !session.config.rememberWindowBounds ||
+        session.pid == null) {
+      return;
+    }
+
+    final bounds =
+        WindowBoundsTracker.instance.queryWindowBoundsForPid(session.pid!);
+    if (bounds == null || !bounds.isValid) return;
+
+    _lastObservedBounds[sessionId] = bounds;
+    final prevPersisted = _lastPersistedBounds[sessionId];
+    final changedSignificantly = prevPersisted == null ||
+        (bounds.width - prevPersisted.width).abs() >= 4 ||
+        (bounds.height - prevPersisted.height).abs() >= 4 ||
+        (bounds.x - prevPersisted.x).abs() >= 4 ||
+        (bounds.y - prevPersisted.y).abs() >= 4;
+
+    if (forcePersist || changedSignificantly) {
+      _lastPersistedBounds[sessionId] = bounds;
+      await _persistBoundsForDevice(session.deviceUid, bounds);
+    }
+  }
+
+  Future<void> _persistBoundsForDevice(
+    String deviceUid,
+    MirrorWindowBounds bounds,
+  ) async {
+    final settings = ref.read(appSettingsProvider).value;
+    if (settings == null) return;
+    final latestConfig = settings.mirrorConfigFor(deviceUid);
+    if (!latestConfig.rememberWindowBounds) return;
+
+    final updated = latestConfig.copyWith(
+      savedWindowX: bounds.x,
+      savedWindowY: bounds.y,
+      savedWindowWidth: bounds.width,
+      savedWindowHeight: bounds.height,
+    );
+    await ref
+        .read(appSettingsProvider.notifier)
+        .setDeviceMirrorConfig(deviceUid, updated);
   }
 }

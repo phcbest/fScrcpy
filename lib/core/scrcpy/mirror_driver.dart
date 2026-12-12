@@ -16,12 +16,16 @@ class MirrorSessionRequest {
     required this.deviceSerial,
     required this.deviceDisplayName,
     this.extraArgs = const [],
+    this.scrcpyExecutablePath,
+    this.adbExecutablePath,
   });
 
   final String sessionId;
   final String deviceSerial;
   final String deviceDisplayName;
   final List<String> extraArgs;
+  final String? scrcpyExecutablePath;
+  final String? adbExecutablePath;
 }
 
 /// Stream event emitted by a [MirrorSessionDriver] implementation.

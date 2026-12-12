@@ -36,7 +36,16 @@ class ScrcpyLaunchConfig {
     this.useNewDisplay = false,
     this.newDisplaySpec = '',
     this.startApp = '',
+    this.initialWindowHeight = autoWindowHeight,
+    this.rememberWindowBounds = true,
+    this.savedWindowX,
+    this.savedWindowY,
+    this.savedWindowWidth,
+    this.savedWindowHeight,
   });
+
+  /// Sentinel value meaning "auto-fit ~72% of current display physical height".
+  static const int autoWindowHeight = -1;
 
   factory ScrcpyLaunchConfig.dailyDev() => const ScrcpyLaunchConfig(
         presetName: '日常开发',
@@ -88,6 +97,20 @@ class ScrcpyLaunchConfig {
   final String newDisplaySpec;
   final String startApp;
 
+  /// Initial window height in pixels (`-1` = auto-fit display, `0` = scrcpy native).
+  final int initialWindowHeight;
+  final bool rememberWindowBounds;
+  final int? savedWindowX;
+  final int? savedWindowY;
+  final int? savedWindowWidth;
+  final int? savedWindowHeight;
+
+  bool get hasSavedWindowBounds =>
+      savedWindowWidth != null &&
+      savedWindowHeight != null &&
+      savedWindowWidth! >= 180 &&
+      savedWindowHeight! >= 180;
+
   ScrcpyLaunchConfig copyWith({
     String? presetName,
     int? maxSize,
@@ -106,6 +129,13 @@ class ScrcpyLaunchConfig {
     bool? useNewDisplay,
     String? newDisplaySpec,
     String? startApp,
+    int? initialWindowHeight,
+    bool? rememberWindowBounds,
+    int? savedWindowX,
+    int? savedWindowY,
+    int? savedWindowWidth,
+    int? savedWindowHeight,
+    bool clearSavedWindowBounds = false,
   }) {
     return ScrcpyLaunchConfig(
       presetName: presetName ?? this.presetName,
@@ -125,6 +155,30 @@ class ScrcpyLaunchConfig {
       useNewDisplay: useNewDisplay ?? this.useNewDisplay,
       newDisplaySpec: newDisplaySpec ?? this.newDisplaySpec,
       startApp: startApp ?? this.startApp,
+      initialWindowHeight: initialWindowHeight ?? this.initialWindowHeight,
+      rememberWindowBounds: rememberWindowBounds ?? this.rememberWindowBounds,
+      savedWindowX:
+          clearSavedWindowBounds ? null : (savedWindowX ?? this.savedWindowX),
+      savedWindowY:
+          clearSavedWindowBounds ? null : (savedWindowY ?? this.savedWindowY),
+      savedWindowWidth: clearSavedWindowBounds
+          ? null
+          : (savedWindowWidth ?? this.savedWindowWidth),
+      savedWindowHeight: clearSavedWindowBounds
+          ? null
+          : (savedWindowHeight ?? this.savedWindowHeight),
+    );
+  }
+
+  /// Applies a built-in preset while preserving the device's remembered window geometry.
+  ScrcpyLaunchConfig applyPresetPreservingWindow(ScrcpyLaunchConfig preset) {
+    return preset.copyWith(
+      initialWindowHeight: initialWindowHeight,
+      rememberWindowBounds: rememberWindowBounds,
+      savedWindowX: savedWindowX,
+      savedWindowY: savedWindowY,
+      savedWindowWidth: savedWindowWidth,
+      savedWindowHeight: savedWindowHeight,
     );
   }
 
@@ -146,23 +200,27 @@ class ScrcpyLaunchConfig {
         'useNewDisplay': useNewDisplay,
         'newDisplaySpec': newDisplaySpec,
         'startApp': startApp,
+        'initialWindowHeight': initialWindowHeight,
+        'rememberWindowBounds': rememberWindowBounds,
+        'savedWindowX': savedWindowX,
+        'savedWindowY': savedWindowY,
+        'savedWindowWidth': savedWindowWidth,
+        'savedWindowHeight': savedWindowHeight,
       };
 
   factory ScrcpyLaunchConfig.fromJson(Map<String, dynamic> json) {
+    int? asInt(Object? raw) => raw is int ? raw : null;
+
     return ScrcpyLaunchConfig(
       presetName: json['presetName']?.toString() ?? '自定义',
-      maxSize: json['maxSize'] is int ? json['maxSize'] as int : 1280,
-      videoBitRateMbps: json['videoBitRateMbps'] is int
-          ? json['videoBitRateMbps'] as int
-          : 8,
-      maxFps: json['maxFps'] is int ? json['maxFps'] as int : 60,
+      maxSize: asInt(json['maxSize']) ?? 1280,
+      videoBitRateMbps: asInt(json['videoBitRateMbps']) ?? 8,
+      maxFps: asInt(json['maxFps']) ?? 60,
       videoCodec: ScrcpyVideoCodec.parse(json['videoCodec']?.toString()),
-      enableAudio: json['enableAudio'] is bool
-          ? json['enableAudio'] as bool
-          : true,
+      enableAudio:
+          json['enableAudio'] is bool ? json['enableAudio'] as bool : true,
       turnScreenOff: json['turnScreenOff'] == true,
-      stayAwake:
-          json['stayAwake'] is bool ? json['stayAwake'] as bool : true,
+      stayAwake: json['stayAwake'] is bool ? json['stayAwake'] as bool : true,
       showTouches: json['showTouches'] == true,
       alwaysOnTop: json['alwaysOnTop'] == true,
       windowBorderless: json['windowBorderless'] == true,
@@ -172,6 +230,15 @@ class ScrcpyLaunchConfig {
       useNewDisplay: json['useNewDisplay'] == true,
       newDisplaySpec: json['newDisplaySpec']?.toString() ?? '',
       startApp: json['startApp']?.toString() ?? '',
+      initialWindowHeight:
+          asInt(json['initialWindowHeight']) ?? autoWindowHeight,
+      rememberWindowBounds: json['rememberWindowBounds'] is bool
+          ? json['rememberWindowBounds'] as bool
+          : true,
+      savedWindowX: asInt(json['savedWindowX']),
+      savedWindowY: asInt(json['savedWindowY']),
+      savedWindowWidth: asInt(json['savedWindowWidth']),
+      savedWindowHeight: asInt(json['savedWindowHeight']),
     );
   }
 }
@@ -185,6 +252,7 @@ class ScrcpyArgsBuilder {
     required String serial,
     required String windowTitle,
     required ScrcpyCapability capability,
+    int? suggestedAutoWindowHeight,
   }) {
     final args = <String>[
       '-s',
@@ -192,6 +260,28 @@ class ScrcpyArgsBuilder {
       '--window-title',
       windowTitle,
     ];
+
+    // Window geometry: remembered user bounds take priority; otherwise apply
+    // a comfortable initial window height while letting scrcpy preserve aspect ratio.
+    if (config.rememberWindowBounds && config.hasSavedWindowBounds) {
+      final w = config.savedWindowWidth!;
+      final h = config.savedWindowHeight!;
+      if (h >= w) {
+        args.addAll(['--window-height', '$h']);
+      } else {
+        args.addAll(['--window-width', '$w']);
+      }
+      if (config.savedWindowX != null && config.savedWindowY != null) {
+        args.addAll(['--window-x', '${config.savedWindowX}']);
+        args.addAll(['--window-y', '${config.savedWindowY}']);
+      }
+    } else if (config.initialWindowHeight ==
+        ScrcpyLaunchConfig.autoWindowHeight) {
+      final targetHeight = (suggestedAutoWindowHeight ?? 760).clamp(480, 1400);
+      args.addAll(['--window-height', '$targetHeight']);
+    } else if (config.initialWindowHeight > 0) {
+      args.addAll(['--window-height', '${config.initialWindowHeight}']);
+    }
 
     if (config.maxSize > 0) {
       args.addAll(['--max-size', '${config.maxSize}']);

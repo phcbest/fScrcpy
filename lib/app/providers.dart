@@ -117,17 +117,21 @@ final appSettingsProvider =
 class EnvironmentStatusNotifier extends AsyncNotifier<EnvironmentStatus> {
   @override
   Future<EnvironmentStatus> build() async {
-    final settings = await ref.watch(appSettingsProvider.future);
+    final paths = await ref.watch(
+      appSettingsProvider.selectAsync(
+        (s) => (s.customAdbPath, s.customScrcpyPath),
+      ),
+    );
     return ref.read(binaryManagerProvider).inspect(
-          customAdbPath: settings.customAdbPath,
-          customScrcpyPath: settings.customScrcpyPath,
+          customAdbPath: paths.$1,
+          customScrcpyPath: paths.$2,
         );
   }
 
   Future<void> refresh() async {
     state = const AsyncLoading();
     final settings =
-        ref.read(appSettingsProvider).asData?.value ?? const AppSettings();
+        ref.read(appSettingsProvider).value ?? const AppSettings();
     state = await AsyncValue.guard(
       () => ref.read(binaryManagerProvider).inspect(
             customAdbPath: settings.customAdbPath,
@@ -143,11 +147,11 @@ final environmentStatusProvider =
 );
 
 String? _resolveAdbExecutable(Ref ref) {
-  final env = ref.read(environmentStatusProvider).asData?.value;
+  final env = ref.read(environmentStatusProvider).value;
   if (env != null && env.adb.isAvailable) {
     return env.adb.path;
   }
-  final custom = ref.read(appSettingsProvider).asData?.value.customAdbPath;
+  final custom = ref.read(appSettingsProvider).value?.customAdbPath;
   if (custom != null && custom.isNotEmpty) {
     return custom;
   }
@@ -165,7 +169,7 @@ final adbCliRunnerProvider = Provider<AdbCliRunner>((ref) {
 final mirrorDriverProvider = Provider<MirrorSessionDriver>((ref) {
   return ScrcpyCliDriver(
     scrcpyPathProvider: () {
-      final env = ref.read(environmentStatusProvider).asData?.value;
+      final env = ref.read(environmentStatusProvider).value;
       if (env != null && env.scrcpy.isAvailable) {
         return env.scrcpy.path;
       }

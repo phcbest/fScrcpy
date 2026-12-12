@@ -14,11 +14,13 @@ class MirrorConfigPanel extends ConsumerStatefulWidget {
     required this.device,
     required this.env,
     required this.onOpenSettings,
+    this.onInspectSessionLogs,
   });
 
   final ManagedDevice device;
   final EnvironmentStatus? env;
   final VoidCallback onOpenSettings;
+  final ValueChanged<String>? onInspectSessionLogs;
 
   @override
   ConsumerState<MirrorConfigPanel> createState() => _MirrorConfigPanelState();
@@ -133,6 +135,9 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
               _DiagnosisBanner(
                 record: failedSession,
                 onDismiss: () => notifier.dismissSession(failedSession.sessionId),
+                onViewLogs: widget.onInspectSessionLogs == null
+                    ? null
+                    : () => widget.onInspectSessionLogs!(failedSession.sessionId),
                 onQuickFix: () =>
                     notifier.applyQuickFixAndRetry(widget.device, failedSession),
               ),
@@ -154,18 +159,28 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                 _PresetChip(
                   label: '日常开发 (1280 · 8M)',
                   selected: config.presetName == '日常开发',
-                  onTap: () => _updateConfig(ScrcpyLaunchConfig.dailyDev()),
+                  onTap: () => _updateConfig(
+                    config.applyPresetPreservingWindow(
+                      ScrcpyLaunchConfig.dailyDev(),
+                    ),
+                  ),
                 ),
                 _PresetChip(
                   label: '高画质演示 (原画 · 16M · H.265)',
                   selected: config.presetName == '高画质演示',
-                  onTap: () => _updateConfig(ScrcpyLaunchConfig.highQuality()),
+                  onTap: () => _updateConfig(
+                    config.applyPresetPreservingWindow(
+                      ScrcpyLaunchConfig.highQuality(),
+                    ),
+                  ),
                 ),
                 _PresetChip(
                   label: '息屏省电 (1024 · 4M · 息屏)',
                   selected: config.presetName == '息屏省电',
                   onTap: () => _updateConfig(
-                    ScrcpyLaunchConfig.lowLatencyScreenOff(),
+                    config.applyPresetPreservingWindow(
+                      ScrcpyLaunchConfig.lowLatencyScreenOff(),
+                    ),
                   ),
                 ),
               ],
@@ -260,13 +275,67 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                         }
                       : null,
                 ),
+                _LabeledDropdown<int>(
+                  label: '初始窗口尺寸',
+                  width: 210,
+                  value: const [
+                    ScrcpyLaunchConfig.autoWindowHeight,
+                    640,
+                    800,
+                    1000,
+                    0,
+                  ].contains(config.initialWindowHeight)
+                      ? config.initialWindowHeight
+                      : ScrcpyLaunchConfig.autoWindowHeight,
+                  items: const [
+                    DropdownMenuItem(
+                      value: ScrcpyLaunchConfig.autoWindowHeight,
+                      child: Text(
+                        '自适应屏幕 (~72% 屏高)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    DropdownMenuItem(value: 640, child: Text('紧凑 (640 px)')),
+                    DropdownMenuItem(value: 800, child: Text('标准 (800 px)')),
+                    DropdownMenuItem(value: 1000, child: Text('大屏 (1000 px)')),
+                    DropdownMenuItem(value: 0, child: Text('不限制 (跟随原画)')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      _updateConfig(
+                        config.copyWith(initialWindowHeight: v),
+                      );
+                    }
+                  },
+                ),
               ],
             ),
             const SizedBox(height: 14),
             Wrap(
               spacing: 8,
               runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                FilterChip(
+                  label: const Text('记忆窗口尺寸与位置'),
+                  selected: config.rememberWindowBounds,
+                  onSelected: (v) => _updateConfig(
+                    config.copyWith(rememberWindowBounds: v),
+                  ),
+                ),
+                if (config.hasSavedWindowBounds)
+                  InputChip(
+                    avatar: const Icon(Icons.aspect_ratio_rounded, size: 15),
+                    label: Text(
+                      '已记忆 ${config.savedWindowWidth}×${config.savedWindowHeight}',
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    deleteButtonTooltipMessage: '重置已记忆的窗口尺寸与位置',
+                    onDeleted: () => _updateConfig(
+                      config.copyWith(clearSavedWindowBounds: true),
+                    ),
+                  ),
                 FilterChip(
                   label: const Text('音频转发'),
                   selected: config.enableAudio,
@@ -429,11 +498,13 @@ class _DiagnosisBanner extends StatelessWidget {
     required this.record,
     required this.onDismiss,
     required this.onQuickFix,
+    this.onViewLogs,
   });
 
   final MirrorSessionRecord record;
   final VoidCallback onDismiss;
   final VoidCallback onQuickFix;
+  final VoidCallback? onViewLogs;
 
   @override
   Widget build(BuildContext context) {
@@ -476,6 +547,13 @@ class _DiagnosisBanner extends StatelessWidget {
               ],
             ),
           ),
+          if (onViewLogs != null) ...[
+            TextButton(
+              onPressed: onViewLogs,
+              child: const Text('查看日志'),
+            ),
+            const SizedBox(width: 4),
+          ],
           if (hasFix)
             FilledButton.tonal(
               onPressed: onQuickFix,

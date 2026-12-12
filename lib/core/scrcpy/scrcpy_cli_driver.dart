@@ -27,7 +27,7 @@ class ScrcpyCliDriver implements MirrorSessionDriver {
     final controller = StreamController<MirrorSessionEvent>();
 
     Future<void> launch() async {
-      final scrcpyPath = scrcpyPathProvider();
+      final scrcpyPath = request.scrcpyExecutablePath ?? scrcpyPathProvider();
       if (scrcpyPath == null || scrcpyPath.isEmpty) {
         if (!controller.isClosed) {
           controller.add(
@@ -53,7 +53,7 @@ class ScrcpyCliDriver implements MirrorSessionDriver {
       }
 
       final env = Map<String, String>.of(Platform.environment);
-      final adbPath = adbPathProvider();
+      final adbPath = request.adbExecutablePath ?? adbPathProvider();
       if (adbPath != null && adbPath.isNotEmpty) {
         env['ADB'] = adbPath;
       }
