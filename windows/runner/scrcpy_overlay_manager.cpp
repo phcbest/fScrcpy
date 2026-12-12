@@ -773,8 +773,10 @@ struct ScrcpyOverlayManager::CompanionSession {
     const int pad_left = ScalePx(14, dpi);
     const int pad_right = ScalePx(12, dpi);
     const int pad_y = ScalePx(7, dpi);
-    toast_width = (std::min)(ScalePx(360, dpi), text_sz.cx + pad_left + pad_right);
-    toast_height = text_sz.cy + pad_y * 2;
+    toast_width = (std::min)(
+        ScalePx(360, dpi),
+        static_cast<int>(text_sz.cx) + pad_left + pad_right);
+    toast_height = static_cast<int>(text_sz.cy) + pad_y * 2;
     toast_text = text;
     toast_is_error = is_error;
 
