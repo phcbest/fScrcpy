@@ -1,0 +1,58 @@
+#ifndef RUNNER_SCRCPY_OVERLAY_MANAGER_H_
+#define RUNNER_SCRCPY_OVERLAY_MANAGER_H_
+
+#include <flutter/binary_messenger.h>
+#include <flutter/encodable_value.h>
+#include <flutter/method_channel.h>
+#include <windows.h>
+
+#include <memory>
+#include <string>
+#include <unordered_map>
+
+// Manages per-session Win32 companion floating toolbars and custom app icons
+// for external scrcpy windows via Flutter MethodChannel.
+class ScrcpyOverlayManager {
+ public:
+  ScrcpyOverlayManager(HWND main_window, flutter::BinaryMessenger* messenger);
+  ~ScrcpyOverlayManager();
+
+  ScrcpyOverlayManager(const ScrcpyOverlayManager&) = delete;
+  ScrcpyOverlayManager& operator=(const ScrcpyOverlayManager&) = delete;
+
+  void DetachAll();
+
+ private:
+  struct CompanionSession;
+
+  void HandleMethodCall(
+      const flutter::MethodCall<flutter::EncodableValue>& call,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+
+  void AttachSession(const std::string& session_id, DWORD pid,
+                     bool always_on_top, bool is_dark, bool show_toolbar);
+  void DetachSession(const std::string& session_id);
+  void SetTheme(bool is_dark);
+
+  void NotifyAction(const std::string& session_id, const std::string& action);
+  void FocusMainWindow();
+
+  static void CALLBACK WinEventProc(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
+                                    LONG id_object, LONG id_child,
+                                    DWORD event_thread, DWORD event_time);
+  static LRESULT CALLBACK ToolbarWndProc(HWND hwnd, UINT message, WPARAM wparam,
+                                         LPARAM lparam);
+
+  static ScrcpyOverlayManager* active_instance_;
+
+  HWND main_window_ = nullptr;
+  HICON app_icon_big_ = nullptr;
+  HICON app_icon_small_ = nullptr;
+  bool is_dark_ = false;
+  bool class_registered_ = false;
+
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+  std::unordered_map<std::string, std::unique_ptr<CompanionSession>> sessions_;
+};
+
+#endif  // RUNNER_SCRCPY_OVERLAY_MANAGER_H_

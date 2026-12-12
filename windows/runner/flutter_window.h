@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "scrcpy_overlay_manager.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -28,6 +29,9 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // Native companion toolbar & custom icon bridge for external scrcpy windows.
+  std::unique_ptr<ScrcpyOverlayManager> scrcpy_overlay_manager_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
