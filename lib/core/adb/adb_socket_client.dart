@@ -450,6 +450,22 @@ class AdbSocketClient {
     }
   }
 
+  /// Executes a raw binary command via ADB `exec:` (preserves exact bytes such as PNG).
+  Future<Uint8List> execRaw(
+    String serial,
+    String command, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final conn = await openConnection();
+    try {
+      await conn.sendCommand('host:transport:$serial', timeout: timeout);
+      await conn.sendCommand('exec:$command', timeout: timeout);
+      return await conn.readToEnd(timeout: timeout);
+    } finally {
+      await conn.close();
+    }
+  }
+
   /// Opens a persistent `host:track-devices-l` stream with automatic backoff reconnect.
   Stream<AdbTrackerEvent> watchDevices() {
     late final StreamController<AdbTrackerEvent> controller;

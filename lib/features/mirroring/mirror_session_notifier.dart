@@ -1,11 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../core/adb/models/adb_device.dart';
 import '../../core/scrcpy/mirror_driver.dart';
+import '../../core/scrcpy/mirror_overlay_bridge.dart';
 import '../../core/scrcpy/scrcpy_error_diagnoser.dart';
 import '../../core/scrcpy/scrcpy_launch_config.dart';
 import '../../core/scrcpy/window_bounds_tracker.dart';
@@ -77,11 +78,18 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       <String, MirrorWindowBounds>{};
   final Map<String, MirrorWindowBounds> _lastPersistedBounds =
       <String, MirrorWindowBounds>{};
+  final Set<String> _attachedOverlaySessions = <String>{};
+  StreamSubscription<MirrorToolbarActionEvent>? _overlayActionSub;
   int _seq = 0;
 
   @override
   Map<String, MirrorSessionRecord> build() {
+    final bridge = ref.read(mirrorOverlayBridgeProvider);
+    _overlayActionSub = bridge.actions.listen(_handleOverlayToolbarAction);
+
     ref.onDispose(() {
+      unawaited(_overlayActionSub?.cancel());
+      _overlayActionSub = null;
       for (final timer in _boundsTimers.values) {
         timer.cancel();
       }
@@ -92,8 +100,75 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       _subs.clear();
       _lastObservedBounds.clear();
       _lastPersistedBounds.clear();
+      _attachedOverlaySessions.clear();
     });
     return const <String, MirrorSessionRecord>{};
+  }
+
+  bool _resolveCurrentIsDark() {
+    final mode = ref.read(appSettingsProvider).value?.themeMode ?? ThemeMode.system;
+    if (mode == ThemeMode.dark) return true;
+    if (mode == ThemeMode.light) return false;
+    return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+        Brightness.dark;
+  }
+
+  void _appendSessionLog(String sessionId, String message) {
+    final current = state[sessionId];
+    if (current == null) return;
+    final nextLogs = List<String>.of(current.logs)..add(message);
+    if (nextLogs.length > _maxLogLinesPerSession) {
+      nextLogs.removeRange(0, nextLogs.length - _maxLogLinesPerSession);
+    }
+    state = Map<String, MirrorSessionRecord>.unmodifiable({
+      ...state,
+      sessionId: current.copyWith(logs: List<String>.unmodifiable(nextLogs)),
+    });
+  }
+
+  Future<void> _handleOverlayToolbarAction(
+    MirrorToolbarActionEvent event,
+  ) async {
+    final session = state[event.sessionId];
+    if (session == null) return;
+
+    final actions = ref.read(deviceQuickActionsProvider);
+    final serial = session.deviceSerial;
+
+    try {
+      switch (event.action) {
+        case 'back':
+          await actions.pressBack(serial);
+        case 'home':
+          await actions.pressHome(serial);
+        case 'recent':
+          await actions.pressRecent(serial);
+        case 'volume_up':
+          await actions.volumeUp(serial);
+        case 'volume_down':
+          await actions.volumeDown(serial);
+        case 'power':
+          await actions.pressPower(serial);
+        case 'rotate':
+          await actions.toggleRotation(serial);
+          _appendSessionLog(session.sessionId, '[toolbar] 已切换屏幕方向');
+        case 'screenshot':
+          final savedPath =
+              await actions.captureScreenshot(serial, session.deviceName);
+          _appendSessionLog(session.sessionId, '[toolbar] 截图已保存: $savedPath');
+        case 'focus_main':
+          ref.read(deviceRegistryProvider.notifier).selectDevice(serial);
+        case 'stop':
+          await stopSession(session.sessionId);
+        case 'toggle_topmost':
+          _appendSessionLog(session.sessionId, '[toolbar] 已切换窗口置顶状态');
+      }
+    } catch (e) {
+      _appendSessionLog(
+        session.sessionId,
+        '[toolbar] 快捷操作 (${event.action}) 失败: $e',
+      );
+    }
   }
 
   int _computeAutoWindowHeight() {
@@ -202,6 +277,8 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
 
     await _captureAndPersistBounds(sessionId, forcePersist: true);
     _stopBoundsTracking(sessionId);
+    _attachedOverlaySessions.remove(sessionId);
+    unawaited(ref.read(mirrorOverlayBridgeProvider).detachSession(sessionId));
 
     state = Map<String, MirrorSessionRecord>.unmodifiable({
       ...state,
@@ -215,6 +292,8 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       await _captureAndPersistBounds(sessionId, forcePersist: true);
       _stopBoundsTracking(sessionId);
     }
+    _attachedOverlaySessions.clear();
+    await ref.read(mirrorOverlayBridgeProvider).detachAll();
     await ref.read(mirrorDriverProvider).stopAll();
   }
 
@@ -290,12 +369,28 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       ),
     });
 
-    if (event.state == MirrorSessionState.running &&
-        event.pid != null &&
-        current.config.rememberWindowBounds) {
-      _startBoundsTracking(event.sessionId, event.pid!);
+    if (event.state == MirrorSessionState.running && event.pid != null) {
+      if (_attachedOverlaySessions.add(event.sessionId)) {
+        unawaited(
+          ref.read(mirrorOverlayBridgeProvider).attachSession(
+                sessionId: event.sessionId,
+                pid: event.pid!,
+                alwaysOnTop: current.config.alwaysOnTop,
+                isDark: _resolveCurrentIsDark(),
+                showToolbar: current.config.showSideToolbar,
+              ),
+        );
+      }
+      if (current.config.rememberWindowBounds) {
+        _startBoundsTracking(event.sessionId, event.pid!);
+      }
     } else if (event.state == MirrorSessionState.stopped ||
         event.state == MirrorSessionState.failed) {
+      if (_attachedOverlaySessions.remove(event.sessionId)) {
+        unawaited(
+          ref.read(mirrorOverlayBridgeProvider).detachSession(event.sessionId),
+        );
+      }
       unawaited(_finalizeBoundsOnExit(event.sessionId));
     }
   }

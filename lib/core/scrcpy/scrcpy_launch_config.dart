@@ -38,6 +38,7 @@ class ScrcpyLaunchConfig {
     this.startApp = '',
     this.initialWindowHeight = autoWindowHeight,
     this.rememberWindowBounds = true,
+    this.showSideToolbar = true,
     this.savedWindowX,
     this.savedWindowY,
     this.savedWindowWidth,
@@ -100,6 +101,7 @@ class ScrcpyLaunchConfig {
   /// Initial window height in pixels (`-1` = auto-fit display, `0` = scrcpy native).
   final int initialWindowHeight;
   final bool rememberWindowBounds;
+  final bool showSideToolbar;
   final int? savedWindowX;
   final int? savedWindowY;
   final int? savedWindowWidth;
@@ -131,6 +133,7 @@ class ScrcpyLaunchConfig {
     String? startApp,
     int? initialWindowHeight,
     bool? rememberWindowBounds,
+    bool? showSideToolbar,
     int? savedWindowX,
     int? savedWindowY,
     int? savedWindowWidth,
@@ -157,6 +160,7 @@ class ScrcpyLaunchConfig {
       startApp: startApp ?? this.startApp,
       initialWindowHeight: initialWindowHeight ?? this.initialWindowHeight,
       rememberWindowBounds: rememberWindowBounds ?? this.rememberWindowBounds,
+      showSideToolbar: showSideToolbar ?? this.showSideToolbar,
       savedWindowX:
           clearSavedWindowBounds ? null : (savedWindowX ?? this.savedWindowX),
       savedWindowY:
@@ -175,6 +179,7 @@ class ScrcpyLaunchConfig {
     return preset.copyWith(
       initialWindowHeight: initialWindowHeight,
       rememberWindowBounds: rememberWindowBounds,
+      showSideToolbar: showSideToolbar,
       savedWindowX: savedWindowX,
       savedWindowY: savedWindowY,
       savedWindowWidth: savedWindowWidth,
@@ -202,6 +207,7 @@ class ScrcpyLaunchConfig {
         'startApp': startApp,
         'initialWindowHeight': initialWindowHeight,
         'rememberWindowBounds': rememberWindowBounds,
+        'showSideToolbar': showSideToolbar,
         'savedWindowX': savedWindowX,
         'savedWindowY': savedWindowY,
         'savedWindowWidth': savedWindowWidth,
@@ -234,6 +240,9 @@ class ScrcpyLaunchConfig {
           asInt(json['initialWindowHeight']) ?? autoWindowHeight,
       rememberWindowBounds: json['rememberWindowBounds'] is bool
           ? json['rememberWindowBounds'] as bool
+          : true,
+      showSideToolbar: json['showSideToolbar'] is bool
+          ? json['showSideToolbar'] as bool
           : true,
       savedWindowX: asInt(json['savedWindowX']),
       savedWindowY: asInt(json['savedWindowY']),

@@ -59,6 +59,26 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
         .setDeviceMirrorConfig(widget.device.deviceUid, next);
   }
 
+  Future<void> _runQuickAction(
+    String label,
+    Future<String?> Function() action,
+  ) async {
+    try {
+      final info = await action();
+      if (!mounted) return;
+      if (info != null && info.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(info), duration: const Duration(seconds: 3)),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$label 失败: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(appSettingsProvider).asData?.value;
@@ -142,6 +162,62 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     notifier.applyQuickFixAndRetry(widget.device, failedSession),
               ),
             ],
+            const SizedBox(height: 12),
+            // Quick remote control & screenshot bar (works across all desktop OS)
+            _QuickRemoteBar(
+              enabled: widget.device.state.isReady,
+              onBack: () => _runQuickAction('返回', () async {
+                await ref
+                    .read(deviceQuickActionsProvider)
+                    .pressBack(widget.device.serial);
+                return null;
+              }),
+              onHome: () => _runQuickAction('主页', () async {
+                await ref
+                    .read(deviceQuickActionsProvider)
+                    .pressHome(widget.device.serial);
+                return null;
+              }),
+              onRecent: () => _runQuickAction('最近应用', () async {
+                await ref
+                    .read(deviceQuickActionsProvider)
+                    .pressRecent(widget.device.serial);
+                return null;
+              }),
+              onVolumeUp: () => _runQuickAction('音量 +', () async {
+                await ref
+                    .read(deviceQuickActionsProvider)
+                    .volumeUp(widget.device.serial);
+                return null;
+              }),
+              onVolumeDown: () => _runQuickAction('音量 -', () async {
+                await ref
+                    .read(deviceQuickActionsProvider)
+                    .volumeDown(widget.device.serial);
+                return null;
+              }),
+              onPower: () => _runQuickAction('电源', () async {
+                await ref
+                    .read(deviceQuickActionsProvider)
+                    .pressPower(widget.device.serial);
+                return null;
+              }),
+              onRotate: () => _runQuickAction('旋转屏幕', () async {
+                await ref
+                    .read(deviceQuickActionsProvider)
+                    .toggleRotation(widget.device.serial);
+                return null;
+              }),
+              onScreenshot: () => _runQuickAction('截图', () async {
+                final savedPath = await ref
+                    .read(deviceQuickActionsProvider)
+                    .captureScreenshot(
+                      widget.device.serial,
+                      widget.device.displayName,
+                    );
+                return '截图已保存: $savedPath';
+              }),
+            ),
             const SizedBox(height: 12),
             // Built-in quick presets
             Wrap(
@@ -318,6 +394,13 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 FilterChip(
+                  label: const Text('右侧快捷工具栏'),
+                  selected: config.showSideToolbar,
+                  onSelected: (v) => _updateConfig(
+                    config.copyWith(showSideToolbar: v),
+                  ),
+                ),
+                FilterChip(
                   label: const Text('记忆窗口尺寸与位置'),
                   selected: config.rememberWindowBounds,
                   onSelected: (v) => _updateConfig(
@@ -489,6 +572,132 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _QuickRemoteBar extends StatelessWidget {
+  const _QuickRemoteBar({
+    required this.enabled,
+    required this.onBack,
+    required this.onHome,
+    required this.onRecent,
+    required this.onVolumeUp,
+    required this.onVolumeDown,
+    required this.onPower,
+    required this.onRotate,
+    required this.onScreenshot,
+  });
+
+  final bool enabled;
+  final VoidCallback onBack;
+  final VoidCallback onHome;
+  final VoidCallback onRecent;
+  final VoidCallback onVolumeUp;
+  final VoidCallback onVolumeDown;
+  final VoidCallback onPower;
+  final VoidCallback onRotate;
+  final VoidCallback onScreenshot;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.7),
+        ),
+      ),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '快捷遥控:',
+            style: TextStyle(
+              fontSize: 12,
+              color: colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(width: 4),
+          _RemoteBtn(
+            icon: Icons.arrow_back_rounded,
+            tooltip: '返回',
+            onPressed: enabled ? onBack : null,
+          ),
+          _RemoteBtn(
+            icon: Icons.home_outlined,
+            tooltip: '主页',
+            onPressed: enabled ? onHome : null,
+          ),
+          _RemoteBtn(
+            icon: Icons.crop_square_rounded,
+            tooltip: '最近应用',
+            onPressed: enabled ? onRecent : null,
+          ),
+          const SizedBox(width: 6),
+          _RemoteBtn(
+            icon: Icons.volume_up_outlined,
+            tooltip: '音量 +',
+            onPressed: enabled ? onVolumeUp : null,
+          ),
+          _RemoteBtn(
+            icon: Icons.volume_down_outlined,
+            tooltip: '音量 -',
+            onPressed: enabled ? onVolumeDown : null,
+          ),
+          _RemoteBtn(
+            icon: Icons.power_settings_new_rounded,
+            tooltip: '电源 / 亮息屏',
+            onPressed: enabled ? onPower : null,
+          ),
+          const SizedBox(width: 6),
+          _RemoteBtn(
+            icon: Icons.screen_rotation_outlined,
+            tooltip: '旋转屏幕',
+            onPressed: enabled ? onRotate : null,
+          ),
+          const SizedBox(width: 6),
+          FilledButton.tonalIcon(
+            style: FilledButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            ),
+            onPressed: enabled ? onScreenshot : null,
+            icon: const Icon(Icons.camera_alt_outlined, size: 15),
+            label: const Text('一键截图', style: TextStyle(fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RemoteBtn extends StatelessWidget {
+  const _RemoteBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      visualDensity: VisualDensity.compact,
+      iconSize: 17,
+      onPressed: onPressed,
+      icon: Icon(icon),
     );
   }
 }
