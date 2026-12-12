@@ -541,4 +541,24 @@ class AppStrings {
   String get capVirtualDisplay => isEn ? 'Virtual Display (3.x+)' : '虚拟屏 (3.x+)';
   String get capStartApp => isEn ? 'Start App (3.x+)' : '应用启动 (3.x+)';
   String get capGamepad => isEn ? 'Gamepad (3.x+)' : 'Gamepad (3.x+)';
+
+  // Mirroring polish: hot-restart, auto-reconnect, multi-device tiling
+  String get applyAndRestartMirror =>
+      isEn ? 'Apply & Restart' : '应用并重启';
+  String get applyAndRestartTip => isEn
+      ? 'Settings changed since this mirror started — click to apply immediately while preserving window geometry'
+      : '参数较当前投屏有变化，点击后保留窗口位置与尺寸一键热重启生效';
+  String get tileWindowsBtn => isEn ? 'Tile Windows' : '一键并排平铺';
+  String get tileWindowsCompactBtn => isEn ? 'Tile' : '平铺窗口';
+  String get tileWindowsTip => isEn
+      ? 'Arrange all active mirror windows side-by-side without overlap'
+      : '将所有活跃投屏窗口按比例自动并排平铺（保留右侧工具栏间距）';
+  String get autoReconnectTitle =>
+      isEn ? 'Auto-Reconnect Mirroring' : '意外断连自动重连';
+  String get autoReconnectDesc => isEn
+      ? 'Automatically relaunch mirroring if a USB cable loosens or Wi-Fi drops and the same device returns online within 20 seconds (manual window close will not trigger).'
+      : '当 USB 线松动或无线连接意外中断时，若同一设备在 20 秒内重新上线，将自动恢复投屏窗口（手动关闭窗口不会触发）。';
+  String get autoReconnectToggleTitle => isEn
+      ? 'Auto-reconnect within 20s after unexpected disconnect'
+      : '意外断连后 20 秒内自动恢复投屏';
 }

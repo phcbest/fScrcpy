@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,6 +38,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
   late final TextEditingController _startAppController;
   String? _boundUid;
   bool _capturingScreenshot = false;
+  bool _restartingSession = false;
 
   @override
   void initState() {
@@ -182,6 +184,12 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
     final recordings = ref.watch(screenRecordingProvider);
     final activeRecording = recordings[widget.device.serial];
     final copyToClipboard = settings?.copyScreenshotToClipboard ?? true;
+    final latestMouseBind =
+        settings?.mouseBindPreset ?? ScrcpyMouseBindPreset.standard;
+    final hasConfigDrift = activeSession != null &&
+        activeSession.hasConfigDrift(config, latestMouseBind);
+    final activeMirrorCount =
+        sessions.values.where((item) => item.isActive).length;
 
     final cap = widget.env?.scrcpyCapability ?? const ScrcpyCapability.unknown();
     final scrcpyReady = widget.env?.scrcpy.isAvailable ?? false;
@@ -217,14 +225,41 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                       ),
                 ),
                 const Spacer(),
-                if (activeSession != null)
+                if (activeSession != null) ...[
+                  if (hasConfigDrift) ...[
+                    Tooltip(
+                      message: s.applyAndRestartTip,
+                      child: FilledButton.icon(
+                        onPressed: _restartingSession
+                            ? null
+                            : () async {
+                                setState(() => _restartingSession = true);
+                                try {
+                                  await notifier.restartSession(
+                                    widget.device,
+                                    activeSession.sessionId,
+                                    config,
+                                  );
+                                } finally {
+                                  if (mounted) {
+                                    setState(() => _restartingSession = false);
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.restart_alt_rounded, size: 17),
+                        label: Text(s.applyAndRestartMirror),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   FilledButton.tonalIcon(
-                    onPressed: () =>
-                        notifier.stopSession(activeSession.sessionId),
+                    onPressed: _restartingSession
+                        ? null
+                        : () => notifier.stopSession(activeSession.sessionId),
                     icon: const Icon(Icons.stop_circle_outlined, size: 17),
                     label: Text(s.stopMirrorPid(activeSession.pid)),
-                  )
-                else
+                  ),
+                ] else
                   FilledButton.icon(
                     onPressed: !widget.device.state.isReady
                         ? null
@@ -726,17 +761,36 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
             ],
             if (sessions.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  s.totalActiveMirrors(
-                    sessions.values.where((item) => item.isActive).length,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (Platform.isWindows && activeMirrorCount >= 2) ...[
+                    Tooltip(
+                      message: s.tileWindowsTip,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          textStyle: const TextStyle(fontSize: 12),
+                        ),
+                        onPressed: () => unawaited(notifier.tileActiveWindows()),
+                        icon: const Icon(Icons.view_column_outlined, size: 15),
+                        label: Text(s.tileWindowsBtn),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Text(
+                    s.totalActiveMirrors(activeMirrorCount),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                ],
               ),
             ],
           ],

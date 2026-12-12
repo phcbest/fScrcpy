@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -430,6 +431,9 @@ class _ShellPageState extends ConsumerState<ShellPage>
             consoleExpanded: _consoleExpanded,
             onOpenSettings: () => _openSettings(SettingsSection.runtime),
             onToggleConsole: _toggleConsole,
+            onTileWindows: () => unawaited(
+              ref.read(mirrorSessionsProvider.notifier).tileActiveWindows(),
+            ),
           ),
         ],
       ),
@@ -2146,6 +2150,7 @@ class _BottomStatusBar extends StatelessWidget {
     required this.consoleExpanded,
     required this.onOpenSettings,
     required this.onToggleConsole,
+    required this.onTileWindows,
   });
 
   final DeviceRegistryState registry;
@@ -2154,6 +2159,7 @@ class _BottomStatusBar extends StatelessWidget {
   final bool consoleExpanded;
   final VoidCallback onOpenSettings;
   final VoidCallback onToggleConsole;
+  final VoidCallback onTileWindows;
 
   @override
   Widget build(BuildContext context) {
@@ -2251,19 +2257,60 @@ class _BottomStatusBar extends StatelessWidget {
                 ),
               ),
             ),
-            const Spacer(),
-            InkWell(
-              borderRadius: BorderRadius.circular(4),
-              onTap: onOpenSettings,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: Text(
-                  env == null
-                      ? s.detecting
-                      : 'adb: ${env.adb.version ?? s.notFound}   |   scrcpy: ${env.scrcpy.version ?? s.notInstalled} (${s.binarySourceLabel(env.scrcpy.source)})',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: colorScheme.onSurfaceVariant,
+            if (Platform.isWindows && activeCount >= 2) ...[
+              const SizedBox(width: 8),
+              Tooltip(
+                message: s.tileWindowsTip,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(4),
+                  onTap: onTileWindows,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.view_column_outlined,
+                          size: 13,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          s.tileWindowsCompactBtn,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 8),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(4),
+                  onTap: onOpenSettings,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(
+                      env == null
+                          ? s.detecting
+                          : 'adb: ${env.adb.version ?? s.notFound}   |   scrcpy: ${env.scrcpy.version ?? s.notInstalled} (${s.binarySourceLabel(env.scrcpy.source)})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ),
                 ),
               ),

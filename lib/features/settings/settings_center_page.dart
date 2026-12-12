@@ -395,6 +395,17 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        _SettingsGroupCard(
+          title: s.autoReconnectTitle,
+          description: s.autoReconnectDesc,
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(s.autoReconnectToggleTitle),
+            value: settings.autoReconnectMirror,
+            onChanged: (v) => notifier.setAutoReconnectMirror(v),
+          ),
+        ),
       ],
     );
   }
