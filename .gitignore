@@ -47,6 +47,9 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
+# Local release packaging outputs
+/dist/
+
 # Bundled runtime binaries (fetched via scripts/fetch_scrcpy.ps1 before release builds)
 /third_party/scrcpy/windows/
 /third_party/scrcpy/macos/

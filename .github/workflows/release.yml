@@ -10,9 +10,44 @@ permissions:
   contents: write
 
 jobs:
+  resolve-version:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RAW="${GITHUB_REF#refs/tags/v}"
+            VERSION="${RAW%%+*}"
+          else
+            VERSION="$(python3 -c 'import re; m = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)", open("pubspec.yaml").read(), re.M); print(m.group(1) if m else "1.0.0")')"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: v${VERSION}"
+
   build-windows:
-    name: Build Windows (x64)
-    runs-on: windows-latest
+    name: Build Windows (${{ matrix.arch }})
+    needs: [resolve-version]
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.allow_failure }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            run_tests: true
+            allow_failure: false
+          - arch: arm64
+            runner: windows-11-arm
+            run_tests: false
+            allow_failure: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,6 +57,9 @@ jobs:
         with:
           channel: 'stable'
           cache: true
+
+      - name: Enable Windows desktop support
+        run: flutter config --enable-windows-desktop
 
       - name: Cache locked scrcpy runtime
         uses: actions/cache@v4
@@ -37,36 +75,53 @@ jobs:
         run: flutter pub get
 
       - name: Run static analysis & unit tests
+        if: matrix.run_tests
         run: |
           dart analyze
           flutter test
 
       - name: Build Windows release bundle
-        run: flutter build windows --release
+        run: flutter build windows --release --build-name=${{ needs.resolve-version.outputs.version }}
 
-      - name: Verify embedded scrcpy runtime in bundle
+      - name: Ensure Inno Setup 6 is installed
         shell: pwsh
         run: |
-          $scrcpy = "build/windows/x64/runner/Release/runtime/scrcpy/scrcpy.exe"
-          $adb = "build/windows/x64/runner/Release/runtime/scrcpy/adb.exe"
-          if (-not (Test-Path $scrcpy) -or -not (Test-Path $adb)) {
-            throw "Embedded runtime missing from Windows Release output!"
+          $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and -not (Test-Path "${env:ProgramFiles}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
           }
 
-      - name: Archive Windows release zip
+      - name: Package Portable ZIP & EXE Installer
         shell: pwsh
         run: |
-          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "fScrcpy-windows-x64.zip" -Force
+          ./scripts/package_windows.ps1 `
+            -Version "${{ needs.resolve-version.outputs.version }}" `
+            -Arch "${{ matrix.arch }}" `
+            -OutputDir "dist"
 
-      - name: Upload Windows artifact
+      - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: fScrcpy-windows-x64
-          path: fScrcpy-windows-x64.zip
+          name: fScrcpy-windows-${{ matrix.arch }}
+          path: |
+            dist/fScrcpy-v*-windows-${{ matrix.arch }}-portable.zip
+            dist/fScrcpy-v*-windows-${{ matrix.arch }}-setup.exe
+          if-no-files-found: error
 
   build-macos:
-    name: Build macOS (Apple Silicon)
-    runs-on: macos-latest
+    name: Build macOS (${{ matrix.arch }})
+    needs: [resolve-version]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            scrcpy_arch: aarch64
+            runner: macos-latest
+          - arch: x64
+            scrcpy_arch: x86_64
+            runner: macos-15-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -81,39 +136,35 @@ jobs:
         uses: actions/cache@v4
         with:
           path: third_party/scrcpy/macos
-          key: scrcpy-runtime-macos-arm64-${{ hashFiles('third_party/scrcpy/runtime-lock.json') }}
+          key: scrcpy-runtime-macos-${{ matrix.scrcpy_arch }}-${{ hashFiles('third_party/scrcpy/runtime-lock.json') }}
 
       - name: Fetch & verify locked scrcpy runtime
-        run: bash scripts/fetch_scrcpy_macos.sh --arch aarch64
+        run: bash scripts/fetch_scrcpy_macos.sh --arch ${{ matrix.scrcpy_arch }}
 
       - name: Install Dart dependencies
         run: flutter pub get
 
       - name: Build macOS release app
-        run: flutter build macos --release
+        run: flutter build macos --release --build-name=${{ needs.resolve-version.outputs.version }}
 
-      - name: Embed scrcpy runtime into .app bundle
+      - name: Package macOS DMG
         run: |
-          APP_DIR="build/macos/Build/Products/Release/fscrcpy.app"
-          DST="${APP_DIR}/Contents/Resources/runtime/scrcpy"
-          mkdir -p "${DST}"
-          cp -R third_party/scrcpy/macos/. "${DST}/"
-          chmod +x "${DST}/scrcpy" "${DST}/adb"
+          bash scripts/package_macos_dmg.sh \
+            --version "${{ needs.resolve-version.outputs.version }}" \
+            --arch "${{ matrix.arch }}" \
+            --output-dir "dist"
 
-      - name: Archive macOS release tar.gz
-        run: |
-          tar -czf fScrcpy-macos-arm64.tar.gz -C build/macos/Build/Products/Release fscrcpy.app
-
-      - name: Upload macOS artifact
+      - name: Upload macOS DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fScrcpy-macos-arm64
-          path: fScrcpy-macos-arm64.tar.gz
+          name: fScrcpy-macos-${{ matrix.arch }}
+          path: dist/fScrcpy-v*-macos-${{ matrix.arch }}.dmg
+          if-no-files-found: error
 
   publish-release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-windows, build-macos]
+    needs: [resolve-version, build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
       - name: Download build artifacts
@@ -122,10 +173,12 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Generate SHA256SUMS.txt
+      - name: Verify artifacts and generate SHA256SUMS.txt
         run: |
           cd dist
+          ls -lh
           sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
