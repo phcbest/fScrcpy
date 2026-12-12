@@ -23,6 +23,7 @@ class MirrorSessionRecord {
     required this.config,
     required this.state,
     required this.startedAt,
+    this.isScreenOff = false,
     this.pid,
     this.exitCode,
     this.logs = const [],
@@ -36,6 +37,7 @@ class MirrorSessionRecord {
   final ScrcpyLaunchConfig config;
   final MirrorSessionState state;
   final DateTime startedAt;
+  final bool isScreenOff;
   final int? pid;
   final int? exitCode;
   final List<String> logs;
@@ -48,6 +50,7 @@ class MirrorSessionRecord {
 
   MirrorSessionRecord copyWith({
     MirrorSessionState? state,
+    bool? isScreenOff,
     int? pid,
     int? exitCode,
     List<String>? logs,
@@ -62,6 +65,7 @@ class MirrorSessionRecord {
       config: config,
       state: state ?? this.state,
       startedAt: startedAt,
+      isScreenOff: isScreenOff ?? this.isScreenOff,
       pid: pid ?? this.pid,
       exitCode: exitCode ?? this.exitCode,
       logs: logs ?? this.logs,
@@ -155,20 +159,37 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
           await actions.toggleRotation(serial);
           _appendSessionLog(session.sessionId, '[toolbar] 已切换屏幕方向');
         case 'screenshot':
-          final settings =
-              ref.read(appSettingsProvider).value ?? const AppSettings();
-          final result = await actions.captureScreenshot(
-            serial,
-            session.deviceName,
-            customDir: settings.captureSaveDir,
-            copyToClipboard: settings.copyScreenshotToClipboard,
-          );
-          final clipNote =
-              result.copiedToClipboard ? '（已复制到剪贴板）' : '';
-          _appendSessionLog(
-            session.sessionId,
-            '[toolbar] 截图已保存$clipNote: ${result.filePath}',
-          );
+          final bridge = ref.read(mirrorOverlayBridgeProvider);
+          try {
+            final settings =
+                ref.read(appSettingsProvider).value ?? const AppSettings();
+            final result = await actions.captureScreenshot(
+              serial,
+              session.deviceName,
+              customDir: settings.captureSaveDir,
+              copyToClipboard: settings.copyScreenshotToClipboard,
+            );
+            unawaited(
+              bridge.triggerScreenshotFeedback(
+                sessionId: session.sessionId,
+                phase: 'success',
+              ),
+            );
+            final clipNote =
+                result.copiedToClipboard ? '（已复制到剪贴板）' : '';
+            _appendSessionLog(
+              session.sessionId,
+              '[toolbar] 截图已保存$clipNote: ${result.filePath}',
+            );
+          } catch (_) {
+            unawaited(
+              bridge.triggerScreenshotFeedback(
+                sessionId: session.sessionId,
+                phase: 'error',
+              ),
+            );
+            rethrow;
+          }
         case 'record':
           final recNotifier = ref.read(screenRecordingProvider.notifier);
           final wasRecording = recNotifier.isRecordingSerial(serial);
@@ -201,6 +222,16 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
           await stopSession(session.sessionId);
         case 'toggle_topmost':
           _appendSessionLog(session.sessionId, '[toolbar] 已切换窗口置顶状态');
+        case 'toggle_screen_off':
+          final nextOff = !session.isScreenOff;
+          state = Map<String, MirrorSessionRecord>.unmodifiable({
+            ...state,
+            session.sessionId: session.copyWith(isScreenOff: nextOff),
+          });
+          _appendSessionLog(
+            session.sessionId,
+            nextOff ? '[toolbar] 已切换为熄屏投屏（关闭手机屏幕）' : '[toolbar] 已点亮手机物理屏幕',
+          );
       }
     } catch (e) {
       _appendSessionLog(
@@ -280,6 +311,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       config: config,
       state: MirrorSessionState.starting,
       startedAt: DateTime.now(),
+      isScreenOff: config.turnScreenOff,
       logs: List<String>.unmodifiable(['\$ scrcpy ${args.join(' ')}']),
     );
 
@@ -308,6 +340,23 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     );
 
     return sessionId;
+  }
+
+  Future<void> toggleScreenOffForSession(String sessionId) async {
+    final existing = state[sessionId];
+    if (existing == null || !existing.isActive) return;
+    final nextOff = !existing.isScreenOff;
+    state = Map<String, MirrorSessionRecord>.unmodifiable({
+      ...state,
+      sessionId: existing.copyWith(isScreenOff: nextOff),
+    });
+    await ref
+        .read(mirrorOverlayBridgeProvider)
+        .toggleScreenOff(sessionId: sessionId);
+    _appendSessionLog(
+      sessionId,
+      nextOff ? '[remote] 已切换为熄屏投屏（关闭手机屏幕）' : '[remote] 已点亮手机物理屏幕',
+    );
   }
 
   Future<void> stopSession(String sessionId) async {
@@ -421,6 +470,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
                 isDark: _resolveCurrentIsDark(),
                 showToolbar: current.config.showSideToolbar,
                 isRecording: isRec,
+                isScreenOff: current.isScreenOff,
               ),
         );
       }

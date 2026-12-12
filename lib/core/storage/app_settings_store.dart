@@ -67,7 +67,7 @@ class AppSettings {
     this.runtimeMirrorPrefix,
     this.runtimeCustomManifestUrl,
     this.captureSaveDir,
-    this.copyScreenshotToClipboard = false,
+    this.copyScreenshotToClipboard = true,
     this.recordWithAudio = true,
     this.recordFormat = 'mp4',
     this.deviceAliases = const {},
@@ -217,7 +217,9 @@ class AppSettings {
       runtimeMirrorPrefix: cleanStr(json['runtimeMirrorPrefix']),
       runtimeCustomManifestUrl: cleanStr(json['runtimeCustomManifestUrl']),
       captureSaveDir: cleanStr(json['captureSaveDir']),
-      copyScreenshotToClipboard: json['copyScreenshotToClipboard'] == true,
+      copyScreenshotToClipboard: json['copyScreenshotToClipboard'] is bool
+          ? json['copyScreenshotToClipboard'] as bool
+          : true,
       recordWithAudio: json['recordWithAudio'] is bool
           ? json['recordWithAudio'] as bool
           : true,

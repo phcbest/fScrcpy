@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -33,6 +35,9 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
   late final TextEditingController _displaySpecController;
   late final TextEditingController _startAppController;
   String? _boundUid;
+  _ScreenshotBtnPhase _screenshotPhase = _ScreenshotBtnPhase.idle;
+  bool _lastScreenshotCopied = false;
+  Timer? _screenshotResetTimer;
 
   @override
   void initState() {
@@ -43,9 +48,88 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
 
   @override
   void dispose() {
+    _screenshotResetTimer?.cancel();
     _displaySpecController.dispose();
     _startAppController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleInAppScreenshot() async {
+    if (_screenshotPhase == _ScreenshotBtnPhase.capturing) return;
+    _screenshotResetTimer?.cancel();
+    setState(() => _screenshotPhase = _ScreenshotBtnPhase.capturing);
+
+    final activeMirror = ref
+        .read(mirrorSessionsProvider.notifier)
+        .activeSessionForSerial(widget.device.serial);
+    final bridge = ref.read(mirrorOverlayBridgeProvider);
+    if (activeMirror != null) {
+      unawaited(
+        bridge.triggerScreenshotFeedback(
+          sessionId: activeMirror.sessionId,
+          phase: 'start',
+        ),
+      );
+    }
+
+    final s = AppStrings.of(context);
+    try {
+      final curSettings =
+          ref.read(appSettingsProvider).value ?? const AppSettings();
+      final result = await ref
+          .read(deviceQuickActionsProvider)
+          .captureScreenshot(
+            widget.device.serial,
+            widget.device.displayName,
+            customDir: curSettings.captureSaveDir,
+            copyToClipboard: curSettings.copyScreenshotToClipboard,
+          );
+      if (activeMirror != null) {
+        unawaited(
+          bridge.triggerScreenshotFeedback(
+            sessionId: activeMirror.sessionId,
+            phase: 'success',
+          ),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _screenshotPhase = _ScreenshotBtnPhase.saved;
+        _lastScreenshotCopied = result.copiedToClipboard;
+      });
+      _screenshotResetTimer = Timer(const Duration(milliseconds: 1600), () {
+        if (mounted) {
+          setState(() => _screenshotPhase = _ScreenshotBtnPhase.idle);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.screenshotSavedMsg(
+              result.filePath,
+              copied: result.copiedToClipboard,
+            ),
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } catch (e) {
+      if (activeMirror != null) {
+        unawaited(
+          bridge.triggerScreenshotFeedback(
+            sessionId: activeMirror.sessionId,
+            phase: 'error',
+          ),
+        );
+      }
+      if (!mounted) return;
+      setState(() => _screenshotPhase = _ScreenshotBtnPhase.idle);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.actionFailedMsg(s.actScreenshot, e)),
+        ),
+      );
+    }
   }
 
   void _syncControllers(String uid, ScrcpyLaunchConfig config) {
@@ -100,7 +184,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
         notifier.latestFailedSessionForSerial(widget.device.serial);
     final recordings = ref.watch(screenRecordingProvider);
     final activeRecording = recordings[widget.device.serial];
-    final copyToClipboard = settings?.copyScreenshotToClipboard ?? false;
+    final copyToClipboard = settings?.copyScreenshotToClipboard ?? true;
 
     final cap = widget.env?.scrcpyCapability ?? const ScrcpyCapability.unknown();
     final scrcpyReady = widget.env?.scrcpy.isAvailable ?? false;
@@ -215,28 +299,33 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     .pressPower(widget.device.serial);
                 return null;
               }),
+              isScreenOffActive: activeSession?.isScreenOff ?? false,
+              onToggleScreenOff: () => _runQuickAction(s.actScreenOff, () async {
+                if (activeSession != null) {
+                  await notifier.toggleScreenOffForSession(
+                    activeSession.sessionId,
+                  );
+                  return null;
+                }
+                if (!scrcpyReady) {
+                  widget.onOpenSettings();
+                  return null;
+                }
+                await notifier.startMirroring(
+                  widget.device,
+                  config.copyWith(turnScreenOff: true),
+                );
+                return null;
+              }),
               onRotate: () => _runQuickAction(s.actRotate, () async {
                 await ref
                     .read(deviceQuickActionsProvider)
                     .toggleRotation(widget.device.serial);
                 return null;
               }),
-              onScreenshot: () => _runQuickAction(s.actScreenshot, () async {
-                final curSettings =
-                    ref.read(appSettingsProvider).value ?? const AppSettings();
-                final result = await ref
-                    .read(deviceQuickActionsProvider)
-                    .captureScreenshot(
-                      widget.device.serial,
-                      widget.device.displayName,
-                      customDir: curSettings.captureSaveDir,
-                      copyToClipboard: curSettings.copyScreenshotToClipboard,
-                    );
-                return s.screenshotSavedMsg(
-                  result.filePath,
-                  copied: result.copiedToClipboard,
-                );
-              }),
+              screenshotPhase: _screenshotPhase,
+              lastScreenshotCopied: _lastScreenshotCopied,
+              onScreenshot: _handleInAppScreenshot,
               recordingRecord: activeRecording,
               onToggleRecord: () => _runQuickAction(s.actRecordStart, () async {
                 final recNotifier = ref.read(screenRecordingProvider.notifier);
@@ -651,7 +740,11 @@ class _QuickRemoteBar extends StatelessWidget {
     required this.onVolumeUp,
     required this.onVolumeDown,
     required this.onPower,
+    required this.isScreenOffActive,
+    required this.onToggleScreenOff,
     required this.onRotate,
+    required this.screenshotPhase,
+    required this.lastScreenshotCopied,
     required this.onScreenshot,
     required this.recordingRecord,
     required this.onToggleRecord,
@@ -667,7 +760,11 @@ class _QuickRemoteBar extends StatelessWidget {
   final VoidCallback onVolumeUp;
   final VoidCallback onVolumeDown;
   final VoidCallback onPower;
+  final bool isScreenOffActive;
+  final VoidCallback onToggleScreenOff;
   final VoidCallback onRotate;
+  final _ScreenshotBtnPhase screenshotPhase;
+  final bool lastScreenshotCopied;
   final VoidCallback onScreenshot;
   final ScreenRecordingRecord? recordingRecord;
   final VoidCallback onToggleRecord;
@@ -732,6 +829,25 @@ class _QuickRemoteBar extends StatelessWidget {
             tooltip: s.actPower,
             onPressed: enabled ? onPower : null,
           ),
+          Tooltip(
+            message: isScreenOffActive ? s.actScreenOnTip : s.actScreenOffTip,
+            child: IconButton(
+              visualDensity: VisualDensity.compact,
+              iconSize: 17,
+              style: isScreenOffActive
+                  ? IconButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white,
+                    )
+                  : null,
+              onPressed: enabled ? onToggleScreenOff : null,
+              icon: Icon(
+                isScreenOffActive
+                    ? Icons.wb_sunny_outlined
+                    : Icons.bedtime_outlined,
+              ),
+            ),
+          ),
           const SizedBox(width: 6),
           _RemoteBtn(
             icon: Icons.screen_rotation_outlined,
@@ -739,14 +855,11 @@ class _QuickRemoteBar extends StatelessWidget {
             onPressed: enabled ? onRotate : null,
           ),
           const SizedBox(width: 6),
-          FilledButton.tonalIcon(
-            style: FilledButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            ),
-            onPressed: enabled ? onScreenshot : null,
-            icon: const Icon(Icons.camera_alt_outlined, size: 15),
-            label: Text(s.actScreenshot, style: const TextStyle(fontSize: 12)),
+          _AnimatedScreenshotButton(
+            enabled: enabled,
+            phase: screenshotPhase,
+            copied: lastScreenshotCopied,
+            onPressed: onScreenshot,
           ),
           const SizedBox(width: 4),
           _buildRecordButton(context, s, colorScheme),
@@ -821,6 +934,137 @@ class _QuickRemoteBar extends StatelessWidget {
         color: enabled ? colorScheme.error : null,
       ),
       label: Text(s.actRecordStart, style: const TextStyle(fontSize: 12)),
+    );
+  }
+}
+
+enum _ScreenshotBtnPhase {
+  idle,
+  capturing,
+  saved,
+}
+
+class _AnimatedScreenshotButton extends StatelessWidget {
+  const _AnimatedScreenshotButton({
+    required this.enabled,
+    required this.phase,
+    required this.copied,
+    required this.onPressed,
+  });
+
+  final bool enabled;
+  final _ScreenshotBtnPhase phase;
+  final bool copied;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final isCapturing = phase == _ScreenshotBtnPhase.capturing;
+    final isSaved = phase == _ScreenshotBtnPhase.saved;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final Color bgColor;
+    final Color fgColor;
+    if (!enabled) {
+      bgColor = colorScheme.onSurface.withValues(alpha: 0.12);
+      fgColor = colorScheme.onSurface.withValues(alpha: 0.38);
+    } else if (isSaved) {
+      bgColor = isDark ? const Color(0xFF10B981) : const Color(0xFF059669);
+      fgColor = Colors.white;
+    } else if (isCapturing) {
+      bgColor = colorScheme.primary;
+      fgColor = colorScheme.onPrimary;
+    } else {
+      bgColor = colorScheme.secondaryContainer;
+      fgColor = colorScheme.onSecondaryContainer;
+    }
+
+    final Widget iconWidget = switch (phase) {
+      _ScreenshotBtnPhase.capturing => SizedBox(
+          key: const ValueKey('cap'),
+          width: 13,
+          height: 13,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: fgColor,
+          ),
+        ),
+      _ScreenshotBtnPhase.saved => Icon(
+          Icons.check_rounded,
+          key: const ValueKey('ok'),
+          size: 15,
+          color: fgColor,
+        ),
+      _ScreenshotBtnPhase.idle => Icon(
+          Icons.camera_alt_outlined,
+          key: const ValueKey('idle'),
+          size: 15,
+          color: fgColor,
+        ),
+    };
+
+    final String label = switch (phase) {
+      _ScreenshotBtnPhase.capturing => s.actScreenshotCapturing,
+      _ScreenshotBtnPhase.saved =>
+        copied ? s.actScreenshotCopied : s.actScreenshotSaved,
+      _ScreenshotBtnPhase.idle => s.actScreenshot,
+    };
+
+    return AnimatedScale(
+      scale: isCapturing ? 0.95 : 1.0,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        height: 32,
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: (enabled && !isCapturing) ? onPressed : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    transitionBuilder: (child, anim) => ScaleTransition(
+                      scale: CurvedAnimation(
+                        parent: anim,
+                        curve: Curves.easeOutBack,
+                      ),
+                      child: FadeTransition(opacity: anim, child: child),
+                    ),
+                    child: iconWidget,
+                  ),
+                  const SizedBox(width: 6),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    child: Text(
+                      label,
+                      key: ValueKey(label),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: fgColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -134,15 +134,17 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
   }
 
   void _syncOverlayRecordingIndicator(String deviceSerial, bool isRecording) {
-    final activeMirror =
-        ref.read(mirrorSessionsProvider.notifier).activeSessionForSerial(deviceSerial);
-    if (activeMirror != null) {
-      unawaited(
-        ref.read(mirrorOverlayBridgeProvider).setRecordingState(
-              sessionId: activeMirror.sessionId,
-              isRecording: isRecording,
-            ),
-      );
+    final sessions = ref.read(mirrorSessionsProvider);
+    final bridge = ref.read(mirrorOverlayBridgeProvider);
+    for (final session in sessions.values) {
+      if (session.deviceSerial == deviceSerial && session.isActive) {
+        unawaited(
+          bridge.setRecordingState(
+            sessionId: session.sessionId,
+            isRecording: isRecording,
+          ),
+        );
+      }
     }
   }
 

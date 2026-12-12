@@ -60,16 +60,32 @@ class DeviceQuickActionsService {
     );
   }
 
-  /// Default capture directory following the application installation directory.
-  ///
-  /// On Windows and Linux this resolves to `<AppInstallDir>/captures`.
-  /// On macOS, writing inside `.app/Contents/MacOS` breaks app signing, so it
-  /// falls back to `~/Pictures/fScrcpy`.
+  /// Default capture directory located inside a dedicated `fScrcpy` folder on
+  /// the user's Desktop (`Desktop/fScrcpy`).
   static String defaultCaptureDirPath() {
-    if (Platform.isMacOS) {
-      final home = Platform.environment['HOME'];
+    final env = Platform.environment;
+    if (Platform.isWindows) {
+      final profile = env['USERPROFILE'];
+      if (profile != null && profile.isNotEmpty) {
+        final stdDesktop = Directory(p.join(profile, 'Desktop'));
+        if (stdDesktop.existsSync()) {
+          return p.join(stdDesktop.path, 'fScrcpy');
+        }
+      }
+      final oneDrive = env['OneDrive'];
+      if (oneDrive != null && oneDrive.isNotEmpty) {
+        final odDesktop = Directory(p.join(oneDrive, 'Desktop'));
+        if (odDesktop.existsSync()) {
+          return p.join(odDesktop.path, 'fScrcpy');
+        }
+      }
+      if (profile != null && profile.isNotEmpty) {
+        return p.join(profile, 'Desktop', 'fScrcpy');
+      }
+    } else {
+      final home = env['HOME'];
       if (home != null && home.isNotEmpty) {
-        return p.join(home, 'Pictures', 'fScrcpy');
+        return p.join(home, 'Desktop', 'fScrcpy');
       }
     }
     final exeDir = File(Platform.resolvedExecutable).parent.path;
@@ -132,8 +148,8 @@ class DeviceQuickActionsService {
   static String _buildFileStamp() {
     final now = DateTime.now();
     String two(int n) => n.toString().padLeft(2, '0');
-    return '${now.year}${two(now.month)}${two(now.day)}_'
-        '${two(now.hour)}${two(now.minute)}${two(now.second)}';
+    return '${now.year}-${two(now.month)}-${two(now.day)}_'
+        '${two(now.hour)}-${two(now.minute)}-${two(now.second)}';
   }
 
   static String _sanitizeDeviceName(String deviceName) {
