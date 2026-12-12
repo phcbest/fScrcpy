@@ -1,0 +1,122 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fscrcpy/core/adb/adb_cli_runner.dart';
+import 'package:fscrcpy/core/binary/binary_info.dart';
+import 'package:fscrcpy/core/binary/runtime_manager.dart';
+import 'package:fscrcpy/core/scrcpy/scrcpy_error_diagnoser.dart';
+import 'package:fscrcpy/core/scrcpy/scrcpy_launch_config.dart';
+
+void main() {
+  group('ScrcpyArgsBuilder', () {
+    test('includes scrcpy 3.x virtual display and start-app flags when supported',
+        () {
+      const cap3 = ScrcpyCapability(
+        major: 3,
+        minor: 1,
+        patch: 0,
+        rawVersion: 'scrcpy 3.1',
+      );
+      final config = ScrcpyLaunchConfig.dailyDev().copyWith(
+        videoCodec: ScrcpyVideoCodec.h265,
+        turnScreenOff: true,
+        useNewDisplay: true,
+        newDisplaySpec: '1080x2400/420',
+        startApp: '+com.android.settings',
+      );
+
+      final args = ScrcpyArgsBuilder.build(
+        config: config,
+        serial: 'R3CN10ABCDE',
+        windowTitle: 'Pixel 8',
+        capability: cap3,
+      );
+
+      expect(args, containsAllInOrder(['-s', 'R3CN10ABCDE']));
+      expect(args, containsAllInOrder(['--video-codec', 'h265']));
+      expect(args, contains('--turn-screen-off'));
+      expect(args, contains('--new-display=1080x2400/420'));
+      expect(args, contains('--start-app=+com.android.settings'));
+    });
+
+    test('strips 3.x-only flags when running against scrcpy 2.x', () {
+      const cap2 = ScrcpyCapability(
+        major: 2,
+        minor: 4,
+        patch: 0,
+        rawVersion: 'scrcpy 2.4',
+      );
+      final config = ScrcpyLaunchConfig.dailyDev().copyWith(
+        enableAudio: false,
+        useNewDisplay: true,
+        startApp: '+com.android.settings',
+      );
+
+      final args = ScrcpyArgsBuilder.build(
+        config: config,
+        serial: '192.168.1.25:5555',
+        windowTitle: 'Test',
+        capability: cap2,
+      );
+
+      expect(args, contains('--no-audio'));
+      expect(args.any((a) => a.startsWith('--new-display')), isFalse);
+      expect(args.any((a) => a.startsWith('--start-app')), isFalse);
+    });
+  });
+
+  group('ScrcpyErrorDiagnoser', () {
+    test('diagnoses MediaCodec failures with H.264 quick fix', () {
+      final diagnosis = ScrcpyErrorDiagnoser.diagnose(const [
+        '[stderr] ERROR: MediaCodec configure failed',
+      ]);
+      expect(diagnosis, isNotNull);
+      expect(diagnosis!.quickFix, ScrcpyQuickFixAction.fallbackToH264);
+    });
+
+    test('diagnoses adb reverse failures with force-adb-forward quick fix', () {
+      final diagnosis = ScrcpyErrorDiagnoser.diagnose(const [
+        '[stderr] WARN: adb reverse failed, server connection failed',
+      ]);
+      expect(diagnosis, isNotNull);
+      expect(diagnosis!.quickFix, ScrcpyQuickFixAction.enableAdbForward);
+    });
+  });
+
+  group('RuntimeManager helpers', () {
+    test('parses SHA256SUMS.txt accurately', () {
+      const sample = '''
+0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  scrcpy-win64-v3.1.zip
+fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210  scrcpy-macos-aarch64-v3.1.tar.gz
+''';
+      expect(
+        RuntimeManager.parseSha256ForAsset(sample, 'scrcpy-win64-v3.1.zip'),
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      );
+      expect(
+        RuntimeManager.parseSha256ForAsset(sample, 'missing.zip'),
+        isNull,
+      );
+    });
+
+    test('compares semantic versions cleanly', () {
+      expect(RuntimeManager.compareVersions('3.2', '3.1.9'), greaterThan(0));
+      expect(RuntimeManager.compareVersions('v3.1.0', '3.1'), equals(0));
+      expect(RuntimeManager.compareVersions('2.7', '3.0'), lessThan(0));
+    });
+  });
+
+  group('AdbCliRunner.parseMdnsServices', () {
+    test('parses pairing and connect services', () {
+      const out = '''
+List of discovered mdns services
+fscrcpy-abc123\t_adb-tls-pairing._tcp\t192.168.1.25:38911
+adb-R3CN10ABCDE-xyz\t_adb-tls-connect._tcp\t192.168.1.25:42105
+''';
+      final services = AdbCliRunner.parseMdnsServices(out);
+      expect(services, hasLength(2));
+      expect(services[0].isPairing, isTrue);
+      expect(services[0].serviceName, 'fscrcpy-abc123');
+      expect(services[0].address, '192.168.1.25:38911');
+      expect(services[1].isConnect, isTrue);
+    });
+  });
+}
