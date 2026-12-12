@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fscrcpy/core/adb/adb_cli_runner.dart';
 import 'package:fscrcpy/core/binary/binary_info.dart';
@@ -5,8 +7,10 @@ import 'package:fscrcpy/core/binary/runtime_manager.dart';
 import 'package:fscrcpy/core/scrcpy/mirror_driver.dart';
 import 'package:fscrcpy/core/scrcpy/scrcpy_error_diagnoser.dart';
 import 'package:fscrcpy/core/scrcpy/scrcpy_launch_config.dart';
+import 'package:fscrcpy/core/storage/app_data_paths.dart';
 import 'package:fscrcpy/core/storage/app_settings_store.dart';
 import 'package:fscrcpy/features/mirroring/mirror_session_notifier.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   group('ScrcpyArgsBuilder', () {
@@ -209,6 +213,38 @@ adb-R3CN10ABCDE-xyz\t_adb-tls-connect._tcp\t192.168.1.25:42105
 
       final defaulted = AppSettings.fromJson(const <String, dynamic>{});
       expect(defaulted.autoReconnectMirror, isFalse);
+    });
+  });
+
+  group('AppDataPaths portable mode', () {
+    test('uses portable_data when portable.flag exists beside executable',
+        () async {
+      final tmp = await Directory.systemTemp.createTemp('fscrcpy_portable_');
+      final fallback = await Directory.systemTemp.createTemp('fscrcpy_fb_');
+      try {
+        // Without marker, uses fallback OS app-support dir.
+        final standard = await AppDataPaths.resolveAppDataDir(
+          executableDir: tmp.path,
+          fallbackProvider: () async => fallback,
+        );
+        expect(standard.path, fallback.path);
+
+        // Creating portable.flag switches cleanly into <exeDir>/portable_data.
+        await File(p.join(tmp.path, AppDataPaths.portableMarkerFileName))
+            .writeAsString('portable');
+        final portable = await AppDataPaths.resolveAppDataDir(
+          executableDir: tmp.path,
+          fallbackProvider: () async => fallback,
+        );
+        expect(
+          portable.path,
+          p.join(tmp.path, AppDataPaths.portableDataDirName),
+        );
+        expect(await portable.exists(), isTrue);
+      } finally {
+        await tmp.delete(recursive: true);
+        await fallback.delete(recursive: true);
+      }
     });
   });
 }

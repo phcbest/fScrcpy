@@ -6,8 +6,8 @@ import 'dart:isolate';
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
+import '../storage/app_data_paths.dart';
 import 'binary_info.dart';
 import 'runtime_models.dart';
 
@@ -44,7 +44,7 @@ class RuntimeManager {
         ? await overrideProvider()
         : Directory(
             p.join(
-              (await getApplicationSupportDirectory()).path,
+              (await AppDataPaths.resolveAppDataDir()).path,
               'runtime',
               'scrcpy',
             ),

@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../scrcpy/scrcpy_launch_config.dart';
+import 'app_data_paths.dart';
 
 /// Behavior when the user clicks the main window close button.
 enum WindowCloseBehavior {
@@ -70,6 +70,8 @@ class AppSettings {
     this.copyScreenshotToClipboard = true,
     this.recordWithAudio = true,
     this.recordFormat = 'mp4',
+    this.crashTimeMachineEnabled = true,
+    this.crashTimeMachineForegroundOnly = true,
     this.mouseBindPreset = ScrcpyMouseBindPreset.standard,
     this.hasSeenMirrorGuide = false,
     this.autoReconnectMirror = false,
@@ -89,6 +91,8 @@ class AppSettings {
   final bool copyScreenshotToClipboard;
   final bool recordWithAudio;
   final String recordFormat;
+  final bool crashTimeMachineEnabled;
+  final bool crashTimeMachineForegroundOnly;
   final ScrcpyMouseBindPreset mouseBindPreset;
   final bool hasSeenMirrorGuide;
   final bool autoReconnectMirror;
@@ -117,6 +121,8 @@ class AppSettings {
     bool? copyScreenshotToClipboard,
     bool? recordWithAudio,
     String? recordFormat,
+    bool? crashTimeMachineEnabled,
+    bool? crashTimeMachineForegroundOnly,
     ScrcpyMouseBindPreset? mouseBindPreset,
     bool? hasSeenMirrorGuide,
     bool? autoReconnectMirror,
@@ -145,6 +151,10 @@ class AppSettings {
           copyScreenshotToClipboard ?? this.copyScreenshotToClipboard,
       recordWithAudio: recordWithAudio ?? this.recordWithAudio,
       recordFormat: recordFormat ?? this.recordFormat,
+      crashTimeMachineEnabled:
+          crashTimeMachineEnabled ?? this.crashTimeMachineEnabled,
+      crashTimeMachineForegroundOnly:
+          crashTimeMachineForegroundOnly ?? this.crashTimeMachineForegroundOnly,
       mouseBindPreset: mouseBindPreset ?? this.mouseBindPreset,
       hasSeenMirrorGuide: hasSeenMirrorGuide ?? this.hasSeenMirrorGuide,
       autoReconnectMirror: autoReconnectMirror ?? this.autoReconnectMirror,
@@ -167,6 +177,8 @@ class AppSettings {
       'copyScreenshotToClipboard': copyScreenshotToClipboard,
       'recordWithAudio': recordWithAudio,
       'recordFormat': recordFormat,
+      'crashTimeMachineEnabled': crashTimeMachineEnabled,
+      'crashTimeMachineForegroundOnly': crashTimeMachineForegroundOnly,
       'mouseBindPreset': mouseBindPreset.id,
       'hasSeenMirrorGuide': hasSeenMirrorGuide,
       'autoReconnectMirror': autoReconnectMirror,
@@ -239,6 +251,13 @@ class AppSettings {
           ? json['recordWithAudio'] as bool
           : true,
       recordFormat: recordFormat,
+      crashTimeMachineEnabled: json['crashTimeMachineEnabled'] is bool
+          ? json['crashTimeMachineEnabled'] as bool
+          : true,
+      crashTimeMachineForegroundOnly:
+          json['crashTimeMachineForegroundOnly'] is bool
+              ? json['crashTimeMachineForegroundOnly'] as bool
+              : true,
       mouseBindPreset:
           ScrcpyMouseBindPreset.parse(json['mouseBindPreset']?.toString()),
       hasSeenMirrorGuide: json['hasSeenMirrorGuide'] == true,
@@ -260,10 +279,7 @@ class AppSettingsStore {
   static const String _fileName = 'fscrcpy_config.json';
 
   Future<File> _configFile() async {
-    final dir = await getApplicationSupportDirectory();
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
+    final dir = await AppDataPaths.resolveAppDataDir();
     return File(p.join(dir.path, _fileName));
   }
 

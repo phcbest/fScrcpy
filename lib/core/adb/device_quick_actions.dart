@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
+import '../storage/app_data_paths.dart';
 import 'adb_socket_client.dart';
 
 /// Result returned after capturing a device screenshot.
@@ -133,7 +133,7 @@ class DeviceQuickActionsService {
       return installCaptureDir;
     } catch (_) {
       final fallback = Directory(
-        p.join((await getApplicationSupportDirectory()).path, 'captures'),
+        p.join((await AppDataPaths.resolveAppDataDir()).path, 'captures'),
       );
       if (!await fallback.exists()) {
         await fallback.create(recursive: true);
