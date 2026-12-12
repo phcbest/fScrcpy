@@ -12,7 +12,8 @@ import '../features/devices/wireless_connect_dialog.dart';
 import '../features/mirroring/mirror_config_panel.dart';
 import '../features/mirroring/mirror_console_panel.dart';
 import '../features/mirroring/mirror_session_notifier.dart';
-import '../features/settings/settings_dialog.dart';
+import '../features/settings/settings_center_page.dart';
+import 'app_localizations.dart';
 import 'app_typography.dart';
 import 'providers.dart';
 
@@ -29,19 +30,13 @@ class _ShellPageState extends ConsumerState<ShellPage>
   bool _consoleExpanded = false;
   double _consoleHeight = 230;
   String? _consoleFocusedSessionId;
-
-  static const _tabs = <Tab>[
-    Tab(icon: Icon(Icons.dashboard_outlined, size: 18), text: '概览与投屏'),
-    Tab(icon: Icon(Icons.apps_rounded, size: 18), text: '应用'),
-    Tab(icon: Icon(Icons.folder_outlined, size: 18), text: '文件'),
-    Tab(icon: Icon(Icons.article_outlined, size: 18), text: 'Logcat'),
-    Tab(icon: Icon(Icons.terminal_rounded, size: 18), text: '快捷命令'),
-  ];
+  bool _showSettingsCenter = false;
+  SettingsSection _settingsSection = SettingsSection.general;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: _tabs.length, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
   }
 
   @override
@@ -50,11 +45,11 @@ class _ShellPageState extends ConsumerState<ShellPage>
     super.dispose();
   }
 
-  void _openSettings() {
-    showDialog<void>(
-      context: context,
-      builder: (_) => const SettingsDialog(),
-    );
+  void _openSettings([SettingsSection section = SettingsSection.general]) {
+    setState(() {
+      _settingsSection = section;
+      _showSettingsCenter = true;
+    });
   }
 
   void _openWirelessConnect() {
@@ -137,9 +132,9 @@ class _ShellPageState extends ConsumerState<ShellPage>
       return;
     }
 
-    final env = ref.read(environmentStatusProvider).asData?.value;
+    final env = ref.read(environmentStatusProvider).value;
     if (env == null || !env.scrcpy.isAvailable) {
-      _openSettings();
+      _openSettings(SettingsSection.runtime);
       return;
     }
 
@@ -200,6 +195,15 @@ class _ShellPageState extends ConsumerState<ShellPage>
         if (s.isActive) s.deviceSerial,
     };
 
+    final s = AppStrings.of(context);
+    final tabs = <Tab>[
+      Tab(icon: const Icon(Icons.dashboard_outlined, size: 18), text: s.tabOverview),
+      Tab(icon: const Icon(Icons.apps_rounded, size: 18), text: s.tabApps),
+      Tab(icon: const Icon(Icons.folder_outlined, size: 18), text: s.tabFiles),
+      Tab(icon: const Icon(Icons.article_outlined, size: 18), text: s.tabLogcat),
+      Tab(icon: const Icon(Icons.terminal_rounded, size: 18), text: s.tabTools),
+    ];
+
     return Scaffold(
       body: Column(
         children: [
@@ -208,13 +212,20 @@ class _ShellPageState extends ConsumerState<ShellPage>
               children: [
                 _DeviceSidebar(
                   registry: registry,
-                  env: envAsync.asData?.value,
+                  env: envAsync.value,
                   activeMirrorSerials: activeSerials,
-                  onSelectDevice: (serial) => ref
-                      .read(deviceRegistryProvider.notifier)
-                      .selectDevice(serial),
+                  settingsSelected: _showSettingsCenter,
+                  onSelectDevice: (serial) {
+                    if (_showSettingsCenter) {
+                      setState(() => _showSettingsCenter = false);
+                    }
+                    ref
+                        .read(deviceRegistryProvider.notifier)
+                        .selectDevice(serial);
+                  },
+                  onToggleMirrorDevice: _toggleMirrorForDevice,
                   onOpenWireless: _openWirelessConnect,
-                  onOpenSettings: _openSettings,
+                  onOpenSettings: () => _openSettings(SettingsSection.general),
                   onReconnect: () => ref
                       .read(deviceRegistryProvider.notifier)
                       .reconnectTracker(),
@@ -235,108 +246,130 @@ class _ShellPageState extends ConsumerState<ShellPage>
                       return Column(
                         children: [
                           Expanded(
-                            child: selected == null
-                                ? _EmptyWorkspace(
-                                    registry: registry,
-                                    env: envAsync.asData?.value,
-                                    onOpenWireless: _openWirelessConnect,
-                                    onOpenSettings: _openSettings,
-                                    onReconnect: () => ref
-                                        .read(deviceRegistryProvider.notifier)
-                                        .reconnectTracker(),
+                            child: _showSettingsCenter
+                                ? SettingsCenterPage(
+                                    initialSection: _settingsSection,
+                                    onBack: () => setState(
+                                      () => _showSettingsCenter = false,
+                                    ),
                                   )
-                                : Column(
-                                    children: [
-                                      _DeviceWorkspaceHeader(
-                                        device: selected,
-                                        env: envAsync.asData?.value,
-                                        isMirroring: activeSerials
-                                            .contains(selected.serial),
-                                        onRename: () => _renameDevice(selected),
-                                        onRefresh: () => ref
+                                : selected == null
+                                    ? _EmptyWorkspace(
+                                        registry: registry,
+                                        env: envAsync.value,
+                                        onOpenWireless: _openWirelessConnect,
+                                        onOpenSettings: () => _openSettings(
+                                          SettingsSection.runtime,
+                                        ),
+                                        onReconnect: () => ref
                                             .read(
                                               deviceRegistryProvider.notifier,
                                             )
-                                            .refreshDeviceDetails(
-                                              selected.serial,
+                                            .reconnectTracker(),
+                                      )
+                                    : Column(
+                                        children: [
+                                          _DeviceWorkspaceHeader(
+                                            device: selected,
+                                            env: envAsync.value,
+                                            isMirroring: activeSerials
+                                                .contains(selected.serial),
+                                            onRename: () =>
+                                                _renameDevice(selected),
+                                            onRefresh: () => ref
+                                                .read(
+                                                  deviceRegistryProvider
+                                                      .notifier,
+                                                )
+                                                .refreshDeviceDetails(
+                                                  selected.serial,
+                                                ),
+                                            onToggleMirror: () =>
+                                                _toggleMirrorForDevice(
+                                              selected,
                                             ),
-                                        onToggleMirror: () =>
-                                            _toggleMirrorForDevice(selected),
-                                        onSwitchToWireless:
-                                            selected.transportType ==
-                                                        DeviceTransportType
-                                                            .usb &&
-                                                    selected.state.isReady &&
-                                                    selected.details?.wifiIp !=
-                                                        null
-                                                ? () => _switchUsbToWireless(
-                                                      selected,
-                                                    )
-                                                : null,
-                                        onDisconnectWireless:
-                                            selected.transportType ==
-                                                    DeviceTransportType.wifi
-                                                ? () => _disconnectWireless(
-                                                      selected.serial,
-                                                    )
-                                                : null,
-                                      ),
-                                      Container(
-                                        alignment: Alignment.centerLeft,
-                                        decoration: BoxDecoration(
-                                          border: Border(
-                                            bottom: BorderSide(
-                                              color: colorScheme.outlineVariant,
+                                            onSwitchToWireless:
+                                                selected.transportType ==
+                                                            DeviceTransportType
+                                                                .usb &&
+                                                        selected
+                                                            .state.isReady &&
+                                                        selected.details
+                                                                ?.wifiIp !=
+                                                            null
+                                                    ? () =>
+                                                        _switchUsbToWireless(
+                                                          selected,
+                                                        )
+                                                    : null,
+                                            onDisconnectWireless:
+                                                selected.transportType ==
+                                                        DeviceTransportType.wifi
+                                                    ? () => _disconnectWireless(
+                                                          selected.serial,
+                                                        )
+                                                    : null,
+                                          ),
+                                          Container(
+                                            alignment: Alignment.centerLeft,
+                                            decoration: BoxDecoration(
+                                              border: Border(
+                                                bottom: BorderSide(
+                                                  color: colorScheme
+                                                      .outlineVariant,
+                                                ),
+                                              ),
+                                            ),
+                                            child: TabBar(
+                                              controller: _tabController,
+                                              isScrollable: true,
+                                              tabAlignment: TabAlignment.start,
+                                              tabs: tabs,
                                             ),
                                           ),
-                                        ),
-                                        child: TabBar(
-                                          controller: _tabController,
-                                          isScrollable: true,
-                                          tabAlignment: TabAlignment.start,
-                                          tabs: _tabs,
-                                        ),
+                                          Expanded(
+                                            child: TabBarView(
+                                              controller: _tabController,
+                                              children: [
+                                                _DeviceOverviewTab(
+                                                  device: selected,
+                                                  env: envAsync.value,
+                                                  onOpenSettings: () =>
+                                                      _openSettings(
+                                                    SettingsSection.runtime,
+                                                  ),
+                                                  onInspectSessionLogs:
+                                                      _openConsoleForSession,
+                                                ),
+                                                const _PlannedFeatureTab(
+                                                  icon: Icons.apps_rounded,
+                                                  title: '应用管理 (Sprint 3)',
+                                                  description:
+                                                      '支持第三方/系统包检索、窗口拖拽安装 APK / Split APKs、导出 APK 与前台 Activity 一键探测。',
+                                                ),
+                                                const _PlannedFeatureTab(
+                                                  icon: Icons.folder_outlined,
+                                                  title: '可视化文件管理 (Sprint 3)',
+                                                  description:
+                                                      '基于 ADB sync 二进制协议实现，支持目录浏览、拖拽上传/下载、实时字节进度与随时取消。',
+                                                ),
+                                                const _PlannedFeatureTab(
+                                                  icon: Icons.article_outlined,
+                                                  title: '实时 Logcat 查看器 (Sprint 3)',
+                                                  description:
+                                                      '定长环形缓冲 + 80ms 节流刷新，支持按包名自动跟踪 PID、级别与正则过滤。',
+                                                ),
+                                                const _PlannedFeatureTab(
+                                                  icon: Icons.terminal_rounded,
+                                                  title: '快捷调试与命令片段 (Sprint 4)',
+                                                  description:
+                                                      '支持抓包代理一键开关、物理按键快捷栏以及自定义 ADB Shell 命令片段。',
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      Expanded(
-                                        child: TabBarView(
-                                          controller: _tabController,
-                                          children: [
-                                            _DeviceOverviewTab(
-                                              device: selected,
-                                              env: envAsync.asData?.value,
-                                              onOpenSettings: _openSettings,
-                                              onInspectSessionLogs:
-                                                  _openConsoleForSession,
-                                            ),
-                                            const _PlannedFeatureTab(
-                                              icon: Icons.apps_rounded,
-                                              title: '应用管理 (Sprint 3)',
-                                              description:
-                                                  '支持第三方/系统包检索、窗口拖拽安装 APK / Split APKs、导出 APK 与前台 Activity 一键探测。',
-                                            ),
-                                            const _PlannedFeatureTab(
-                                              icon: Icons.folder_outlined,
-                                              title: '可视化文件管理 (Sprint 3)',
-                                              description:
-                                                  '基于 ADB sync 二进制协议实现，支持目录浏览、拖拽上传/下载、实时字节进度与随时取消。',
-                                            ),
-                                            const _PlannedFeatureTab(
-                                              icon: Icons.article_outlined,
-                                              title: '实时 Logcat 查看器 (Sprint 3)',
-                                              description:
-                                                  '定长环形缓冲 + 80ms 节流刷新，支持按包名自动跟踪 PID、级别与正则过滤。',
-                                            ),
-                                            const _PlannedFeatureTab(
-                                              icon: Icons.terminal_rounded,
-                                              title: '快捷调试与命令片段 (Sprint 4)',
-                                              description:
-                                                  '支持抓包代理一键开关、物理按键快捷栏以及自定义 ADB Shell 命令片段。',
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
                           ),
                           if (_consoleExpanded)
                             MirrorConsolePanel(
@@ -365,7 +398,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
             envAsync: envAsync,
             sessions: sessionsMap.values.toList(growable: false),
             consoleExpanded: _consoleExpanded,
-            onOpenSettings: _openSettings,
+            onOpenSettings: () => _openSettings(SettingsSection.runtime),
             onToggleConsole: _toggleConsole,
           ),
         ],
@@ -396,7 +429,9 @@ class _DeviceSidebar extends StatelessWidget {
     required this.registry,
     required this.env,
     required this.activeMirrorSerials,
+    required this.settingsSelected,
     required this.onSelectDevice,
+    required this.onToggleMirrorDevice,
     required this.onOpenWireless,
     required this.onOpenSettings,
     required this.onReconnect,
@@ -405,13 +440,16 @@ class _DeviceSidebar extends StatelessWidget {
   final DeviceRegistryState registry;
   final EnvironmentStatus? env;
   final Set<String> activeMirrorSerials;
+  final bool settingsSelected;
   final ValueChanged<String> onSelectDevice;
+  final ValueChanged<ManagedDevice> onToggleMirrorDevice;
   final VoidCallback onOpenWireless;
   final VoidCallback onOpenSettings;
   final VoidCallback onReconnect;
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final trackerConnected =
         registry.trackerStatus == AdbTrackerStatus.connected;
@@ -501,7 +539,7 @@ class _DeviceSidebar extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: onOpenWireless,
                   icon: const Icon(Icons.qr_code_2_rounded, size: 17),
-                  label: const Text('无线连接 / 扫码配对'),
+                  label: Text(s.wirelessConnect),
                 ),
               ),
             ),
@@ -511,12 +549,23 @@ class _DeviceSidebar extends StatelessWidget {
               child: Row(
                 children: [
                   Text(
-                    '设备列表 (${registry.devices.length})',
+                    '${s.devicesTitle} (${registry.devices.length})',
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w600,
                         ),
                   ),
+                  const Spacer(),
+                  if (registry.devices.isNotEmpty)
+                    Text(
+                      s.doubleClickToCast,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -526,9 +575,7 @@ class _DeviceSidebar extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Text(
-                          trackerConnected
-                              ? '未检测到设备\n请插入 USB 并开启调试，或点击上方无线配对'
-                              : '等待 ADB Server 就绪...',
+                          trackerConnected ? s.noDevicesHint : s.waitingAdb,
                           textAlign: TextAlign.center,
                           style:
                               Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -543,7 +590,7 @@ class _DeviceSidebar extends StatelessWidget {
                       separatorBuilder: (_, _) => const SizedBox(height: 6),
                       itemBuilder: (context, index) {
                         final device = registry.devices[index];
-                        final isSelected =
+                        final isSelected = !settingsSelected &&
                             device.serial == registry.selectedDevice?.serial;
                         return _DeviceListTile(
                           device: device,
@@ -551,6 +598,9 @@ class _DeviceSidebar extends StatelessWidget {
                           isMirroring:
                               activeMirrorSerials.contains(device.serial),
                           onTap: () => onSelectDevice(device.serial),
+                          onToggleMirror: device.state.isReady
+                              ? () => onToggleMirrorDevice(device)
+                              : null,
                         );
                       },
                     ),
@@ -558,19 +608,24 @@ class _DeviceSidebar extends StatelessWidget {
             Divider(height: 1, color: colorScheme.outlineVariant),
             ListTile(
               dense: true,
+              selected: settingsSelected,
+              selectedTileColor:
+                  colorScheme.primaryContainer.withValues(alpha: 0.45),
               leading: Icon(
-                Icons.system_update_alt_rounded,
+                Icons.settings_rounded,
                 size: 18,
                 color: (env != null &&
                         (!env!.adb.isAvailable || !env!.scrcpy.isAvailable))
                     ? colorScheme.error
-                    : colorScheme.onSurfaceVariant,
+                    : (settingsSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant),
               ),
-              title: const Text('运行时与设置'),
+              title: Text(s.settingsCenter),
               subtitle: Text(
                 env == null
-                    ? '正在检测...'
-                    : 'scrcpy ${env!.scrcpy.isAvailable ? "v${env!.scrcpy.version} (${env!.scrcpy.source.label})" : "未安装 · 点此升级"}',
+                    ? '...'
+                    : 'scrcpy ${env!.scrcpy.isAvailable ? "v${env!.scrcpy.version} (${env!.scrcpy.source.label})" : (s.isEn ? "Not installed" : "未安装 · 点此升级")}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11),
@@ -584,21 +639,50 @@ class _DeviceSidebar extends StatelessWidget {
   }
 }
 
-class _DeviceListTile extends StatelessWidget {
+class _DeviceListTile extends StatefulWidget {
   const _DeviceListTile({
     required this.device,
     required this.selected,
     required this.isMirroring,
     required this.onTap,
+    this.onToggleMirror,
   });
 
   final ManagedDevice device;
   final bool selected;
   final bool isMirroring;
   final VoidCallback onTap;
+  final VoidCallback? onToggleMirror;
+
+  @override
+  State<_DeviceListTile> createState() => _DeviceListTileState();
+}
+
+class _DeviceListTileState extends State<_DeviceListTile> {
+  static const Duration _doubleTapThreshold = Duration(milliseconds: 350);
+  DateTime? _lastTapAt;
+
+  void _handleTileTap() {
+    widget.onTap();
+    final now = DateTime.now();
+    final prev = _lastTapAt;
+    if (prev != null && now.difference(prev) <= _doubleTapThreshold) {
+      _lastTapAt = null;
+      if (!widget.isMirroring && widget.onToggleMirror != null) {
+        widget.onToggleMirror!();
+      }
+    } else {
+      _lastTapAt = now;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final device = widget.device;
+    final selected = widget.selected;
+    final isMirroring = widget.isMirroring;
+    final onToggleMirror = widget.onToggleMirror;
+
     final colorScheme = Theme.of(context).colorScheme;
     final stateColor = switch (device.state) {
       DeviceConnectionState.device => Colors.green,
@@ -614,7 +698,7 @@ class _DeviceListTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
+        onTap: _handleTileTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
@@ -677,6 +761,28 @@ class _DeviceListTile extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 11,
                         color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  if (onToggleMirror != null) ...[
+                    const SizedBox(width: 2),
+                    IconButton(
+                      tooltip: isMirroring ? '停止投屏' : '一键投屏',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 26,
+                        height: 26,
+                      ),
+                      iconSize: 17,
+                      color: isMirroring
+                          ? colorScheme.error
+                          : colorScheme.primary,
+                      onPressed: onToggleMirror,
+                      icon: Icon(
+                        isMirroring
+                            ? Icons.stop_circle_outlined
+                            : Icons.play_circle_outline_rounded,
                       ),
                     ),
                   ],
@@ -1230,16 +1336,17 @@ class _BottomStatusBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
-    final env = envAsync.asData?.value;
+    final env = envAsync.value;
     final activeCount = sessions.where((s) => s.isActive).length;
     final hasFailed = sessions.any((s) => s.state == MirrorSessionState.failed);
 
     final trackerLabel = switch (registry.trackerStatus) {
-      AdbTrackerStatus.connected => 'ADB 5037 已连接',
-      AdbTrackerStatus.connecting => '正在连接 ADB 5037...',
-      AdbTrackerStatus.reconnecting => 'ADB 5037 重连中...',
-      AdbTrackerStatus.disconnected => 'ADB 5037 未连接',
+      AdbTrackerStatus.connected => s.adbConnected,
+      AdbTrackerStatus.connecting => s.adbConnecting,
+      AdbTrackerStatus.reconnecting => s.adbReconnecting,
+      AdbTrackerStatus.disconnected => s.adbDisconnected,
     };
 
     final consoleAccent = activeCount > 0
@@ -1267,7 +1374,7 @@ class _BottomStatusBar extends StatelessWidget {
             ),
             const SizedBox(width: 14),
             Text(
-              '在线设备: ${registry.devices.where((d) => d.state.isReady).length}/${registry.devices.length}',
+              '${s.onlineDevices}: ${registry.devices.where((d) => d.state.isReady).length}/${registry.devices.length}',
               style:
                   TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
             ),
@@ -1296,10 +1403,10 @@ class _BottomStatusBar extends StatelessWidget {
                       const SizedBox(width: 4),
                       Text(
                         activeCount > 0
-                            ? '活跃投屏: $activeCount'
+                            ? '${s.activeSessionsLabel}: $activeCount'
                             : (hasFailed
-                                ? '投屏日志 (有异常)'
-                                : '投屏日志 (${sessions.length})'),
+                                ? s.logsWithError
+                                : '${s.mirrorLogs} (${sessions.length})'),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: (activeCount > 0 ||
