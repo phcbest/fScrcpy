@@ -14,8 +14,24 @@ class MirrorToolbarActionEvent {
   final String action;
 }
 
+/// Event emitted when a Windows-managed recording process exits.
+class RecordingProcessExitEvent {
+  const RecordingProcessExitEvent({
+    required this.recordId,
+    required this.exitCode,
+    required this.stopRequested,
+    required this.output,
+  });
+
+  final String recordId;
+  final int exitCode;
+  final bool stopRequested;
+  final String output;
+}
+
 /// Bridges Dart mirroring sessions with the native Windows Win32 companion
-/// toolbar and custom window icon injector (`fscrcpy/mirror_overlay`).
+/// toolbar, system tray, clipboard image writer, and graceful recording runner
+/// (`fscrcpy/mirror_overlay`).
 class MirrorOverlayBridge {
   MirrorOverlayBridge() {
     _channel.setMethodCallHandler(_handleNativeCall);
@@ -27,9 +43,13 @@ class MirrorOverlayBridge {
       StreamController<MirrorToolbarActionEvent>.broadcast();
   final StreamController<void> _trayExitController =
       StreamController<void>.broadcast();
+  final StreamController<RecordingProcessExitEvent> _recordExitController =
+      StreamController<RecordingProcessExitEvent>.broadcast();
 
   Stream<MirrorToolbarActionEvent> get actions => _actionController.stream;
   Stream<void> get trayExitRequests => _trayExitController.stream;
+  Stream<RecordingProcessExitEvent> get recordingExits =>
+      _recordExitController.stream;
 
   bool get isSupported => Platform.isWindows;
 
@@ -39,6 +59,7 @@ class MirrorOverlayBridge {
     required bool alwaysOnTop,
     required bool isDark,
     required bool showToolbar,
+    bool isRecording = false,
   }) async {
     if (!isSupported) return;
     try {
@@ -48,6 +69,7 @@ class MirrorOverlayBridge {
         'alwaysOnTop': alwaysOnTop,
         'isDark': isDark,
         'showToolbar': showToolbar,
+        'isRecording': isRecording,
       });
     } on MissingPluginException {
       // Safe no-op during headless unit/widget tests.
@@ -96,6 +118,78 @@ class MirrorOverlayBridge {
     } catch (_) {}
   }
 
+  Future<void> setRecordingState({
+    required String sessionId,
+    required bool isRecording,
+  }) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('setRecordingState', <String, Object>{
+        'sessionId': sessionId,
+        'isRecording': isRecording,
+      });
+    } on MissingPluginException {
+      // Safe no-op during tests.
+    } catch (_) {}
+  }
+
+  /// Copies a local PNG image file to the Windows system clipboard as both
+  /// `CF_DIB` and raw `PNG` format.
+  Future<bool> copyImageToClipboard(String imagePath) async {
+    if (!isSupported) return false;
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'copyImageToClipboard',
+        <String, Object>{'path': imagePath},
+      );
+      return result ?? false;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Launches a headless recording process in its own hidden Windows console
+  /// process group so `stopRecordingProcess` can send `CTRL_C_EVENT` cleanly.
+  Future<int?> startRecordingProcess({
+    required String recordId,
+    required String executable,
+    required List<String> args,
+    required String workingDir,
+    String? adbPath,
+  }) async {
+    if (!isSupported) return null;
+    final pid = await _channel.invokeMethod<int>(
+      'startRecordingProcess',
+      <String, Object>{
+        'recordId': recordId,
+        'executable': executable,
+        'args': args,
+        'workingDir': workingDir,
+        'adbPath': adbPath ?? '',
+      },
+    );
+    return pid;
+  }
+
+  /// Sends a graceful `CTRL_C_EVENT` to a Windows-managed recording process
+  /// so FFmpeg/scrcpy flushes the MP4 trailer cleanly.
+  Future<bool> stopRecordingProcess(String recordId) async {
+    if (!isSupported) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'stopRecordingProcess',
+        <String, Object>{'recordId': recordId},
+      );
+      return ok ?? false;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Hides the main window from taskbar and shows a Windows system tray icon.
   Future<bool> minimizeToTray() async {
     if (!isSupported) return false;
@@ -134,6 +228,25 @@ class MirrorOverlayBridge {
       }
       return;
     }
+    if (call.method == 'onRecordingProcessExited' && call.arguments is Map) {
+      final map = call.arguments as Map;
+      final recordId = map['recordId']?.toString();
+      if (recordId != null && !_recordExitController.isClosed) {
+        final rawCode = map['exitCode'];
+        final exitCode = rawCode is int ? rawCode : -1;
+        final stopRequested = map['stopRequested'] == true;
+        final output = map['output']?.toString() ?? '';
+        _recordExitController.add(
+          RecordingProcessExitEvent(
+            recordId: recordId,
+            exitCode: exitCode,
+            stopRequested: stopRequested,
+            output: output,
+          ),
+        );
+      }
+      return;
+    }
     if (call.method == 'onToolbarAction' && call.arguments is Map) {
       final map = call.arguments as Map;
       final sessionId = map['sessionId']?.toString();
@@ -150,5 +263,6 @@ class MirrorOverlayBridge {
     _channel.setMethodCallHandler(null);
     await _actionController.close();
     await _trayExitController.close();
+    await _recordExitController.close();
   }
 }

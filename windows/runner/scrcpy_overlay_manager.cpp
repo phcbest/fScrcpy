@@ -3,10 +3,15 @@
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
+#include <objbase.h>
 #include <shellapi.h>
+#include <wincodec.h>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cstring>
+#include <thread>
 #include <vector>
 
 #include "resource.h"
@@ -18,6 +23,7 @@ constexpr UINT_PTR kDiscoveryTimerId = 1;
 constexpr UINT_PTR kSyncTimerId = 2;
 constexpr int kMaxDiscoveryAttempts = 120;
 constexpr UINT kTrayCallbackMsg = WM_APP + 101;
+constexpr UINT kRecordExitedMsg = WM_APP + 102;
 constexpr UINT kTrayIconId = 1;
 constexpr UINT kTrayCmdShow = 1001;
 constexpr UINT kTrayCmdExit = 1002;
@@ -40,7 +46,7 @@ struct ToolbarButtonDef {
   bool is_danger;
 };
 
-constexpr std::array<ToolbarButtonDef, 11> kToolbarButtons = {{
+constexpr std::array<ToolbarButtonDef, 12> kToolbarButtons = {{
     {"back", L"\xE72B", L"\u8FD4\u56DE", L"Back", false, false},
     {"home", L"\xE80F", L"\u4E3B\u9875", L"Home", false, false},
     {"recent", L"\xE7C4", L"\u6700\u8FD1\u5E94\u7528", L"Recents", false,
@@ -51,6 +57,8 @@ constexpr std::array<ToolbarButtonDef, 11> kToolbarButtons = {{
      L"Power / Wake", false, false},
     {"screenshot", L"\xE722", L"\u4E00\u952E\u622A\u56FE", L"Screenshot", true,
      false},
+    {"record", L"\xE714", L"\u5F00\u59CB / \u505C\u6B62\u5F55\u5C4F",
+     L"Start / Stop Recording", false, false},
     {"rotate", L"\xE7AD", L"\u65CB\u8F6C\u5C4F\u5E55", L"Rotate Screen", false,
      false},
     {"toggle_topmost", L"\xE718", L"\u7A97\u53E3\u7F6E\u9876",
@@ -146,7 +154,142 @@ bool FontExists(HDC dc, const wchar_t* face_name) {
   return probe.found;
 }
 
+template <typename T>
+class ComPtr {
+ public:
+  ComPtr() = default;
+  ~ComPtr() { Reset(); }
+  ComPtr(const ComPtr&) = delete;
+  ComPtr& operator=(const ComPtr&) = delete;
+
+  T** Put() {
+    Reset();
+    return &ptr_;
+  }
+  T* Get() const { return ptr_; }
+  T* operator->() const { return ptr_; }
+  explicit operator bool() const { return ptr_ != nullptr; }
+
+  void Reset() {
+    if (ptr_ != nullptr) {
+      ptr_->Release();
+      ptr_ = nullptr;
+    }
+  }
+
+ private:
+  T* ptr_ = nullptr;
+};
+
+std::wstring Utf8ToWide(const std::string& utf8) {
+  if (utf8.empty()) return std::wstring();
+  int needed = ::MultiByteToWideChar(
+      CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+  if (needed <= 0) return std::wstring();
+  std::wstring out(static_cast<size_t>(needed), L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()),
+                        out.data(), needed);
+  return out;
+}
+
+std::wstring QuoteWin32Arg(const std::wstring& arg) {
+  if (!arg.empty() &&
+      arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
+    return arg;
+  }
+  std::wstring out;
+  out.push_back(L'"');
+  for (auto it = arg.begin();; ++it) {
+    size_t backslashes = 0;
+    while (it != arg.end() && *it == L'\\') {
+      ++it;
+      ++backslashes;
+    }
+    if (it == arg.end()) {
+      out.append(backslashes * 2, L'\\');
+      break;
+    }
+    if (*it == L'"') {
+      out.append(backslashes * 2 + 1, L'\\');
+      out.push_back(L'"');
+    } else {
+      out.append(backslashes, L'\\');
+      out.push_back(*it);
+    }
+  }
+  out.push_back(L'"');
+  return out;
+}
+
+std::vector<wchar_t> BuildEnvironmentWithAdb(const std::wstring& adb_path) {
+  std::vector<std::wstring> entries;
+  LPWCH env_block = ::GetEnvironmentStringsW();
+  if (env_block != nullptr) {
+    const wchar_t* cur = env_block;
+    while (*cur != L'\0') {
+      std::wstring item(cur);
+      cur += item.size() + 1;
+      bool is_adb = item.size() >= 4 &&
+                    (item[0] == L'A' || item[0] == L'a') &&
+                    (item[1] == L'D' || item[1] == L'd') &&
+                    (item[2] == L'B' || item[2] == L'b') &&
+                    item[3] == L'=';
+      if (!is_adb) {
+        entries.push_back(std::move(item));
+      }
+    }
+    ::FreeEnvironmentStringsW(env_block);
+  }
+  entries.push_back(L"ADB=" + adb_path);
+  std::sort(entries.begin(), entries.end(),
+            [](const std::wstring& a, const std::wstring& b) {
+              return ::_wcsicmp(a.c_str(), b.c_str()) < 0;
+            });
+
+  std::vector<wchar_t> block;
+  for (const auto& entry : entries) {
+    block.insert(block.end(), entry.begin(), entry.end());
+    block.push_back(L'\0');
+  }
+  block.push_back(L'\0');
+  return block;
+}
+
+bool SendCtrlCToPid(DWORD pid) {
+  ::FreeConsole();
+  if (!::AttachConsole(pid)) {
+    return false;
+  }
+  ::SetConsoleCtrlHandler(nullptr, TRUE);
+  BOOL sent = ::GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0);
+  if (!sent) {
+    sent = ::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid);
+  }
+  ::Sleep(40);
+  ::FreeConsole();
+  ::SetConsoleCtrlHandler(nullptr, FALSE);
+  return sent != FALSE;
+}
+
 }  // namespace
+
+struct ScrcpyOverlayManager::ManagedRecordProcess {
+  std::string record_id;
+  HANDLE process_handle = nullptr;
+  DWORD pid = 0;
+  std::atomic<bool> stop_requested{false};
+  std::thread watcher_thread;
+
+  ~ManagedRecordProcess() {
+    if (watcher_thread.joinable()) {
+      watcher_thread.join();
+    }
+    if (process_handle != nullptr) {
+      ::CloseHandle(process_handle);
+      process_handle = nullptr;
+    }
+  }
+};
 
 struct ScrcpyOverlayManager::CompanionSession {
   ScrcpyOverlayManager* manager = nullptr;
@@ -154,6 +297,7 @@ struct ScrcpyOverlayManager::CompanionSession {
   DWORD pid = 0;
   bool always_on_top = false;
   bool show_toolbar = true;
+  bool is_recording = false;
   bool icon_applied = false;
   int discovery_attempts = 0;
 
@@ -437,12 +581,20 @@ struct ScrcpyOverlayManager::CompanionSession {
       const bool is_pressed = (idx == pressed_index);
       const bool is_active_pin =
           (std::string(def.action) == "toggle_topmost" && always_on_top);
+      const bool is_active_record =
+          (std::string(def.action) == "record" && is_recording);
 
       COLORREF fg = icon_color;
       bool draw_pill = false;
       COLORREF pill_color = hover_bg;
+      const wchar_t* glyph_to_draw = def.glyph;
 
-      if (is_active_pin) {
+      if (is_active_record) {
+        draw_pill = true;
+        pill_color = danger_bg;
+        fg = accent_fg;
+        glyph_to_draw = L"\xE71A";
+      } else if (is_active_pin) {
         draw_pill = true;
         pill_color = accent_bg;
         fg = accent_fg;
@@ -472,7 +624,7 @@ struct ScrcpyOverlayManager::CompanionSession {
       }
 
       ::SetTextColor(mem_dc, fg);
-      ::DrawTextW(mem_dc, def.glyph, -1, &rc,
+      ::DrawTextW(mem_dc, glyph_to_draw, -1, &rc,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
 
@@ -533,6 +685,7 @@ ScrcpyOverlayManager::ScrcpyOverlayManager(HWND main_window,
 }
 
 ScrcpyOverlayManager::~ScrcpyOverlayManager() {
+  StopAllRecordingProcessesSync();
   RemoveTrayIcon();
   DetachAll();
   if (app_icon_big_ != nullptr) {
@@ -567,6 +720,7 @@ void ScrcpyOverlayManager::HandleMethodCall(
     bool always_on_top = false;
     bool is_dark = is_dark_;
     bool show_toolbar = true;
+    bool is_recording = false;
 
     auto it_id = args->find(flutter::EncodableValue("sessionId"));
     if (it_id != args->end()) {
@@ -600,13 +754,20 @@ void ScrcpyOverlayManager::HandleMethodCall(
         show_toolbar = *b;
       }
     }
+    auto it_rec = args->find(flutter::EncodableValue("isRecording"));
+    if (it_rec != args->end()) {
+      if (const auto* b = std::get_if<bool>(&it_rec->second)) {
+        is_recording = *b;
+      }
+    }
 
     if (session_id.empty() || pid == 0) {
       result->Error("INVALID_ARGS", "sessionId and pid are required");
       return;
     }
 
-    AttachSession(session_id, pid, always_on_top, is_dark, show_toolbar);
+    AttachSession(session_id, pid, always_on_top, is_dark, show_toolbar,
+                  is_recording);
     result->Success();
     return;
   }
@@ -674,12 +835,121 @@ void ScrcpyOverlayManager::HandleMethodCall(
     return;
   }
 
+  if (method == "setRecordingState") {
+    if (args != nullptr) {
+      std::string session_id;
+      bool is_recording = false;
+      auto it_id = args->find(flutter::EncodableValue("sessionId"));
+      if (it_id != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it_id->second)) {
+          session_id = *s;
+        }
+      }
+      auto it_rec = args->find(flutter::EncodableValue("isRecording"));
+      if (it_rec != args->end()) {
+        if (const auto* b = std::get_if<bool>(&it_rec->second)) {
+          is_recording = *b;
+        }
+      }
+      if (!session_id.empty()) {
+        SetRecordingState(session_id, is_recording);
+      }
+    }
+    result->Success();
+    return;
+  }
+
+  if (method == "copyImageToClipboard") {
+    if (args == nullptr) {
+      result->Success(flutter::EncodableValue(false));
+      return;
+    }
+    std::string path;
+    auto it_path = args->find(flutter::EncodableValue("path"));
+    if (it_path != args->end()) {
+      if (const auto* s = std::get_if<std::string>(&it_path->second)) {
+        path = *s;
+      }
+    }
+    bool ok = !path.empty() && CopyImageToClipboard(path);
+    result->Success(flutter::EncodableValue(ok));
+    return;
+  }
+
+  if (method == "startRecordingProcess") {
+    if (args == nullptr) {
+      result->Error("INVALID_ARGS", "Expected map arguments");
+      return;
+    }
+    std::string record_id;
+    std::string executable;
+    std::string working_dir;
+    std::string adb_path;
+    std::vector<std::string> proc_args;
+
+    auto read_str = [&](const char* key, std::string* dst) {
+      auto it = args->find(flutter::EncodableValue(key));
+      if (it != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it->second)) {
+          *dst = *s;
+        }
+      }
+    };
+    read_str("recordId", &record_id);
+    read_str("executable", &executable);
+    read_str("workingDir", &working_dir);
+    read_str("adbPath", &adb_path);
+
+    auto it_args = args->find(flutter::EncodableValue("args"));
+    if (it_args != args->end()) {
+      if (const auto* list =
+              std::get_if<flutter::EncodableList>(&it_args->second)) {
+        for (const auto& item : *list) {
+          if (const auto* s = std::get_if<std::string>(&item)) {
+            proc_args.push_back(*s);
+          }
+        }
+      }
+    }
+
+    if (record_id.empty() || executable.empty()) {
+      result->Error("INVALID_ARGS", "recordId and executable are required");
+      return;
+    }
+
+    DWORD pid = 0;
+    std::string err;
+    if (!StartRecordingProcess(record_id, executable, proc_args, working_dir,
+                               adb_path, &pid, &err)) {
+      result->Error("START_FAILED", err);
+      return;
+    }
+    result->Success(flutter::EncodableValue(static_cast<int64_t>(pid)));
+    return;
+  }
+
+  if (method == "stopRecordingProcess") {
+    if (args != nullptr) {
+      auto it_id = args->find(flutter::EncodableValue("recordId"));
+      if (it_id != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it_id->second)) {
+          bool ok = StopRecordingProcess(*s);
+          result->Success(flutter::EncodableValue(ok));
+          return;
+        }
+      }
+    }
+    result->Success(flutter::EncodableValue(false));
+    return;
+  }
+
   result->NotImplemented();
 }
 
 void ScrcpyOverlayManager::AttachSession(const std::string& session_id,
                                          DWORD pid, bool always_on_top,
-                                         bool is_dark, bool show_toolbar) {
+                                         bool is_dark, bool show_toolbar,
+                                         bool is_recording) {
   if (!class_registered_) return;
   is_dark_ = is_dark;
   sessions_.erase(session_id);
@@ -690,6 +960,7 @@ void ScrcpyOverlayManager::AttachSession(const std::string& session_id,
   session->pid = pid;
   session->always_on_top = always_on_top;
   session->show_toolbar = show_toolbar;
+  session->is_recording = is_recording;
   session->dpi = GetWindowDpiSafe(main_window_);
   session->ComputeLayout();
 
@@ -730,6 +1001,362 @@ void ScrcpyOverlayManager::SetLocale(bool is_english) {
   is_english_ = is_english;
   for (const auto& kv : sessions_) {
     kv.second->RebuildTooltips();
+  }
+}
+
+void ScrcpyOverlayManager::SetRecordingState(const std::string& session_id,
+                                             bool is_recording) {
+  auto it = sessions_.find(session_id);
+  if (it == sessions_.end()) return;
+  if (it->second->is_recording == is_recording) return;
+  it->second->is_recording = is_recording;
+  if (it->second->toolbar_hwnd != nullptr) {
+    ::InvalidateRect(it->second->toolbar_hwnd, nullptr, FALSE);
+  }
+}
+
+bool ScrcpyOverlayManager::CopyImageToClipboard(const std::string& utf8_path) {
+  const std::wstring wide_path = Utf8ToWide(utf8_path);
+  if (wide_path.empty()) return false;
+
+  // Read raw PNG bytes so apps supporting lossless PNG clipboard format can
+  // preserve alpha/original encoding alongside CF_DIB compatibility.
+  std::vector<BYTE> raw_png;
+  HANDLE hfile = ::CreateFileW(wide_path.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                               nullptr);
+  if (hfile == INVALID_HANDLE_VALUE) return false;
+  LARGE_INTEGER file_size{};
+  if (::GetFileSizeEx(hfile, &file_size) && file_size.QuadPart > 0 &&
+      file_size.QuadPart <= 64 * 1024 * 1024) {
+    raw_png.resize(static_cast<size_t>(file_size.QuadPart));
+    DWORD bytes_read = 0;
+    if (!::ReadFile(hfile, raw_png.data(), static_cast<DWORD>(raw_png.size()),
+                    &bytes_read, nullptr) ||
+        bytes_read != raw_png.size()) {
+      raw_png.clear();
+    }
+  }
+  ::CloseHandle(hfile);
+  if (raw_png.empty()) return false;
+
+  // Decode PNG via WIC into 32bpp BGRA for universal Windows CF_DIB support.
+  const HRESULT co_hr = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  const bool need_uninit = (co_hr == S_OK);
+
+  std::vector<BYTE> dib_pixels;
+  UINT width = 0;
+  UINT height = 0;
+  bool decoded = false;
+  {
+    ComPtr<IWICImagingFactory> factory;
+    HRESULT hr = ::CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                                    CLSCTX_INPROC_SERVER,
+                                    IID_PPV_ARGS(factory.Put()));
+    ComPtr<IWICBitmapDecoder> decoder;
+    if (SUCCEEDED(hr) && factory) {
+      hr = factory->CreateDecoderFromFilename(
+          wide_path.c_str(), nullptr, GENERIC_READ,
+          WICDecodeMetadataCacheOnLoad, decoder.Put());
+    }
+    ComPtr<IWICBitmapFrameDecode> frame;
+    if (SUCCEEDED(hr) && decoder) {
+      hr = decoder->GetFrame(0, frame.Put());
+    }
+    if (SUCCEEDED(hr) && frame) {
+      hr = frame->GetSize(&width, &height);
+    }
+    ComPtr<IWICFormatConverter> converter;
+    if (SUCCEEDED(hr) && width > 0 && height > 0 && width <= 16384 &&
+        height <= 16384) {
+      hr = factory->CreateFormatConverter(converter.Put());
+      if (SUCCEEDED(hr) && converter) {
+        hr = converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppBGRA,
+                                   WICBitmapDitherTypeNone, nullptr, 0.0,
+                                   WICBitmapPaletteTypeCustom);
+      }
+      if (SUCCEEDED(hr)) {
+        const UINT stride = width * 4;
+        const size_t total = static_cast<size_t>(stride) * height;
+        std::vector<BYTE> top_down(total);
+        hr = converter->CopyPixels(nullptr, stride, static_cast<UINT>(total),
+                                   top_down.data());
+        if (SUCCEEDED(hr)) {
+          // Flip to bottom-up rows for maximum CF_DIB compatibility.
+          dib_pixels.resize(total);
+          for (UINT y = 0; y < height; ++y) {
+            const BYTE* src_row = top_down.data() + static_cast<size_t>(y) * stride;
+            BYTE* dst_row =
+                dib_pixels.data() + static_cast<size_t>(height - 1 - y) * stride;
+            std::memcpy(dst_row, src_row, stride);
+          }
+          decoded = true;
+        }
+      }
+    }
+  }
+  if (need_uninit) {
+    ::CoUninitialize();
+  }
+
+  if (!::OpenClipboard(main_window_)) {
+    return false;
+  }
+  ::EmptyClipboard();
+
+  bool any_set = false;
+  if (decoded && !dib_pixels.empty()) {
+    const size_t dib_size = sizeof(BITMAPINFOHEADER) + dib_pixels.size();
+    HGLOBAL h_dib = ::GlobalAlloc(GMEM_MOVEABLE, dib_size);
+    if (h_dib != nullptr) {
+      void* ptr = ::GlobalLock(h_dib);
+      if (ptr != nullptr) {
+        auto* header = reinterpret_cast<BITMAPINFOHEADER*>(ptr);
+        std::memset(header, 0, sizeof(BITMAPINFOHEADER));
+        header->biSize = sizeof(BITMAPINFOHEADER);
+        header->biWidth = static_cast<LONG>(width);
+        header->biHeight = static_cast<LONG>(height);
+        header->biPlanes = 1;
+        header->biBitCount = 32;
+        header->biCompression = BI_RGB;
+        header->biSizeImage = static_cast<DWORD>(dib_pixels.size());
+        std::memcpy(reinterpret_cast<BYTE*>(ptr) + sizeof(BITMAPINFOHEADER),
+                    dib_pixels.data(), dib_pixels.size());
+        ::GlobalUnlock(h_dib);
+        if (::SetClipboardData(CF_DIB, h_dib) != nullptr) {
+          any_set = true;
+        } else {
+          ::GlobalFree(h_dib);
+        }
+      } else {
+        ::GlobalFree(h_dib);
+      }
+    }
+  }
+
+  const UINT png_fmt = ::RegisterClipboardFormatW(L"PNG");
+  if (png_fmt != 0) {
+    HGLOBAL h_png = ::GlobalAlloc(GMEM_MOVEABLE, raw_png.size());
+    if (h_png != nullptr) {
+      void* ptr = ::GlobalLock(h_png);
+      if (ptr != nullptr) {
+        std::memcpy(ptr, raw_png.data(), raw_png.size());
+        ::GlobalUnlock(h_png);
+        if (::SetClipboardData(png_fmt, h_png) != nullptr) {
+          any_set = true;
+        } else {
+          ::GlobalFree(h_png);
+        }
+      } else {
+        ::GlobalFree(h_png);
+      }
+    }
+  }
+
+  ::CloseClipboard();
+  return any_set;
+}
+
+bool ScrcpyOverlayManager::StartRecordingProcess(
+    const std::string& record_id, const std::string& executable,
+    const std::vector<std::string>& args, const std::string& working_dir,
+    const std::string& adb_path, DWORD* out_pid, std::string* out_error) {
+  if (record_processes_.find(record_id) != record_processes_.end()) {
+    if (out_error != nullptr) *out_error = "Recording ID already active";
+    return false;
+  }
+
+  const std::wstring wide_exe = Utf8ToWide(executable);
+  const std::wstring wide_cwd = Utf8ToWide(working_dir);
+  const std::wstring wide_adb = Utf8ToWide(adb_path);
+
+  std::wstring cmdline = QuoteWin32Arg(wide_exe);
+  for (const auto& arg : args) {
+    cmdline.push_back(L' ');
+    cmdline += QuoteWin32Arg(Utf8ToWide(arg));
+  }
+  std::vector<wchar_t> cmdline_buf(cmdline.begin(), cmdline.end());
+  cmdline_buf.push_back(L'\0');
+
+  SECURITY_ATTRIBUTES sa{};
+  sa.nLength = sizeof(sa);
+  sa.bInheritHandle = TRUE;
+  HANDLE pipe_read = nullptr;
+  HANDLE pipe_write = nullptr;
+  if (!::CreatePipe(&pipe_read, &pipe_write, &sa, 0)) {
+    if (out_error != nullptr) *out_error = "Failed to create output pipe";
+    return false;
+  }
+  ::SetHandleInformation(pipe_read, HANDLE_FLAG_INHERIT, 0);
+
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+  si.wShowWindow = SW_HIDE;
+  si.hStdInput = nullptr;
+  si.hStdOutput = pipe_write;
+  si.hStdError = pipe_write;
+
+  std::vector<wchar_t> env_block;
+  LPVOID env_ptr = nullptr;
+  DWORD creation_flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+  if (!wide_adb.empty()) {
+    env_block = BuildEnvironmentWithAdb(wide_adb);
+    env_ptr = env_block.data();
+    creation_flags |= CREATE_UNICODE_ENVIRONMENT;
+  }
+
+  PROCESS_INFORMATION pi{};
+  BOOL ok = ::CreateProcessW(
+      wide_exe.c_str(), cmdline_buf.data(), nullptr, nullptr, TRUE,
+      creation_flags, env_ptr,
+      wide_cwd.empty() ? nullptr : wide_cwd.c_str(), &si, &pi);
+
+  ::CloseHandle(pipe_write);
+  if (!ok) {
+    const DWORD err = ::GetLastError();
+    ::CloseHandle(pipe_read);
+    if (out_error != nullptr) {
+      *out_error = "CreateProcessW failed (err=" + std::to_string(err) + ")";
+    }
+    return false;
+  }
+
+  ::CloseHandle(pi.hThread);
+
+  auto proc = std::make_unique<ManagedRecordProcess>();
+  proc->record_id = record_id;
+  proc->process_handle = pi.hProcess;
+  proc->pid = pi.dwProcessId;
+  ManagedRecordProcess* proc_raw = proc.get();
+  HWND notify_hwnd = main_window_;
+
+  proc->watcher_thread = std::thread([this, proc_raw, pipe_read, notify_hwnd]() {
+    std::string output;
+    auto drain_pipe = [&]() {
+      char buf[512];
+      DWORD available = 0;
+      while (::PeekNamedPipe(pipe_read, nullptr, 0, nullptr, &available,
+                             nullptr) &&
+             available > 0) {
+        const DWORD to_read =
+            available < sizeof(buf) ? available : static_cast<DWORD>(sizeof(buf));
+        DWORD bytes_read = 0;
+        if (!::ReadFile(pipe_read, buf, to_read, &bytes_read, nullptr) ||
+            bytes_read == 0) {
+          break;
+        }
+        output.append(buf, bytes_read);
+        if (output.size() > 4096) {
+          output.erase(0, output.size() - 4096);
+        }
+      }
+    };
+
+    // Poll process exit while draining stdout/stderr via PeekNamedPipe so a
+    // long-lived child process (e.g. adb server) inheriting pipe_write can
+    // never cause watcher_thread to block forever after scrcpy exits.
+    while (::WaitForSingleObject(proc_raw->process_handle, 80) ==
+           WAIT_TIMEOUT) {
+      drain_pipe();
+    }
+    drain_pipe();
+    ::CloseHandle(pipe_read);
+
+    DWORD exit_code = 0;
+    ::GetExitCodeProcess(proc_raw->process_handle, &exit_code);
+
+    {
+      std::lock_guard<std::mutex> lock(record_exit_mutex_);
+      pending_record_exits_.push_back(RecordExitPayload{
+          proc_raw->record_id,
+          exit_code,
+          proc_raw->stop_requested.load(),
+          std::move(output),
+      });
+    }
+    if (notify_hwnd != nullptr && ::IsWindow(notify_hwnd)) {
+      ::PostMessageW(notify_hwnd, kRecordExitedMsg, 0, 0);
+    }
+  });
+
+  if (out_pid != nullptr) *out_pid = pi.dwProcessId;
+  record_processes_[record_id] = std::move(proc);
+  return true;
+}
+
+bool ScrcpyOverlayManager::StopRecordingProcess(const std::string& record_id) {
+  auto it = record_processes_.find(record_id);
+  if (it == record_processes_.end()) return false;
+
+  ManagedRecordProcess* proc = it->second.get();
+  proc->stop_requested.store(true);
+
+  const bool sent = SendCtrlCToPid(proc->pid);
+  if (!sent && proc->process_handle != nullptr) {
+    ::TerminateProcess(proc->process_handle, 1);
+    return true;
+  }
+
+  // Fallback watchdog: if scrcpy hangs > 6s after Ctrl+C, terminate cleanly.
+  HANDLE dup = nullptr;
+  if (proc->process_handle != nullptr &&
+      ::DuplicateHandle(::GetCurrentProcess(), proc->process_handle,
+                        ::GetCurrentProcess(), &dup,
+                        PROCESS_TERMINATE | SYNCHRONIZE, FALSE, 0)) {
+    std::thread([dup]() {
+      if (::WaitForSingleObject(dup, 6000) == WAIT_TIMEOUT) {
+        ::TerminateProcess(dup, 1);
+      }
+      ::CloseHandle(dup);
+    }).detach();
+  }
+  return true;
+}
+
+void ScrcpyOverlayManager::StopAllRecordingProcessesSync() {
+  for (const auto& kv : record_processes_) {
+    ManagedRecordProcess* proc = kv.second.get();
+    proc->stop_requested.store(true);
+    if (!SendCtrlCToPid(proc->pid) && proc->process_handle != nullptr) {
+      ::TerminateProcess(proc->process_handle, 1);
+    }
+  }
+  for (const auto& kv : record_processes_) {
+    ManagedRecordProcess* proc = kv.second.get();
+    if (proc->process_handle != nullptr &&
+        ::WaitForSingleObject(proc->process_handle, 4000) == WAIT_TIMEOUT) {
+      ::TerminateProcess(proc->process_handle, 1);
+    }
+  }
+  record_processes_.clear();
+  std::lock_guard<std::mutex> lock(record_exit_mutex_);
+  pending_record_exits_.clear();
+}
+
+void ScrcpyOverlayManager::DrainPendingRecordExits() {
+  std::vector<RecordExitPayload> exits;
+  {
+    std::lock_guard<std::mutex> lock(record_exit_mutex_);
+    exits.swap(pending_record_exits_);
+  }
+
+  for (auto& item : exits) {
+    record_processes_.erase(item.record_id);
+    if (channel_) {
+      flutter::EncodableMap payload;
+      payload[flutter::EncodableValue("recordId")] =
+          flutter::EncodableValue(item.record_id);
+      payload[flutter::EncodableValue("exitCode")] =
+          flutter::EncodableValue(static_cast<int32_t>(item.exit_code));
+      payload[flutter::EncodableValue("stopRequested")] =
+          flutter::EncodableValue(item.stop_requested);
+      payload[flutter::EncodableValue("output")] =
+          flutter::EncodableValue(item.output_tail);
+      channel_->InvokeMethod(
+          "onRecordingProcessExited",
+          std::make_unique<flutter::EncodableValue>(std::move(payload)));
+    }
   }
 }
 
@@ -838,6 +1465,7 @@ void ScrcpyOverlayManager::ShowTrayContextMenu() {
 }
 
 void ScrcpyOverlayManager::ForceExitApp() {
+  StopAllRecordingProcessesSync();
   RemoveTrayIcon();
   DetachAll();
   if (main_window_ != nullptr && ::IsWindow(main_window_)) {
@@ -849,6 +1477,11 @@ bool ScrcpyOverlayManager::HandleMainWindowMessage(HWND hwnd, UINT message,
                                                    WPARAM wparam,
                                                    LPARAM lparam) {
   if (hwnd != main_window_) return false;
+
+  if (message == kRecordExitedMsg) {
+    DrainPendingRecordExits();
+    return true;
+  }
 
   if (taskbar_created_msg_ != 0 && message == taskbar_created_msg_) {
     tray_icon_added_ = false;
