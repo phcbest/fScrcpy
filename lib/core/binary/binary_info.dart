@@ -39,6 +39,8 @@ class ScrcpyCapability {
   bool get supportsAudio => _atLeast(2, 0);
   bool get supportsNoPlayback => _atLeast(2, 1);
   bool get supportsCamera => _atLeast(2, 2);
+  bool get supportsMouseBind => _atLeast(2, 4);
+  bool get supportsNoWindow => _atLeast(2, 4);
   bool get supportsNewDisplay => _atLeast(3, 0);
   bool get supportsStartApp => _atLeast(3, 0);
   bool get supportsGamepad => _atLeast(3, 0);

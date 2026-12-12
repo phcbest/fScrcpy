@@ -181,10 +181,12 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
     final args = <String>[
       '-s',
       deviceSerial,
+      if (capability.supportsNoWindow || !capability.isKnown) '--no-window',
       if (capability.supportsNoPlayback || !capability.isKnown)
         '--no-playback'
       else
         '--no-display',
+      '--no-control',
       '--record=$outputPath',
     ];
 
@@ -198,11 +200,14 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
       args.addAll(['--max-fps', '${mirrorCfg.maxFps}']);
     }
     if (capability.supportsAudio) {
-      if (mirrorCfg.videoCodec != ScrcpyVideoCodec.h264) {
-        args.addAll(['--video-codec', mirrorCfg.videoCodec.cliValue]);
-      }
+      // Always use H.264 + AAC for recorded MP4 files so Windows Media Player,
+      // WeChat, browsers, and QuickTime play them natively without needing
+      // paid HEVC or Opus-in-MP4 codecs.
+      args.addAll(['--video-codec', ScrcpyVideoCodec.h264.cliValue]);
       if (!settings.recordWithAudio) {
         args.add('--no-audio');
+      } else if (settings.recordFormat.toLowerCase() != 'mkv') {
+        args.addAll(['--audio-codec', 'aac']);
       }
     }
     if (mirrorCfg.forceAdbForward) {
@@ -326,8 +331,16 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
     final exists = await file.exists();
     final size = exists ? await file.length() : 0;
 
+    if (exists && size == 0) {
+      try {
+        await file.delete();
+      } catch (_) {}
+    }
+
     final succeeded = exists && size > 0 && (exitCode == 0 || stopRequested);
-    final trimmedErr = _extractUsefulError(output, exitCode);
+    final trimmedErr = (exists && size == 0 && stopRequested)
+        ? '录屏时间过短，尚未捕获到视频帧'
+        : _extractUsefulError(output, exitCode);
     final finalized = current.copyWith(
       status: succeeded
           ? ScreenRecordingStatus.saved
