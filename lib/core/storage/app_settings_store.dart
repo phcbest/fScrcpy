@@ -7,8 +7,59 @@ import 'package:path_provider/path_provider.dart';
 
 import '../scrcpy/scrcpy_launch_config.dart';
 
+/// Behavior when the user clicks the main window close button.
+enum WindowCloseBehavior {
+  ask,
+  minimize,
+  exit;
+
+  static WindowCloseBehavior parse(String? raw) {
+    return values.where((v) => v.name == raw).firstOrNull ??
+        WindowCloseBehavior.ask;
+  }
+}
+
+/// Preferred UI language (`system` follows OS locale).
+enum AppLanguage {
+  system,
+  zh,
+  en;
+
+  Locale? toLocale() => switch (this) {
+        AppLanguage.system => null,
+        AppLanguage.zh => const Locale('zh', 'CN'),
+        AppLanguage.en => const Locale('en', 'US'),
+      };
+
+  static AppLanguage parse(String? raw) {
+    return values.where((v) => v.name == raw).firstOrNull ?? AppLanguage.system;
+  }
+}
+
+/// Curated desktop accent color schemes for real-time theming.
+enum AppAccentColor {
+  cobalt(Color(0xFF2563EB), '钴蓝', 'Cobalt Blue'),
+  emerald(Color(0xFF10B981), '翡翠绿', 'Emerald'),
+  indigo(Color(0xFF6366F1), '靛青紫', 'Indigo'),
+  cyan(Color(0xFF0891B2), '极光青', 'Cyan'),
+  amber(Color(0xFFD97706), '琥珀橙', 'Amber'),
+  rose(Color(0xFFE11D48), '玫瑰红', 'Rose'),
+  slate(Color(0xFF475569), '石墨灰', 'Slate');
+
+  const AppAccentColor(this.color, this.zhName, this.enName);
+
+  final Color color;
+  final String zhName;
+  final String enName;
+
+  static AppAccentColor parse(String? raw) {
+    return values.where((v) => v.name == raw).firstOrNull ??
+        AppAccentColor.cobalt;
+  }
+}
+
 /// Persisted application configuration, runtime update preferences,
-/// device aliases, and per-device scrcpy launch profiles.
+/// appearance settings, device aliases, and per-device scrcpy launch profiles.
 class AppSettings {
   const AppSettings({
     this.customAdbPath,
@@ -18,6 +69,9 @@ class AppSettings {
     this.deviceAliases = const {},
     this.deviceMirrorConfigs = const {},
     this.themeMode = ThemeMode.system,
+    this.accentColor = AppAccentColor.cobalt,
+    this.language = AppLanguage.system,
+    this.closeBehavior = WindowCloseBehavior.ask,
   });
 
   final String? customAdbPath;
@@ -27,6 +81,9 @@ class AppSettings {
   final Map<String, String> deviceAliases;
   final Map<String, ScrcpyLaunchConfig> deviceMirrorConfigs;
   final ThemeMode themeMode;
+  final AppAccentColor accentColor;
+  final AppLanguage language;
+  final WindowCloseBehavior closeBehavior;
 
   ScrcpyLaunchConfig mirrorConfigFor(String deviceUid) {
     return deviceMirrorConfigs[deviceUid] ?? ScrcpyLaunchConfig.dailyDev();
@@ -44,6 +101,9 @@ class AppSettings {
     Map<String, String>? deviceAliases,
     Map<String, ScrcpyLaunchConfig>? deviceMirrorConfigs,
     ThemeMode? themeMode,
+    AppAccentColor? accentColor,
+    AppLanguage? language,
+    WindowCloseBehavior? closeBehavior,
   }) {
     return AppSettings(
       customAdbPath:
@@ -60,6 +120,9 @@ class AppSettings {
       deviceAliases: deviceAliases ?? this.deviceAliases,
       deviceMirrorConfigs: deviceMirrorConfigs ?? this.deviceMirrorConfigs,
       themeMode: themeMode ?? this.themeMode,
+      accentColor: accentColor ?? this.accentColor,
+      language: language ?? this.language,
+      closeBehavior: closeBehavior ?? this.closeBehavior,
     );
   }
 
@@ -74,6 +137,9 @@ class AppSettings {
         (key, value) => MapEntry(key, value.toJson()),
       ),
       'themeMode': themeMode.name,
+      'accentColor': accentColor.name,
+      'language': language.name,
+      'closeBehavior': closeBehavior.name,
     };
   }
 
@@ -128,6 +194,10 @@ class AppSettings {
       deviceMirrorConfigs:
           Map<String, ScrcpyLaunchConfig>.unmodifiable(mirrorConfigs),
       themeMode: themeMode,
+      accentColor: AppAccentColor.parse(json['accentColor']?.toString()),
+      language: AppLanguage.parse(json['language']?.toString()),
+      closeBehavior:
+          WindowCloseBehavior.parse(json['closeBehavior']?.toString()),
     );
   }
 }

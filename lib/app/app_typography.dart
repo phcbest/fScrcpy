@@ -64,9 +64,12 @@ class AppTypography {
     );
   }
 
-  static ThemeData buildTheme(Brightness brightness) {
+  static ThemeData buildTheme(
+    Brightness brightness, {
+    Color seedColor = const Color(0xFF2563EB),
+  }) {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF2563EB),
+      seedColor: seedColor,
       brightness: brightness,
     );
 

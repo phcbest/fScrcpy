@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/adb/adb_cli_runner.dart';
 import '../core/adb/adb_socket_client.dart';
+import '../core/adb/device_quick_actions.dart';
 import '../core/binary/binary_info.dart';
 import '../core/binary/binary_manager.dart';
 import '../core/binary/runtime_manager.dart';
 import '../core/scrcpy/mirror_driver.dart';
+import '../core/scrcpy/mirror_overlay_bridge.dart';
 import '../core/scrcpy/scrcpy_cli_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
 import '../core/storage/app_settings_store.dart';
@@ -107,6 +109,27 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
   }
+
+  Future<void> setAccentColor(AppAccentColor accentColor) async {
+    final current = state.value ?? const AppSettings();
+    final updated = current.copyWith(accentColor: accentColor);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setLanguage(AppLanguage language) async {
+    final current = state.value ?? const AppSettings();
+    final updated = current.copyWith(language: language);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setCloseBehavior(WindowCloseBehavior behavior) async {
+    final current = state.value ?? const AppSettings();
+    final updated = current.copyWith(closeBehavior: behavior);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
 }
 
 final appSettingsProvider =
@@ -164,6 +187,18 @@ final adbSocketClientProvider = Provider<AdbSocketClient>((ref) {
 
 final adbCliRunnerProvider = Provider<AdbCliRunner>((ref) {
   return AdbCliRunner(adbPathProvider: () => _resolveAdbExecutable(ref));
+});
+
+final deviceQuickActionsProvider = Provider<DeviceQuickActionsService>((ref) {
+  return DeviceQuickActionsService(ref.watch(adbSocketClientProvider));
+});
+
+final mirrorOverlayBridgeProvider = Provider<MirrorOverlayBridge>((ref) {
+  final bridge = MirrorOverlayBridge();
+  ref.onDispose(() {
+    bridge.dispose();
+  });
+  return bridge;
 });
 
 final mirrorDriverProvider = Provider<MirrorSessionDriver>((ref) {
