@@ -104,6 +104,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.47.5'
           channel: 'stable'
           architecture: 'x64'
           cache: true
@@ -188,8 +189,12 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.47.5'
           channel: 'stable'
           cache: true
+
+      - name: Enable macOS desktop support
+        run: flutter config --enable-macos-desktop
 
       - name: Cache locked scrcpy runtime
         uses: actions/cache@v4
