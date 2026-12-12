@@ -89,6 +89,24 @@
   - macOS：状态栏常驻托盘（`NSStatusItem`）、原生跟随投屏伴生栏与快捷操作。
   - Linux：AppIndicator 系统托盘与桌面通知集成。
 
+### 3.4 外网远程连接与远程配置中心（Remote Access & Cloud Config）
+
+面向「居家/出差远程调试公司真机」「团队共享测试机」「云端统一配置下发」场景，拆分为三阶渐进架构：
+
+1. **阶段 1：加密隧道远程 ADB Host（零自建服务器，最快落地）**
+   - **SSH 隧道内置管理**：在工作台配置远程宿主主机（SSH 地址 + 密钥/跳板机），自动建立本地加密端口转发（如 `ssh -N -L <localPort>:127.0.0.1:5037 user@remote`），让 `AdbSocketClient` 支持多 ADB Server 端点；远端宿主机插着的全部真机直接挂载进左侧设备树（标记 `Remote` 来源）。
+   - **虚拟局域网一键兼容**：无缝适配 Tailscale / ZeroTier / WireGuard 节点（直连 `100.x.y.z:5555` 或远端加密代理），个人跨网零额外服务器成本即可远控。
+   - **外网弱网自适应投屏档位**：自动识别远端连接并提供「外网省流低延迟」预设（如 `1024px · 2~4 Mbps · 30fps · H.265`），避免跨运营商丢包与上行带宽打满。
+2. **阶段 2：远程配置同步（Remote Profile & Config Sync）**
+   - 扩展现有自定义 `manifest.json` 能力，支持订阅远端配置源（HTTPS JSON / Git 仓库 / Gist / 内网配置中心）：
+     - 统一同步团队投屏预设、内部 `scrcpy` 镜像源、常用测试环境抓包代理模板、DeepLink 列表与快捷 Shell 命令片段。
+     - 支持只读订阅与本地覆盖（Local Override），新人装好 `fScrcpy` 导入一条配置 URL 即可开箱就绪。
+3. **阶段 3：自托管中继 / P2P 共享真机池（Cloud Device Farm）**
+   - **Host 共享模式**：插着手机的宿主机开启轻量中继 Agent（基于 TLS / WebSocket / QUIC 或 WebRTC DataChannel），生成带过期时间与权限粒度的临时访问 Token。
+   - **团队设备租约**：支持多人查看共享机架在线状态、一键独占/释放租约，配合弱网视频流控（WebRTC 拥塞控制 + NACK/FEC）实现高丢包外网下的稳定远控。
+
+> **安全红线**：绝对禁止将未鉴权的裸 ADB `5037` / `5555` 端口直接暴露到公网；所有跨外网连接必须强制经过 SSH 密钥、WireGuard、mTLS 或短期动态 Token 加密隧道。
+
 ---
 
 ## 四、落地优先级参考
@@ -96,6 +114,6 @@
 | 优先级 | 方向 | 价值与投入评估 |
 | :--- | :--- | :--- |
 | **P1（高价值 / 低耦合）** | AS ADB 版本对齐 + 开发者选项秒切矩阵 + 一键安全抓包代理（断开自动还原） | 研发每天都会用，纯 5037 协议即可实现，见效最快。 |
-| **P2（核心差异化）** | 顶层 Activity/Fragment 雷达 + 一键跳 AS 源码 + Manifest DeepLink 发射台 | 直接切中 Android 研发痛点，明显区别于常规投屏工具。 |
+| **P2（核心差异化）** | 顶层 Activity/Fragment 雷达 + 一键跳 AS 源码 + Manifest DeepLink 发射台 + **SSH/虚拟局域网远程 ADB Host & 远程配置 URL 订阅** | 直接切中研发与跨网调试痛点，改动可控且辨识度极高。 |
 | **P3（护城河建设）** | 轻量级 Android Studio Companion Plugin（本地 JSON-RPC 双向联动） | 建立完整 IDE 闭环，支持一键高帧投屏与 Attach Debugger。 |
-| **P4（进阶扩展）** | 时光机环形录屏、多机适配对比画布、macOS 原生伴生栏、Route B 同屏纹理渲染 | 视用户反馈与生态阶段逐步推进。 |
+| **P4（进阶扩展）** | 时光机环形录屏、多机适配对比画布、macOS 原生伴生栏、Route B 同屏纹理渲染、**自托管加密中继与团队共享真机池** | 视用户反馈与生态阶段逐步推进。 |
