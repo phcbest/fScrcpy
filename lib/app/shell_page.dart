@@ -372,10 +372,16 @@ class _DeviceSidebar extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.smartphone_rounded,
-                    color: colorScheme.primary,
-                    size: 22,
+                  Image.asset(
+                    'assets/icon/app_icon.png',
+                    width: 26,
+                    height: 26,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, _, _) => Icon(
+                      Icons.smartphone_rounded,
+                      color: colorScheme.primary,
+                      size: 22,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Text(

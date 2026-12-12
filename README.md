@@ -1,4 +1,8 @@
-# fScrcpy
+<p align="center">
+  <img src="assets/icon/app_icon.png" width="96" height="96" alt="fScrcpy icon" />
+</p>
+
+<h1 align="center">fScrcpy</h1>
 
 <p align="center">
   <strong>A modern Flutter desktop ADB workbench and scrcpy orchestrator for Windows, macOS, and Linux.</strong>

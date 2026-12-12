@@ -1,4 +1,8 @@
-# fScrcpy
+<p align="center">
+  <img src="assets/icon/app_icon.png" width="96" height="96" alt="fScrcpy 图标" />
+</p>
+
+<h1 align="center">fScrcpy</h1>
 
 <p align="center">
   <strong>基于 Flutter 构建的现代化跨平台桌面端 ADB 工具箱与 scrcpy 投屏编排工作台（支持 Windows / macOS / Linux）。</strong>
