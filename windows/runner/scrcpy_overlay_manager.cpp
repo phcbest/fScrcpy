@@ -51,8 +51,8 @@ constexpr std::array<ToolbarButtonDef, 12> kToolbarButtons = {{
     {"home", L"\xE80F", L"\u4E3B\u9875", L"Home", false, false},
     {"recent", L"\xE7C4", L"\u6700\u8FD1\u5E94\u7528", L"Recents", false,
      false},
-    {"volume_up", L"\xE995", L"\u97F3\u91CF +", L"Volume +", true, false},
-    {"volume_down", L"\xE993", L"\u97F3\u91CF -", L"Volume -", false, false},
+    {"volume_up", L"\xE710", L"\u97F3\u91CF +", L"Volume +", true, false},
+    {"volume_down", L"\xE738", L"\u97F3\u91CF -", L"Volume -", false, false},
     {"power", L"\xE7E8", L"\u7535\u6E90 / \u4EAE\u606F\u5C4F",
      L"Power / Wake", false, false},
     {"screenshot", L"\xE722", L"\u4E00\u952E\u622A\u56FE", L"Screenshot", true,
@@ -63,8 +63,8 @@ constexpr std::array<ToolbarButtonDef, 12> kToolbarButtons = {{
      false},
     {"toggle_topmost", L"\xE718", L"\u7A97\u53E3\u7F6E\u9876",
      L"Always on Top", false, false},
-    {"focus_main", L"\xE8A7", L"\u6253\u5F00 fScrcpy \u4E3B\u7A97\u53E3",
-     L"Open fScrcpy", true, false},
+    {"focus_main", L"\xE770", L"\u8FD4\u56DE fScrcpy \u63A7\u5236\u4E2D\u5FC3",
+     L"Open fScrcpy Control Center", true, false},
     {"stop", L"\xE711", L"\u505C\u6B62\u6295\u5C4F", L"Stop Mirroring", false,
      true},
 }};
@@ -534,6 +534,8 @@ struct ScrcpyOverlayManager::CompanionSession {
     const COLORREF icon_color = dark ? RGB(230, 235, 243) : RGB(38, 46, 58);
     const COLORREF hover_bg = dark ? RGB(47, 54, 68) : RGB(232, 238, 246);
     const COLORREF press_bg = dark ? RGB(60, 70, 88) : RGB(218, 227, 240);
+    const COLORREF rocker_bg = dark ? RGB(36, 42, 54) : RGB(239, 243, 249);
+    const COLORREF rocker_border = dark ? RGB(54, 62, 78) : RGB(218, 226, 236);
     const COLORREF accent_bg = dark ? RGB(37, 99, 235) : RGB(37, 99, 235);
     const COLORREF accent_fg = RGB(255, 255, 255);
     const COLORREF danger_bg = dark ? RGB(185, 28, 28) : RGB(220, 38, 38);
@@ -573,12 +575,50 @@ struct ScrcpyOverlayManager::CompanionSession {
     ::SetBkMode(mem_dc, TRANSPARENT);
 
     const int btn_radius = ScalePx(8, dpi);
+
+    // Draw a subtle unified volume-rocker capsule behind volume_up & volume_down.
+    int vol_up_idx = -1;
+    int vol_down_idx = -1;
+    for (size_t i = 0; i < button_rects.size(); ++i) {
+      if (std::string(kToolbarButtons[i].action) == "volume_up") {
+        vol_up_idx = static_cast<int>(i);
+      } else if (std::string(kToolbarButtons[i].action) == "volume_down") {
+        vol_down_idx = static_cast<int>(i);
+      }
+    }
+    if (vol_up_idx >= 0 && vol_down_idx >= 0) {
+      const RECT& r_up = button_rects[static_cast<size_t>(vol_up_idx)];
+      const RECT& r_down = button_rects[static_cast<size_t>(vol_down_idx)];
+      HBRUSH rocker_brush = ::CreateSolidBrush(rocker_bg);
+      HPEN rocker_pen = ::CreatePen(PS_SOLID, 1, rocker_border);
+      HGDIOBJ prev_b = ::SelectObject(mem_dc, rocker_brush);
+      HGDIOBJ prev_p = ::SelectObject(mem_dc, rocker_pen);
+      ::RoundRect(mem_dc, r_up.left, r_up.top, r_down.right, r_down.bottom,
+                  btn_radius, btn_radius);
+      ::SelectObject(mem_dc, prev_b);
+      ::SelectObject(mem_dc, prev_p);
+      ::DeleteObject(rocker_brush);
+      ::DeleteObject(rocker_pen);
+
+      // Subtle hairline divider between volume + and volume -
+      const int mid_y = (r_up.bottom + r_down.top) / 2;
+      const int inset = ScalePx(7, dpi);
+      HPEN mid_pen = ::CreatePen(PS_SOLID, 1, rocker_border);
+      prev_p = ::SelectObject(mem_dc, mid_pen);
+      ::MoveToEx(mem_dc, r_up.left + inset, mid_y, nullptr);
+      ::LineTo(mem_dc, r_up.right - inset, mid_y);
+      ::SelectObject(mem_dc, prev_p);
+      ::DeleteObject(mid_pen);
+    }
+
     for (size_t i = 0; i < button_rects.size(); ++i) {
       const auto& def = kToolbarButtons[i];
       RECT rc = button_rects[i];
       const int idx = static_cast<int>(i);
       const bool is_hovered = (idx == hovered_index);
       const bool is_pressed = (idx == pressed_index);
+      const bool is_vol_up = (std::string(def.action) == "volume_up");
+      const bool is_vol_down = (std::string(def.action) == "volume_down");
       const bool is_active_pin =
           (std::string(def.action) == "toggle_topmost" && always_on_top);
       const bool is_active_record =
@@ -611,12 +651,20 @@ struct ScrcpyOverlayManager::CompanionSession {
       }
 
       if (draw_pill) {
+        RECT pill_rc = rc;
+        if (is_vol_up || is_vol_down) {
+          const int pad = ScalePx(2, dpi);
+          pill_rc.left += pad;
+          pill_rc.right -= pad;
+          pill_rc.top += pad;
+          pill_rc.bottom -= pad;
+        }
         HBRUSH pill_brush = ::CreateSolidBrush(pill_color);
         HPEN pill_pen = ::CreatePen(PS_SOLID, 1, pill_color);
         HGDIOBJ prev_b = ::SelectObject(mem_dc, pill_brush);
         HGDIOBJ prev_p = ::SelectObject(mem_dc, pill_pen);
-        ::RoundRect(mem_dc, rc.left, rc.top, rc.right, rc.bottom, btn_radius,
-                    btn_radius);
+        ::RoundRect(mem_dc, pill_rc.left, pill_rc.top, pill_rc.right,
+                    pill_rc.bottom, btn_radius, btn_radius);
         ::SelectObject(mem_dc, prev_b);
         ::SelectObject(mem_dc, prev_p);
         ::DeleteObject(pill_brush);

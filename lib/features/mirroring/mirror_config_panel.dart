@@ -719,16 +719,14 @@ class _QuickRemoteBar extends StatelessWidget {
             onPressed: enabled ? onRecent : null,
           ),
           const SizedBox(width: 6),
-          _RemoteBtn(
-            icon: Icons.volume_up_outlined,
-            tooltip: s.actVolUp,
-            onPressed: enabled ? onVolumeUp : null,
+          _VolumeRockerControl(
+            enabled: enabled,
+            decreaseTooltip: s.actVolDown,
+            increaseTooltip: s.actVolUp,
+            onVolumeDown: onVolumeDown,
+            onVolumeUp: onVolumeUp,
           ),
-          _RemoteBtn(
-            icon: Icons.volume_down_outlined,
-            tooltip: s.actVolDown,
-            onPressed: enabled ? onVolumeDown : null,
-          ),
+          const SizedBox(width: 2),
           _RemoteBtn(
             icon: Icons.power_settings_new_rounded,
             tooltip: s.actPower,
@@ -823,6 +821,97 @@ class _QuickRemoteBar extends StatelessWidget {
         color: enabled ? colorScheme.error : null,
       ),
       label: Text(s.actRecordStart, style: const TextStyle(fontSize: 12)),
+    );
+  }
+}
+
+class _VolumeRockerControl extends StatelessWidget {
+  const _VolumeRockerControl({
+    required this.enabled,
+    required this.decreaseTooltip,
+    required this.increaseTooltip,
+    required this.onVolumeDown,
+    required this.onVolumeUp,
+  });
+
+  final bool enabled;
+  final String decreaseTooltip;
+  final String increaseTooltip;
+  final VoidCallback onVolumeDown;
+  final VoidCallback onVolumeUp;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final fg = enabled
+        ? colorScheme.onSurface
+        : colorScheme.onSurface.withValues(alpha: 0.38);
+    final mutedFg = enabled
+        ? colorScheme.onSurfaceVariant
+        : colorScheme.onSurface.withValues(alpha: 0.32);
+
+    return SizedBox(
+      height: 32,
+      child: Material(
+        color: colorScheme.surface.withValues(alpha: 0.72),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.85),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Tooltip(
+              message: decreaseTooltip,
+              child: InkWell(
+                onTap: enabled ? onVolumeDown : null,
+                child: SizedBox(
+                  width: 30,
+                  child: Center(
+                    child: Icon(Icons.remove_rounded, size: 16, color: fg),
+                  ),
+                ),
+              ),
+            ),
+            Center(
+              child: Container(
+                width: 1,
+                height: 16,
+                color: colorScheme.outlineVariant.withValues(alpha: 0.65),
+              ),
+            ),
+            SizedBox(
+              width: 24,
+              child: Center(
+                child: Icon(Icons.volume_mute_rounded, size: 15, color: mutedFg),
+              ),
+            ),
+            Center(
+              child: Container(
+                width: 1,
+                height: 16,
+                color: colorScheme.outlineVariant.withValues(alpha: 0.65),
+              ),
+            ),
+            Tooltip(
+              message: increaseTooltip,
+              child: InkWell(
+                onTap: enabled ? onVolumeUp : null,
+                child: SizedBox(
+                  width: 30,
+                  child: Center(
+                    child: Icon(Icons.add_rounded, size: 16, color: fg),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
