@@ -7,7 +7,9 @@ import '../../core/adb/models/adb_device.dart';
 import '../../core/binary/binary_info.dart';
 import '../../core/scrcpy/scrcpy_error_diagnoser.dart';
 import '../../core/scrcpy/scrcpy_launch_config.dart';
+import '../../core/storage/app_settings_store.dart';
 import 'mirror_session_notifier.dart';
+import 'screen_recording_notifier.dart';
 
 class MirrorConfigPanel extends ConsumerStatefulWidget {
   const MirrorConfigPanel({
@@ -96,6 +98,9 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
     final activeSession = notifier.activeSessionForSerial(widget.device.serial);
     final failedSession =
         notifier.latestFailedSessionForSerial(widget.device.serial);
+    final recordings = ref.watch(screenRecordingProvider);
+    final activeRecording = recordings[widget.device.serial];
+    final copyToClipboard = settings?.copyScreenshotToClipboard ?? false;
 
     final cap = widget.env?.scrcpyCapability ?? const ScrcpyCapability.unknown();
     final scrcpyReady = widget.env?.scrcpy.isAvailable ?? false;
@@ -217,13 +222,61 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                 return null;
               }),
               onScreenshot: () => _runQuickAction(s.actScreenshot, () async {
-                final savedPath = await ref
+                final curSettings =
+                    ref.read(appSettingsProvider).value ?? const AppSettings();
+                final result = await ref
                     .read(deviceQuickActionsProvider)
                     .captureScreenshot(
                       widget.device.serial,
                       widget.device.displayName,
+                      customDir: curSettings.captureSaveDir,
+                      copyToClipboard: curSettings.copyScreenshotToClipboard,
                     );
-                return s.screenshotSavedMsg(savedPath);
+                return s.screenshotSavedMsg(
+                  result.filePath,
+                  copied: result.copiedToClipboard,
+                );
+              }),
+              recordingRecord: activeRecording,
+              onToggleRecord: () => _runQuickAction(s.actRecordStart, () async {
+                final recNotifier = ref.read(screenRecordingProvider.notifier);
+                if (!recNotifier.isRecordingSerial(widget.device.serial)) {
+                  if (!scrcpyReady) {
+                    widget.onOpenSettings();
+                    return null;
+                  }
+                  final started = await recNotifier.startRecording(
+                    deviceSerial: widget.device.serial,
+                    deviceUid: widget.device.deviceUid,
+                    deviceName: widget.device.displayName,
+                  );
+                  return s.recordingStartedMsg(started.outputPath);
+                } else {
+                  final stopped =
+                      await recNotifier.stopRecording(widget.device.serial);
+                  if (stopped == null) return null;
+                  if (stopped.status == ScreenRecordingStatus.saved) {
+                    return s.recordingSavedMsg(stopped.outputPath);
+                  }
+                  if (stopped.status == ScreenRecordingStatus.failed) {
+                    return s.recordingFailedMsg(
+                      stopped.errorMessage ?? 'unknown error',
+                    );
+                  }
+                  return null;
+                }
+              }),
+              copyScreenshotToClipboard: copyToClipboard,
+              onToggleCopyClipboard: (val) => ref
+                  .read(appSettingsProvider.notifier)
+                  .setCopyScreenshotToClipboard(val),
+              onOpenCaptureDir: () => _runQuickAction(s.openFolderBtn, () async {
+                final curSettings =
+                    ref.read(appSettingsProvider).value ?? const AppSettings();
+                await ref
+                    .read(deviceQuickActionsProvider)
+                    .openCaptureDir(customDir: curSettings.captureSaveDir);
+                return null;
               }),
             ),
             const SizedBox(height: 12),
@@ -600,6 +653,11 @@ class _QuickRemoteBar extends StatelessWidget {
     required this.onPower,
     required this.onRotate,
     required this.onScreenshot,
+    required this.recordingRecord,
+    required this.onToggleRecord,
+    required this.copyScreenshotToClipboard,
+    required this.onToggleCopyClipboard,
+    required this.onOpenCaptureDir,
   });
 
   final bool enabled;
@@ -611,6 +669,11 @@ class _QuickRemoteBar extends StatelessWidget {
   final VoidCallback onPower;
   final VoidCallback onRotate;
   final VoidCallback onScreenshot;
+  final ScreenRecordingRecord? recordingRecord;
+  final VoidCallback onToggleRecord;
+  final bool copyScreenshotToClipboard;
+  final ValueChanged<bool> onToggleCopyClipboard;
+  final VoidCallback onOpenCaptureDir;
 
   @override
   Widget build(BuildContext context) {
@@ -687,8 +750,79 @@ class _QuickRemoteBar extends StatelessWidget {
             icon: const Icon(Icons.camera_alt_outlined, size: 15),
             label: Text(s.actScreenshot, style: const TextStyle(fontSize: 12)),
           ),
+          const SizedBox(width: 4),
+          _buildRecordButton(context, s, colorScheme),
+          const SizedBox(width: 4),
+          FilterChip(
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            avatar: Icon(
+              Icons.content_paste_rounded,
+              size: 14,
+              color: copyScreenshotToClipboard
+                  ? colorScheme.onSecondaryContainer
+                  : colorScheme.onSurfaceVariant,
+            ),
+            label: Text(
+              s.actCopyClipboardToggle,
+              style: const TextStyle(fontSize: 11.5),
+            ),
+            selected: copyScreenshotToClipboard,
+            onSelected: onToggleCopyClipboard,
+          ),
+          _RemoteBtn(
+            icon: Icons.folder_open_outlined,
+            tooltip: s.actOpenCaptureDir,
+            onPressed: onOpenCaptureDir,
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildRecordButton(
+    BuildContext context,
+    AppStrings s,
+    ColorScheme colorScheme,
+  ) {
+    final rec = recordingRecord;
+    final isRecording = rec?.status == ScreenRecordingStatus.recording;
+    final isStopping = rec?.status == ScreenRecordingStatus.stopping;
+
+    if (isRecording || isStopping) {
+      return FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: colorScheme.error,
+          foregroundColor: colorScheme.onError,
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        ),
+        onPressed: isStopping ? null : onToggleRecord,
+        icon: Icon(
+          isStopping ? Icons.hourglass_top_rounded : Icons.stop_circle_outlined,
+          size: 15,
+        ),
+        label: Text(
+          isStopping
+              ? s.actRecordStopping
+              : s.actRecordStop(rec!.formattedDuration),
+          style: const TextStyle(fontSize: 12),
+        ),
+      );
+    }
+
+    return FilledButton.tonalIcon(
+      style: FilledButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      onPressed: enabled ? onToggleRecord : null,
+      icon: Icon(
+        Icons.fiber_manual_record_rounded,
+        size: 14,
+        color: enabled ? colorScheme.error : null,
+      ),
+      label: Text(s.actRecordStart, style: const TextStyle(fontSize: 12)),
     );
   }
 }

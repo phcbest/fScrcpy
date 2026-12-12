@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_localizations.dart';
 import '../../app/app_typography.dart';
 import '../../app/providers.dart';
+import '../../core/adb/device_quick_actions.dart';
 import '../../core/binary/binary_info.dart';
 import '../../core/binary/runtime_manager.dart';
 import '../../core/binary/runtime_models.dart';
@@ -13,6 +14,7 @@ import 'runtime_updater_notifier.dart';
 
 enum SettingsSection {
   general,
+  capture,
   appearance,
   runtime,
   paths,
@@ -39,6 +41,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
   late final TextEditingController _scrcpyController;
   late final TextEditingController _mirrorController;
   late final TextEditingController _manifestController;
+  late final TextEditingController _captureDirController;
   bool _savingPaths = false;
 
   @override
@@ -53,6 +56,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
         TextEditingController(text: settings?.runtimeMirrorPrefix ?? '');
     _manifestController =
         TextEditingController(text: settings?.runtimeCustomManifestUrl ?? '');
+    _captureDirController =
+        TextEditingController(text: settings?.captureSaveDir ?? '');
   }
 
   @override
@@ -69,7 +74,42 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
     _scrcpyController.dispose();
     _mirrorController.dispose();
     _manifestController.dispose();
+    _captureDirController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickCaptureDirectory() async {
+    final current = _captureDirController.text.trim();
+    final dirPath = await getDirectoryPath(
+      initialDirectory: current.isNotEmpty
+          ? current
+          : DeviceQuickActionsService.defaultCaptureDirPath(),
+    );
+    if (dirPath == null || dirPath.trim().isEmpty) return;
+    _captureDirController.text = dirPath;
+    await ref.read(appSettingsProvider.notifier).setCaptureSaveDir(dirPath);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.of(context).saveDirSavedMsg),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _saveCaptureDirectory() async {
+    await ref
+        .read(appSettingsProvider.notifier)
+        .setCaptureSaveDir(_captureDirController.text);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.of(context).saveDirSavedMsg),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   Future<void> _saveCustomPaths() async {
@@ -175,6 +215,14 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                       ),
                       const SizedBox(height: 4),
                       _NavTile(
+                        icon: Icons.camera_alt_outlined,
+                        label: s.navCapture,
+                        selected: _section == SettingsSection.capture,
+                        onTap: () =>
+                            setState(() => _section = SettingsSection.capture),
+                      ),
+                      const SizedBox(height: 4),
+                      _NavTile(
                         icon: Icons.palette_outlined,
                         label: s.navAppearance,
                         selected: _section == SettingsSection.appearance,
@@ -214,6 +262,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                     child: switch (_section) {
                       SettingsSection.general =>
                         _buildGeneralSection(context, s, settings),
+                      SettingsSection.capture =>
+                        _buildCaptureSection(context, s, settings),
                       SettingsSection.appearance =>
                         _buildAppearanceSection(context, s, settings),
                       SettingsSection.runtime => _RuntimeUpdaterSection(
@@ -327,6 +377,179 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                 selected: settings.closeBehavior == WindowCloseBehavior.exit,
                 onTap: () =>
                     notifier.setCloseBehavior(WindowCloseBehavior.exit),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCaptureSection(
+    BuildContext context,
+    AppStrings s,
+    AppSettings settings,
+  ) {
+    final notifier = ref.read(appSettingsProvider.notifier);
+    final colorScheme = Theme.of(context).colorScheme;
+    final defaultDir = DeviceQuickActionsService.defaultCaptureDirPath();
+    final effectiveDir =
+        (settings.captureSaveDir != null && settings.captureSaveDir!.isNotEmpty)
+            ? settings.captureSaveDir!
+            : defaultDir;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SettingsGroupCard(
+          title: s.captureDirTitle,
+          description: s.captureDirDesc,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _captureDirController,
+                      decoration: InputDecoration(
+                        labelText: s.captureDirFieldLabel,
+                        hintText: defaultDir,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                        suffixIcon: _captureDirController.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: s.isEn ? 'Clear' : '清空',
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () {
+                                  _captureDirController.clear();
+                                  notifier.setCaptureSaveDir(null);
+                                  setState(() {});
+                                },
+                              ),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (_) => _saveCaptureDirectory(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: _pickCaptureDirectory,
+                    icon: const Icon(Icons.folder_open_rounded, size: 16),
+                    label: Text(s.browseFolderBtn),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: SelectableText(
+                  s.captureDirEffectiveHint(effectiveDir),
+                  style: AppTypography.mono(
+                    context,
+                    fontSize: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _saveCaptureDirectory,
+                    icon: const Icon(Icons.save_outlined, size: 16),
+                    label: Text(s.isEn ? 'Save Path' : '保存路径'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      _captureDirController.clear();
+                      notifier.setCaptureSaveDir(null);
+                      setState(() {});
+                    },
+                    icon: const Icon(Icons.restore_rounded, size: 16),
+                    label: Text(s.restoreDefaultPathBtn),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => ref
+                        .read(deviceQuickActionsProvider)
+                        .openCaptureDir(customDir: settings.captureSaveDir),
+                    icon: const Icon(Icons.launch_rounded, size: 16),
+                    label: Text(s.openFolderBtn),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SettingsGroupCard(
+          title: s.clipboardOptionTitle,
+          description: s.clipboardOptionDesc,
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(s.clipboardOptionTitle),
+            subtitle: Text(
+              s.isEn
+                  ? 'Windows supports universal CF_DIB + lossless PNG paste'
+                  : 'Windows 原生写入 CF_DIB + 无损 PNG 双格式，直接 Ctrl+V 粘贴',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            value: settings.copyScreenshotToClipboard,
+            onChanged: (v) => notifier.setCopyScreenshotToClipboard(v),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SettingsGroupCard(
+          title: s.recordingPrefsTitle,
+          description: s.recordingPrefsDesc,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    s.recordFormatLabel,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                  const SizedBox(width: 16),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'mp4', label: Text('MP4')),
+                      ButtonSegment(value: 'mkv', label: Text('MKV')),
+                    ],
+                    selected: <String>{
+                      settings.recordFormat == 'mkv' ? 'mkv' : 'mp4',
+                    },
+                    onSelectionChanged: (sel) {
+                      if (sel.isNotEmpty) {
+                        notifier.setRecordPreferences(recordFormat: sel.first);
+                      }
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.recordAudioToggleTitle),
+                subtitle: Text(
+                  s.recordAudioToggleDesc,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                value: settings.recordWithAudio,
+                onChanged: (v) =>
+                    notifier.setRecordPreferences(recordWithAudio: v),
               ),
             ],
           ),

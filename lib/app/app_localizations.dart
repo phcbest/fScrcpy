@@ -190,8 +190,27 @@ class AppStrings {
   String get actPower => isEn ? 'Power / Wake' : '电源 / 亮息屏';
   String get actRotate => isEn ? 'Rotate Screen' : '旋转屏幕';
   String get actScreenshot => isEn ? 'Screenshot' : '一键截图';
-  String screenshotSavedMsg(String path) =>
-      isEn ? 'Screenshot saved: $path' : '截图已保存: $path';
+  String get actRecordStart => isEn ? 'Record' : '开始录屏';
+  String actRecordStop(String duration) =>
+      isEn ? 'Stop ($duration)' : '停止录屏 ($duration)';
+  String get actRecordStopping => isEn ? 'Saving...' : '保存中...';
+  String get actCopyClipboardToggle => isEn ? 'Copy to Clipboard' : '截图到剪贴板';
+  String get actOpenCaptureDir =>
+      isEn ? 'Open capture folder' : '打开截图/录屏目录';
+  String screenshotSavedMsg(String path, {bool copied = false}) {
+    if (isEn) {
+      return copied
+          ? 'Screenshot copied to clipboard & saved: $path'
+          : 'Screenshot saved: $path';
+    }
+    return copied ? '截图已复制到剪贴板并保存: $path' : '截图已保存: $path';
+  }
+  String recordingStartedMsg(String path) =>
+      isEn ? 'Recording started: $path' : '已开始录屏，输出至: $path';
+  String recordingSavedMsg(String path) =>
+      isEn ? 'Recording saved: $path' : '录屏已保存: $path';
+  String recordingFailedMsg(String err) =>
+      isEn ? 'Recording failed: $err' : '录屏失败: $err';
   String actionFailedMsg(String label, Object e) =>
       isEn ? '$label failed: $e' : '$label 失败: $e';
   String get quickPresetsLabel => isEn ? 'Presets:' : '快捷预设:';
@@ -328,9 +347,39 @@ class AppStrings {
 
   // Settings Center
   String get navGeneral => isEn ? 'General & Window' : '通用与窗口';
+  String get navCapture => isEn ? 'Capture & Record' : '截图与录屏';
   String get navAppearance => isEn ? 'Appearance & Color' : '外观与配色';
   String get navRuntime => isEn ? 'Runtime & Updates' : '运行时与热升级';
   String get navPaths => isEn ? 'Custom Paths' : '自定义路径';
+
+  // Settings Center: Capture & Recording
+  String get captureDirTitle => isEn ? 'Capture Save Directory' : '截图与录屏保存路径';
+  String get captureDirDesc => isEn
+      ? 'Leave empty to follow the application installation directory (<InstallDir>/captures).'
+      : '留空默认跟随项目/应用安装目录下的 captures 文件夹，也可指定任意自定义目录。';
+  String get captureDirFieldLabel =>
+      isEn ? 'Custom save folder (blank = install directory)' : '自定义保存目录（留空则跟随安装路径）';
+  String captureDirEffectiveHint(String path) =>
+      isEn ? 'Active save path: $path' : '当前生效目录: $path';
+  String get browseFolderBtn => isEn ? 'Browse Folder...' : '选择文件夹...';
+  String get openFolderBtn => isEn ? 'Open Folder' : '打开目录';
+  String get restoreDefaultPathBtn => isEn ? 'Follow Install Dir' : '恢复跟随安装路径';
+  String get saveDirSavedMsg => isEn ? 'Capture save directory saved' : '保存路径已更新';
+  String get clipboardOptionTitle =>
+      isEn ? 'Copy Screenshot to Clipboard' : '截图自动复制到剪贴板';
+  String get clipboardOptionDesc => isEn
+      ? 'When enabled, capturing a screenshot saves the PNG file and copies the image directly to the system clipboard (Ctrl+V ready).'
+      : '开启后，每次截图在保存 PNG 文件的同时，会自动将图片写入系统剪贴板（可直接 Ctrl+V 粘贴到微信、飞书或文档）。';
+  String get recordingPrefsTitle => isEn ? 'Screen Recording Options' : '录屏参数设置';
+  String get recordingPrefsDesc => isEn
+      ? 'Uses headless scrcpy recording with graceful trailer finalization. Inherits the device bitrate, resolution, and FPS settings.'
+      : '基于 scrcpy 无窗口独立录屏并优雅封装落盘，无 3 分钟时长限制，自动沿用设备的分辨率、码率与帧率配置。';
+  String get recordAudioToggleTitle =>
+      isEn ? 'Record Device Audio (Android 11+)' : '同时录制设备音频（Android 11+）';
+  String get recordAudioToggleDesc => isEn
+      ? 'Disable if your device is below Android 11 or you only need silent video.'
+      : 'Android 10 及以下设备或仅需无声录屏时可关闭此项。';
+  String get recordFormatLabel => isEn ? 'Container Format' : '视频封装格式';
 
   String get languageSectionTitle => isEn ? 'Display Language' : '界面语言';
   String get languageSectionDesc => isEn

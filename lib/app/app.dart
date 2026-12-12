@@ -156,7 +156,11 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
   }
 
   Future<void> _cleanupBeforeExit() async {
-    // Gracefully stop managed scrcpy sessions without killing adb server.
+    // Gracefully finalize active recordings and stop managed scrcpy sessions
+    // without killing adb server.
+    try {
+      await ref.read(screenRecordingProvider.notifier).stopAllRecordings();
+    } catch (_) {}
     try {
       await ref.read(mirrorSessionsProvider.notifier).stopAllSessions();
     } catch (_) {}

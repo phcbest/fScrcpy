@@ -14,6 +14,7 @@ import '../core/scrcpy/scrcpy_launch_config.dart';
 import '../core/storage/app_settings_store.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/mirroring/mirror_session_notifier.dart';
+import '../features/mirroring/screen_recording_notifier.dart';
 import '../features/settings/runtime_updater_notifier.dart';
 
 final appSettingsStoreProvider = Provider<AppSettingsStore>((ref) {
@@ -130,6 +131,37 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
   }
+
+  Future<void> setCaptureSaveDir(String? dirPath) async {
+    final current = state.value ?? const AppSettings();
+    final trimmed = dirPath?.trim();
+    final updated = current.copyWith(
+      captureSaveDir: trimmed,
+      clearCaptureSaveDir: trimmed == null || trimmed.isEmpty,
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setCopyScreenshotToClipboard(bool enabled) async {
+    final current = state.value ?? const AppSettings();
+    final updated = current.copyWith(copyScreenshotToClipboard: enabled);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setRecordPreferences({
+    bool? recordWithAudio,
+    String? recordFormat,
+  }) async {
+    final current = state.value ?? const AppSettings();
+    final updated = current.copyWith(
+      recordWithAudio: recordWithAudio ?? current.recordWithAudio,
+      recordFormat: recordFormat ?? current.recordFormat,
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
 }
 
 final appSettingsProvider =
@@ -190,7 +222,11 @@ final adbCliRunnerProvider = Provider<AdbCliRunner>((ref) {
 });
 
 final deviceQuickActionsProvider = Provider<DeviceQuickActionsService>((ref) {
-  return DeviceQuickActionsService(ref.watch(adbSocketClientProvider));
+  final bridge = ref.watch(mirrorOverlayBridgeProvider);
+  return DeviceQuickActionsService(
+    ref.watch(adbSocketClientProvider),
+    nativeCopyImageToClipboard: bridge.copyImageToClipboard,
+  );
 });
 
 final mirrorOverlayBridgeProvider = Provider<MirrorOverlayBridge>((ref) {
@@ -222,6 +258,11 @@ final deviceRegistryProvider =
 final mirrorSessionsProvider =
     NotifierProvider<MirrorSessionNotifier, Map<String, MirrorSessionRecord>>(
   MirrorSessionNotifier.new,
+);
+
+final screenRecordingProvider =
+    NotifierProvider<ScreenRecordingNotifier, Map<String, ScreenRecordingRecord>>(
+  ScreenRecordingNotifier.new,
 );
 
 final runtimeUpdaterProvider =

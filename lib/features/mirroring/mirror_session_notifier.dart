@@ -10,6 +10,8 @@ import '../../core/scrcpy/mirror_overlay_bridge.dart';
 import '../../core/scrcpy/scrcpy_error_diagnoser.dart';
 import '../../core/scrcpy/scrcpy_launch_config.dart';
 import '../../core/scrcpy/window_bounds_tracker.dart';
+import '../../core/storage/app_settings_store.dart';
+import 'screen_recording_notifier.dart';
 
 /// Immutable record tracking one managed mirroring session and its rolling logs.
 class MirrorSessionRecord {
@@ -153,9 +155,46 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
           await actions.toggleRotation(serial);
           _appendSessionLog(session.sessionId, '[toolbar] 已切换屏幕方向');
         case 'screenshot':
-          final savedPath =
-              await actions.captureScreenshot(serial, session.deviceName);
-          _appendSessionLog(session.sessionId, '[toolbar] 截图已保存: $savedPath');
+          final settings =
+              ref.read(appSettingsProvider).value ?? const AppSettings();
+          final result = await actions.captureScreenshot(
+            serial,
+            session.deviceName,
+            customDir: settings.captureSaveDir,
+            copyToClipboard: settings.copyScreenshotToClipboard,
+          );
+          final clipNote =
+              result.copiedToClipboard ? '（已复制到剪贴板）' : '';
+          _appendSessionLog(
+            session.sessionId,
+            '[toolbar] 截图已保存$clipNote: ${result.filePath}',
+          );
+        case 'record':
+          final recNotifier = ref.read(screenRecordingProvider.notifier);
+          final wasRecording = recNotifier.isRecordingSerial(serial);
+          final rec = await recNotifier.toggleRecording(
+            deviceSerial: serial,
+            deviceUid: session.deviceUid,
+            deviceName: session.deviceName,
+          );
+          if (rec != null) {
+            if (!wasRecording && rec.isActive) {
+              _appendSessionLog(
+                session.sessionId,
+                '[toolbar] 开始录屏: ${rec.outputPath}',
+              );
+            } else if (rec.status == ScreenRecordingStatus.saved) {
+              _appendSessionLog(
+                session.sessionId,
+                '[toolbar] 录屏已保存: ${rec.outputPath}',
+              );
+            } else if (rec.status == ScreenRecordingStatus.failed) {
+              _appendSessionLog(
+                session.sessionId,
+                '[toolbar] 录屏失败: ${rec.errorMessage ?? "unknown error"}',
+              );
+            }
+          }
         case 'focus_main':
           ref.read(deviceRegistryProvider.notifier).selectDevice(serial);
         case 'stop':
@@ -371,6 +410,9 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
 
     if (event.state == MirrorSessionState.running && event.pid != null) {
       if (_attachedOverlaySessions.add(event.sessionId)) {
+        final isRec = ref
+            .read(screenRecordingProvider.notifier)
+            .isRecordingSerial(current.deviceSerial);
         unawaited(
           ref.read(mirrorOverlayBridgeProvider).attachSession(
                 sessionId: event.sessionId,
@@ -378,6 +420,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
                 alwaysOnTop: current.config.alwaysOnTop,
                 isDark: _resolveCurrentIsDark(),
                 showToolbar: current.config.showSideToolbar,
+                isRecording: isRec,
               ),
         );
       }

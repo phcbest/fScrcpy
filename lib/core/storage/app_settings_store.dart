@@ -66,6 +66,10 @@ class AppSettings {
     this.customScrcpyPath,
     this.runtimeMirrorPrefix,
     this.runtimeCustomManifestUrl,
+    this.captureSaveDir,
+    this.copyScreenshotToClipboard = false,
+    this.recordWithAudio = true,
+    this.recordFormat = 'mp4',
     this.deviceAliases = const {},
     this.deviceMirrorConfigs = const {},
     this.themeMode = ThemeMode.system,
@@ -78,6 +82,10 @@ class AppSettings {
   final String? customScrcpyPath;
   final String? runtimeMirrorPrefix;
   final String? runtimeCustomManifestUrl;
+  final String? captureSaveDir;
+  final bool copyScreenshotToClipboard;
+  final bool recordWithAudio;
+  final String recordFormat;
   final Map<String, String> deviceAliases;
   final Map<String, ScrcpyLaunchConfig> deviceMirrorConfigs;
   final ThemeMode themeMode;
@@ -98,6 +106,11 @@ class AppSettings {
     bool clearRuntimeMirrorPrefix = false,
     String? runtimeCustomManifestUrl,
     bool clearRuntimeCustomManifestUrl = false,
+    String? captureSaveDir,
+    bool clearCaptureSaveDir = false,
+    bool? copyScreenshotToClipboard,
+    bool? recordWithAudio,
+    String? recordFormat,
     Map<String, String>? deviceAliases,
     Map<String, ScrcpyLaunchConfig>? deviceMirrorConfigs,
     ThemeMode? themeMode,
@@ -117,6 +130,12 @@ class AppSettings {
       runtimeCustomManifestUrl: clearRuntimeCustomManifestUrl
           ? null
           : (runtimeCustomManifestUrl ?? this.runtimeCustomManifestUrl),
+      captureSaveDir:
+          clearCaptureSaveDir ? null : (captureSaveDir ?? this.captureSaveDir),
+      copyScreenshotToClipboard:
+          copyScreenshotToClipboard ?? this.copyScreenshotToClipboard,
+      recordWithAudio: recordWithAudio ?? this.recordWithAudio,
+      recordFormat: recordFormat ?? this.recordFormat,
       deviceAliases: deviceAliases ?? this.deviceAliases,
       deviceMirrorConfigs: deviceMirrorConfigs ?? this.deviceMirrorConfigs,
       themeMode: themeMode ?? this.themeMode,
@@ -132,6 +151,10 @@ class AppSettings {
       'customScrcpyPath': customScrcpyPath,
       'runtimeMirrorPrefix': runtimeMirrorPrefix,
       'runtimeCustomManifestUrl': runtimeCustomManifestUrl,
+      'captureSaveDir': captureSaveDir,
+      'copyScreenshotToClipboard': copyScreenshotToClipboard,
+      'recordWithAudio': recordWithAudio,
+      'recordFormat': recordFormat,
       'deviceAliases': deviceAliases,
       'deviceMirrorConfigs': deviceMirrorConfigs.map(
         (key, value) => MapEntry(key, value.toJson()),
@@ -185,11 +208,20 @@ class AppSettings {
       return (s == null || s.isEmpty) ? null : s;
     }
 
+    final rawRecordFormat = json['recordFormat']?.toString().toLowerCase();
+    final recordFormat = rawRecordFormat == 'mkv' ? 'mkv' : 'mp4';
+
     return AppSettings(
       customAdbPath: cleanStr(json['customAdbPath']),
       customScrcpyPath: cleanStr(json['customScrcpyPath']),
       runtimeMirrorPrefix: cleanStr(json['runtimeMirrorPrefix']),
       runtimeCustomManifestUrl: cleanStr(json['runtimeCustomManifestUrl']),
+      captureSaveDir: cleanStr(json['captureSaveDir']),
+      copyScreenshotToClipboard: json['copyScreenshotToClipboard'] == true,
+      recordWithAudio: json['recordWithAudio'] is bool
+          ? json['recordWithAudio'] as bool
+          : true,
+      recordFormat: recordFormat,
       deviceAliases: Map<String, String>.unmodifiable(aliases),
       deviceMirrorConfigs:
           Map<String, ScrcpyLaunchConfig>.unmodifiable(mirrorConfigs),
