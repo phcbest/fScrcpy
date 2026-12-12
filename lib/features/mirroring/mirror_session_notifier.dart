@@ -149,6 +149,8 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
           await actions.pressHome(serial);
         case 'recent':
           await actions.pressRecent(serial);
+        case 'notifications':
+          await actions.expandNotifications(serial);
         case 'volume_up':
           await actions.volumeUp(serial);
         case 'volume_down':
@@ -159,37 +161,20 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
           await actions.toggleRotation(serial);
           _appendSessionLog(session.sessionId, '[toolbar] 已切换屏幕方向');
         case 'screenshot':
-          final bridge = ref.read(mirrorOverlayBridgeProvider);
-          try {
-            final settings =
-                ref.read(appSettingsProvider).value ?? const AppSettings();
-            final result = await actions.captureScreenshot(
-              serial,
-              session.deviceName,
-              customDir: settings.captureSaveDir,
-              copyToClipboard: settings.copyScreenshotToClipboard,
-            );
-            unawaited(
-              bridge.triggerScreenshotFeedback(
-                sessionId: session.sessionId,
-                phase: 'success',
-              ),
-            );
-            final clipNote =
-                result.copiedToClipboard ? '（已复制到剪贴板）' : '';
-            _appendSessionLog(
-              session.sessionId,
-              '[toolbar] 截图已保存$clipNote: ${result.filePath}',
-            );
-          } catch (_) {
-            unawaited(
-              bridge.triggerScreenshotFeedback(
-                sessionId: session.sessionId,
-                phase: 'error',
-              ),
-            );
-            rethrow;
-          }
+          final settings =
+              ref.read(appSettingsProvider).value ?? const AppSettings();
+          final result = await actions.captureScreenshot(
+            serial,
+            session.deviceName,
+            customDir: settings.captureSaveDir,
+            copyToClipboard: settings.copyScreenshotToClipboard,
+          );
+          final clipNote =
+              result.copiedToClipboard ? '（已复制到剪贴板）' : '';
+          _appendSessionLog(
+            session.sessionId,
+            '[toolbar] 截图已保存$clipNote: ${result.filePath}',
+          );
         case 'record':
           final recNotifier = ref.read(screenRecordingProvider.notifier);
           final wasRecording = recNotifier.isRecordingSerial(serial);
@@ -295,11 +280,15 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
         ? '${device.displayName} · ${config.startApp.trim()}'
         : '${device.displayName} (${device.transportType.label})';
 
+    final mouseBindPreset =
+        ref.read(appSettingsProvider).value?.mouseBindPreset ??
+            ScrcpyMouseBindPreset.standard;
     final args = ScrcpyArgsBuilder.build(
       config: config,
       serial: device.serial,
       windowTitle: windowTitle,
       capability: capability,
+      mouseBindPreset: mouseBindPreset,
       suggestedAutoWindowHeight: _computeAutoWindowHeight(),
     );
 
@@ -471,6 +460,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
                 showToolbar: current.config.showSideToolbar,
                 isRecording: isRec,
                 isScreenOff: current.isScreenOff,
+                autoHideOnTopEdge: current.config.autoHideOnTopEdge,
               ),
         );
       }
@@ -525,6 +515,10 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     final bounds =
         WindowBoundsTracker.instance.queryWindowBoundsForPid(session.pid!);
     if (bounds == null || !bounds.isValid) return;
+
+    // Never persist offscreen coordinates while the window is tucked away
+    // via QQ-style top-edge auto-hide.
+    if (bounds.y < -40) return;
 
     _lastObservedBounds[sessionId] = bounds;
     final prevPersisted = _lastPersistedBounds[sessionId];

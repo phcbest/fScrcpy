@@ -43,6 +43,15 @@ class DeviceQuickActionsService {
   Future<void> volumeDown(String serial) => sendKeyEvent(serial, 25);
   Future<void> pressPower(String serial) => sendKeyEvent(serial, 26);
 
+  /// Expands the Android notification shade via `cmd statusbar`.
+  Future<void> expandNotifications(String serial) async {
+    await _adbClient.shell(
+      serial,
+      'cmd statusbar expand-notifications || service call statusbar 1',
+      timeout: const Duration(seconds: 5),
+    );
+  }
+
   /// Toggles orientation between portrait (0) and landscape (1).
   Future<void> toggleRotation(String serial) async {
     final currentRaw = await _adbClient.shell(
