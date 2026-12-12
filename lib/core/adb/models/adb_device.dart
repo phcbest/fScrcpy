@@ -51,6 +51,27 @@ enum DeviceTransportType {
   }
 }
 
+/// Finer-grained channel subtype so USB, direct TCP/IP, and mDNS TLS links
+/// under the same physical device are clearly distinguishable in tree view.
+enum DeviceConnectionKind {
+  usb('USB'),
+  wifiIp('Wi-Fi IP'),
+  wifiTls('Wi-Fi TLS');
+
+  const DeviceConnectionKind(this.tag);
+  final String tag;
+
+  static DeviceConnectionKind inferFromSerial(String serial) {
+    if (serial.contains('_adb-tls-connect._tcp')) {
+      return DeviceConnectionKind.wifiTls;
+    }
+    if (serial.contains(':')) {
+      return DeviceConnectionKind.wifiIp;
+    }
+    return DeviceConnectionKind.usb;
+  }
+}
+
 /// Raw device record streamed directly from ADB `host:track-devices-l`.
 class AdbDeviceRaw {
   const AdbDeviceRaw({
@@ -126,6 +147,19 @@ class ManagedDevice {
   String get serial => raw.serial;
   DeviceConnectionState get state => raw.state;
   DeviceTransportType get transportType => raw.transportType;
+  DeviceConnectionKind get connectionKind =>
+      DeviceConnectionKind.inferFromSerial(serial);
+
+  /// Compact endpoint label for tree rows (keeps full serial in tooltips).
+  String get shortEndpointLabel {
+    if (connectionKind == DeviceConnectionKind.wifiTls) {
+      final dotIdx = serial.indexOf('._adb-tls-connect');
+      if (dotIdx > 0) {
+        return '${serial.substring(0, dotIdx)} (mDNS)';
+      }
+    }
+    return serial;
+  }
 
   String get displayName {
     final trimmedAlias = alias?.trim();
@@ -162,5 +196,58 @@ class ManagedDevice {
       detailsError:
           clearDetailsError ? null : (detailsError ?? this.detailsError),
     );
+  }
+}
+
+/// Physical Android device grouping one or more active ADB transport channels
+/// sharing the same normalized hardware [deviceUid] (`ro.serialno`).
+class DeviceGroup {
+  const DeviceGroup({
+    required this.deviceUid,
+    required this.connections,
+  });
+
+  final String deviceUid;
+  final List<ManagedDevice> connections;
+
+  bool get hasMultipleConnections => connections.length > 1;
+  bool get hasAnyReady => connections.any((c) => c.state.isReady);
+
+  /// Preferred representative device (USB > ready Wi-Fi > first available).
+  ManagedDevice get primaryDevice {
+    for (final c in connections) {
+      if (c.state.isReady && c.transportType == DeviceTransportType.usb) {
+        return c;
+      }
+    }
+    for (final c in connections) {
+      if (c.state.isReady) return c;
+    }
+    return connections.first;
+  }
+
+  /// Active connection matching [selectedSerial], falling back to [primaryDevice].
+  ManagedDevice activeConnectionFor(String? selectedSerial) {
+    if (selectedSerial != null) {
+      for (final c in connections) {
+        if (c.serial == selectedSerial) return c;
+      }
+    }
+    return primaryDevice;
+  }
+
+  bool containsSerial(String? serial) {
+    if (serial == null) return false;
+    return connections.any((c) => c.serial == serial);
+  }
+
+  String get displayName => primaryDevice.displayName;
+
+  int? get batteryLevel {
+    for (final c in connections) {
+      final level = c.details?.batteryLevel;
+      if (level != null) return level;
+    }
+    return null;
   }
 }

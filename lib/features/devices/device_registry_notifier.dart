@@ -31,6 +31,46 @@ class DeviceRegistryState {
     return devices.first;
   }
 
+  /// Groups active ADB transports by normalized hardware [ManagedDevice.deviceUid]
+  /// so a single phone connected via multiple links (e.g. USB + Wi-Fi, or
+  /// Wi-Fi IP + mDNS TLS) renders cleanly as one expandable device tree.
+  List<DeviceGroup> get deviceGroups {
+    if (devices.isEmpty) return const <DeviceGroup>[];
+    final grouped = <String, List<ManagedDevice>>{};
+    final order = <String>[];
+    for (final d in devices) {
+      final list = grouped.putIfAbsent(d.deviceUid, () {
+        order.add(d.deviceUid);
+        return <ManagedDevice>[];
+      });
+      list.add(d);
+    }
+
+    int connectionPriority(ManagedDevice d) {
+      final readyBias = d.state.isReady ? 0 : 10;
+      final kindBias = switch (d.connectionKind) {
+        DeviceConnectionKind.usb => 0,
+        DeviceConnectionKind.wifiIp => 1,
+        DeviceConnectionKind.wifiTls => 2,
+      };
+      return readyBias + kindBias;
+    }
+
+    return order.map((uid) {
+      final list = grouped[uid]!;
+      list.sort((a, b) => connectionPriority(a).compareTo(connectionPriority(b)));
+      return DeviceGroup(
+        deviceUid: uid,
+        connections: List<ManagedDevice>.unmodifiable(list),
+      );
+    }).toList(growable: false);
+  }
+
+  int get totalPhysicalDeviceCount => deviceGroups.length;
+
+  int get onlinePhysicalDeviceCount =>
+      deviceGroups.where((g) => g.hasAnyReady).length;
+
   DeviceRegistryState copyWith({
     AdbTrackerStatus? trackerStatus,
     List<ManagedDevice>? devices,
@@ -55,6 +95,7 @@ class DeviceRegistryState {
 class DeviceRegistryNotifier extends Notifier<DeviceRegistryState> {
   StreamSubscription<AdbTrackerEvent>? _trackerSub;
   final Set<String> _inspectingSerials = <String>{};
+  final Set<String> _dismissedOfflineSerials = <String>{};
   int _generation = 0;
 
   @override
@@ -64,6 +105,7 @@ class DeviceRegistryNotifier extends Notifier<DeviceRegistryState> {
       unawaited(_trackerSub?.cancel());
       _trackerSub = null;
       _inspectingSerials.clear();
+      _dismissedOfflineSerials.clear();
     });
 
     // Re-apply saved aliases immediately when user renames a device.
@@ -111,6 +153,36 @@ class DeviceRegistryNotifier extends Notifier<DeviceRegistryState> {
     return client.disconnectWireless(address);
   }
 
+  /// Removes an offline/unavailable device from the sidebar.
+  ///
+  /// For Wi-Fi transports, also sends `adb disconnect` so the stale entry is
+  /// purged from the ADB server rather than merely hidden locally.
+  Future<void> removeOfflineDevice(ManagedDevice device) async {
+    final serial = device.serial;
+    _dismissedOfflineSerials.add(serial);
+
+    final remaining = state.devices
+        .where((d) => d.serial != serial)
+        .toList(growable: false);
+    String? nextSelected = state.selectedSerial;
+    if (nextSelected == serial) {
+      nextSelected = remaining.isEmpty ? null : remaining.first.serial;
+    }
+    state = state.copyWith(
+      devices: List<ManagedDevice>.unmodifiable(remaining),
+      selectedSerial: nextSelected,
+      clearSelectedSerial: nextSelected == null,
+    );
+
+    if (device.transportType == DeviceTransportType.wifi) {
+      try {
+        await disconnectWireless(serial);
+      } catch (_) {
+        // Entry is already dismissed locally even if adb already purged it.
+      }
+    }
+  }
+
   void _startTracking() {
     _generation++;
     final currentGen = _generation;
@@ -142,8 +214,20 @@ class DeviceRegistryNotifier extends Notifier<DeviceRegistryState> {
 
     final nextDevices = <ManagedDevice>[];
     final toInspect = <String>[];
+    final reportedSerials = <String>{
+      for (final raw in event.devices) raw.serial,
+    };
+    _dismissedOfflineSerials.removeWhere(
+      (serial) => !reportedSerials.contains(serial),
+    );
 
     for (final raw in event.devices) {
+      if (raw.state.isReady) {
+        _dismissedOfflineSerials.remove(raw.serial);
+      } else if (_dismissedOfflineSerials.contains(raw.serial)) {
+        continue;
+      }
+
       final prev = existingBySerial[raw.serial];
       final wasReady = prev?.state.isReady ?? false;
       final nowReady = raw.state.isReady;

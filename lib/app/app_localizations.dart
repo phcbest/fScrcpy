@@ -95,6 +95,40 @@ class AppStrings {
   String get mirroringBadge => isEn ? 'Live' : '投屏中';
   String get switchToWifi => isEn ? 'Switch to Wi-Fi' : '切无线';
   String get disconnectWifi => isEn ? 'Disconnect' : '断开无线';
+  String connectionCountBadge(int count) => isEn ? '$count links' : '$count 路';
+  String get disconnectChannelTip =>
+      isEn ? 'Disconnect this Wi-Fi channel' : '断开此无线通道';
+  String get removeOfflineDevice =>
+      isEn ? 'Remove Offline Device' : '删除下线设备';
+  String removedOfflineDeviceMsg(String name) =>
+      isEn ? 'Removed offline device: $name' : '已删除下线设备: $name';
+  String get copyDeviceSerial => isEn ? 'Copy Device ID' : '复制设备标识';
+  String get expandConnectionsTip =>
+      isEn ? 'Expand / collapse connections' : '展开 / 收起连接通道';
+  String get autoDiscoveredBadge => isEn ? 'Auto-discovered' : '自动发现';
+  String connectionKindTag(DeviceConnectionKind kind) => switch (kind) {
+        DeviceConnectionKind.usb => 'USB',
+        DeviceConnectionKind.wifiIp => isEn ? 'Wi-Fi IP' : 'IP 直连',
+        DeviceConnectionKind.wifiTls => isEn ? 'Auto mDNS' : '自动发现',
+      };
+  String connectionEndpointSummary(ManagedDevice device) {
+    if (!device.state.isReady) return device.state.label;
+    if (device.connectionKind == DeviceConnectionKind.wifiTls) {
+      return isEn ? 'Auto-discovered (mDNS TLS)' : '无线调试自动发现 (mDNS)';
+    }
+    return device.serial;
+  }
+  String connectionTooltip(ManagedDevice device) => switch (device.connectionKind) {
+        DeviceConnectionKind.wifiTls => isEn
+            ? 'Auto-discovered via Android Wireless Debugging (mDNS TLS)\nADB ID: ${device.serial}'
+            : '系统自动扫描发现的 Android 无线调试通道（mDNS TLS）\n原始标识: ${device.serial}',
+        DeviceConnectionKind.wifiIp => isEn
+            ? 'Direct TCP/IP wireless connection\nAddress: ${device.serial}'
+            : '手动 IP:端口 无线连接通道\n地址: ${device.serial}',
+        DeviceConnectionKind.usb => isEn
+            ? 'Direct USB cable connection\nSerial: ${device.serial}'
+            : 'USB 数据线直连\n序列号: ${device.serial}',
+      };
   String get renameDeviceTip => isEn ? 'Rename device alias' : '重命名设备别名';
   String get refreshDeviceTip => isEn ? 'Refresh device details' : '刷新设备信息';
   String get renameDialogTitle => isEn ? 'Set Device Alias' : '设置设备别名';
@@ -188,8 +222,18 @@ class AppStrings {
   String get actVolUp => isEn ? 'Volume +' : '音量 +';
   String get actVolDown => isEn ? 'Volume -' : '音量 -';
   String get actPower => isEn ? 'Power / Wake' : '电源 / 亮息屏';
+  String get actScreenOff => isEn ? 'Screen Off' : '熄屏投屏';
+  String get actScreenOffTip => isEn
+      ? 'Turn phone screen off while keeping mirroring active'
+      : '熄屏投屏（仅关手机屏幕，保持电脑投屏画面）';
+  String get actScreenOnTip => isEn
+      ? 'Phone screen is off · Click to wake phone display'
+      : '手机已熄屏 · 点击点亮手机屏幕';
   String get actRotate => isEn ? 'Rotate Screen' : '旋转屏幕';
   String get actScreenshot => isEn ? 'Screenshot' : '一键截图';
+  String get actScreenshotCapturing => isEn ? 'Capturing...' : '截图中...';
+  String get actScreenshotSaved => isEn ? 'Saved' : '已截图';
+  String get actScreenshotCopied => isEn ? 'Copied' : '已复制';
   String get actRecordStart => isEn ? 'Record' : '开始录屏';
   String actRecordStop(String duration) =>
       isEn ? 'Stop ($duration)' : '停止录屏 ($duration)';
@@ -355,15 +399,16 @@ class AppStrings {
   // Settings Center: Capture & Recording
   String get captureDirTitle => isEn ? 'Capture Save Directory' : '截图与录屏保存路径';
   String get captureDirDesc => isEn
-      ? 'Leave empty to follow the application installation directory (<InstallDir>/captures).'
-      : '留空默认跟随项目/应用安装目录下的 captures 文件夹，也可指定任意自定义目录。';
+      ? 'Leave empty to save into the Desktop/fScrcpy folder with formatted timestamps (YYYY-MM-DD_HH-mm-ss).'
+      : '留空默认保存到桌面的 fScrcpy 文件夹（Desktop/fScrcpy），文件自动带格式化时间戳，也可自定义目录。';
   String get captureDirFieldLabel =>
-      isEn ? 'Custom save folder (blank = install directory)' : '自定义保存目录（留空则跟随安装路径）';
+      isEn ? 'Custom save folder (blank = Desktop/fScrcpy)' : '自定义保存目录（留空则默认桌面 fScrcpy 文件夹）';
   String captureDirEffectiveHint(String path) =>
       isEn ? 'Active save path: $path' : '当前生效目录: $path';
   String get browseFolderBtn => isEn ? 'Browse Folder...' : '选择文件夹...';
   String get openFolderBtn => isEn ? 'Open Folder' : '打开目录';
-  String get restoreDefaultPathBtn => isEn ? 'Follow Install Dir' : '恢复跟随安装路径';
+  String get restoreDefaultPathBtn =>
+      isEn ? 'Default (Desktop)' : '恢复默认（桌面）';
   String get saveDirSavedMsg => isEn ? 'Capture save directory saved' : '保存路径已更新';
   String get clipboardOptionTitle =>
       isEn ? 'Copy Screenshot to Clipboard' : '截图自动复制到剪贴板';

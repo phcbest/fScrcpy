@@ -229,6 +229,8 @@ class _ShellPageState extends ConsumerState<ShellPage>
                         .selectDevice(serial);
                   },
                   onToggleMirrorDevice: _toggleMirrorForDevice,
+                  onDisconnectWireless: _disconnectWireless,
+                  onRemoveOfflineDevice: _removeOfflineDevice,
                   onOpenWireless: _openWirelessConnect,
                   onOpenSettings: () => _openSettings(SettingsSection.general),
                   onReconnect: () => ref
@@ -430,9 +432,23 @@ class _ShellPageState extends ConsumerState<ShellPage>
       );
     }
   }
+
+  Future<void> _removeOfflineDevice(ManagedDevice device) async {
+    final s = AppStrings.of(context);
+    await ref
+        .read(deviceRegistryProvider.notifier)
+        .removeOfflineDevice(device);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(s.removedOfflineDeviceMsg(device.displayName)),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
 }
 
-class _DeviceSidebar extends StatelessWidget {
+class _DeviceSidebar extends StatefulWidget {
   const _DeviceSidebar({
     required this.registry,
     required this.env,
@@ -440,6 +456,8 @@ class _DeviceSidebar extends StatelessWidget {
     required this.settingsSelected,
     required this.onSelectDevice,
     required this.onToggleMirrorDevice,
+    required this.onDisconnectWireless,
+    required this.onRemoveOfflineDevice,
     required this.onOpenWireless,
     required this.onOpenSettings,
     required this.onReconnect,
@@ -451,19 +469,165 @@ class _DeviceSidebar extends StatelessWidget {
   final bool settingsSelected;
   final ValueChanged<String> onSelectDevice;
   final ValueChanged<ManagedDevice> onToggleMirrorDevice;
+  final ValueChanged<String> onDisconnectWireless;
+  final ValueChanged<ManagedDevice> onRemoveOfflineDevice;
   final VoidCallback onOpenWireless;
   final VoidCallback onOpenSettings;
   final VoidCallback onReconnect;
 
   @override
+  State<_DeviceSidebar> createState() => _DeviceSidebarState();
+}
+
+class _DeviceSidebarState extends State<_DeviceSidebar> {
+  final Set<String> _collapsedGroupUids = <String>{};
+
+  void _toggleGroupExpanded(String deviceUid) {
+    setState(() {
+      if (!_collapsedGroupUids.remove(deviceUid)) {
+        _collapsedGroupUids.add(deviceUid);
+      }
+    });
+  }
+
+  Future<void> _showDeviceContextMenu(
+    BuildContext context,
+    Offset globalPosition,
+    ManagedDevice device,
+  ) async {
+    final s = AppStrings.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final isMirroring = widget.activeMirrorSerials.contains(device.serial);
+    final isOffline = !device.state.isReady;
+    final isWifi = device.transportType == DeviceTransportType.wifi;
+
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+
+    final items = <PopupMenuEntry<String>>[
+      if (device.state.isReady)
+        PopupMenuItem<String>(
+          value: 'mirror',
+          height: 36,
+          child: Row(
+            children: [
+              Icon(
+                isMirroring
+                    ? Icons.stop_circle_outlined
+                    : Icons.play_circle_outline_rounded,
+                size: 16,
+                color: isMirroring ? colorScheme.error : colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Text(isMirroring ? s.stopCast : s.oneClickCast),
+            ],
+          ),
+        ),
+      PopupMenuItem<String>(
+        value: 'copy_serial',
+        height: 36,
+        child: Row(
+          children: [
+            Icon(
+              Icons.copy_rounded,
+              size: 15,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Text(s.copyDeviceSerial),
+          ],
+        ),
+      ),
+      if (isWifi && device.state.isReady)
+        PopupMenuItem<String>(
+          value: 'disconnect',
+          height: 36,
+          child: Row(
+            children: [
+              Icon(
+                Icons.link_off_rounded,
+                size: 16,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Text(s.disconnectWifi),
+            ],
+          ),
+        ),
+      if (isOffline) ...[
+        const PopupMenuDivider(height: 6),
+        PopupMenuItem<String>(
+          value: 'remove_offline',
+          height: 36,
+          child: Row(
+            children: [
+              Icon(
+                Icons.delete_outline_rounded,
+                size: 16,
+                color: colorScheme.error,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                s.removeOfflineDevice,
+                style: TextStyle(
+                  color: colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ];
+
+    final chosen = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 0, 0),
+        Offset.zero & overlay.size,
+      ),
+      items: items,
+    );
+    if (!context.mounted || chosen == null) return;
+
+    switch (chosen) {
+      case 'mirror':
+        widget.onToggleMirrorDevice(device);
+      case 'copy_serial':
+        await Clipboard.setData(ClipboardData(text: device.serial));
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(s.copiedFeedback(s.copyDeviceSerial, device.serial)),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      case 'disconnect':
+        widget.onDisconnectWireless(device.serial);
+      case 'remove_offline':
+        widget.onRemoveOfflineDevice(device);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final registry = widget.registry;
+    final env = widget.env;
+    final activeMirrorSerials = widget.activeMirrorSerials;
+    final settingsSelected = widget.settingsSelected;
+    final groups = registry.deviceGroups;
+
     final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final trackerConnected =
         registry.trackerStatus == AdbTrackerStatus.connected;
+    final headerCount = groups.length == registry.devices.length
+        ? '${groups.length}'
+        : '${groups.length} · ${s.connectionCountBadge(registry.devices.length)}';
 
     return SizedBox(
-      width: 280,
+      width: 284,
       child: Material(
         color: colorScheme.surfaceContainerLow,
         child: Column(
@@ -497,7 +661,7 @@ class _DeviceSidebar extends StatelessWidget {
                         : (registry.errorMessage ?? s.adbBadgeConnectingTip),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(999),
-                      onTap: onReconnect,
+                      onTap: widget.onReconnect,
                       child: Ink(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -545,7 +709,7 @@ class _DeviceSidebar extends StatelessWidget {
               child: SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: onOpenWireless,
+                  onPressed: widget.onOpenWireless,
                   icon: const Icon(Icons.qr_code_2_rounded, size: 17),
                   label: Text(s.wirelessConnect),
                 ),
@@ -557,14 +721,14 @@ class _DeviceSidebar extends StatelessWidget {
               child: Row(
                 children: [
                   Text(
-                    '${s.devicesTitle} (${registry.devices.length})',
+                    '${s.devicesTitle} ($headerCount)',
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w600,
                         ),
                   ),
                   const Spacer(),
-                  if (registry.devices.isNotEmpty)
+                  if (groups.isNotEmpty)
                     Text(
                       s.doubleClickToCast,
                       style: TextStyle(
@@ -578,7 +742,7 @@ class _DeviceSidebar extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: registry.devices.isEmpty
+              child: groups.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
@@ -594,21 +758,44 @@ class _DeviceSidebar extends StatelessWidget {
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
-                      itemCount: registry.devices.length,
+                      itemCount: groups.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 6),
                       itemBuilder: (context, index) {
-                        final device = registry.devices[index];
-                        final isSelected = !settingsSelected &&
-                            device.serial == registry.selectedDevice?.serial;
-                        return _DeviceListTile(
-                          device: device,
-                          selected: isSelected,
-                          isMirroring:
-                              activeMirrorSerials.contains(device.serial),
-                          onTap: () => onSelectDevice(device.serial),
-                          onToggleMirror: device.state.isReady
-                              ? () => onToggleMirrorDevice(device)
-                              : null,
+                        final group = groups[index];
+                        if (!group.hasMultipleConnections) {
+                          final device = group.primaryDevice;
+                          final isSelected = !settingsSelected &&
+                              device.serial == registry.selectedDevice?.serial;
+                          return _DeviceListTile(
+                            device: device,
+                            selected: isSelected,
+                            isMirroring:
+                                activeMirrorSerials.contains(device.serial),
+                            onTap: () => widget.onSelectDevice(device.serial),
+                            onSecondaryTapDown: (pos) =>
+                                _showDeviceContextMenu(context, pos, device),
+                            onToggleMirror: device.state.isReady
+                                ? () => widget.onToggleMirrorDevice(device)
+                                : null,
+                          );
+                        }
+
+                        final expanded =
+                            !_collapsedGroupUids.contains(group.deviceUid);
+                        return _DeviceGroupTreeTile(
+                          group: group,
+                          selectedSerial: settingsSelected
+                              ? null
+                              : registry.selectedDevice?.serial,
+                          activeMirrorSerials: activeMirrorSerials,
+                          expanded: expanded,
+                          onToggleExpand: () =>
+                              _toggleGroupExpanded(group.deviceUid),
+                          onSelectConnection: widget.onSelectDevice,
+                          onConnectionSecondaryTapDown: (device, pos) =>
+                              _showDeviceContextMenu(context, pos, device),
+                          onToggleMirrorDevice: widget.onToggleMirrorDevice,
+                          onDisconnectWireless: widget.onDisconnectWireless,
                         );
                       },
                     ),
@@ -623,7 +810,7 @@ class _DeviceSidebar extends StatelessWidget {
                 Icons.settings_rounded,
                 size: 18,
                 color: (env != null &&
-                        (!env!.adb.isAvailable || !env!.scrcpy.isAvailable))
+                        (!env.adb.isAvailable || !env.scrcpy.isAvailable))
                     ? colorScheme.error
                     : (settingsSelected
                         ? colorScheme.primary
@@ -633,12 +820,12 @@ class _DeviceSidebar extends StatelessWidget {
               subtitle: Text(
                 env == null
                     ? s.detecting
-                    : 'scrcpy ${env!.scrcpy.isAvailable ? "v${env!.scrcpy.version} (${s.binarySourceLabel(env!.scrcpy.source)})" : s.notInstalled}',
+                    : 'scrcpy ${env.scrcpy.isAvailable ? "v${env.scrcpy.version} (${s.binarySourceLabel(env.scrcpy.source)})" : s.notInstalled}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11),
               ),
-              onTap: onOpenSettings,
+              onTap: widget.onOpenSettings,
             ),
           ],
         ),
@@ -653,6 +840,7 @@ class _DeviceListTile extends StatefulWidget {
     required this.selected,
     required this.isMirroring,
     required this.onTap,
+    required this.onSecondaryTapDown,
     this.onToggleMirror,
   });
 
@@ -660,6 +848,7 @@ class _DeviceListTile extends StatefulWidget {
   final bool selected;
   final bool isMirroring;
   final VoidCallback onTap;
+  final ValueChanged<Offset> onSecondaryTapDown;
   final VoidCallback? onToggleMirror;
 
   @override
@@ -700,146 +889,705 @@ class _DeviceListTileState extends State<_DeviceListTile> {
       _ => Colors.blueGrey,
     };
 
-    return Material(
-      color: selected
-          ? colorScheme.primaryContainer.withValues(alpha: 0.55)
-          : colorScheme.surface,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapDown: (details) =>
+          widget.onSecondaryTapDown(details.globalPosition),
+      child: Material(
+        color: selected
+            ? colorScheme.primaryContainer.withValues(alpha: 0.55)
+            : colorScheme.surface,
         borderRadius: BorderRadius.circular(10),
-        onTap: _handleTileTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected
-                  ? colorScheme.primary.withValues(alpha: 0.65)
-                  : colorScheme.outlineVariant.withValues(alpha: 0.6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: _handleTileTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: selected
+                    ? colorScheme.primary.withValues(alpha: 0.65)
+                    : colorScheme.outlineVariant.withValues(alpha: 0.6),
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: stateColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      device.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: stateColor,
+                        shape: BoxShape.circle,
                       ),
                     ),
-                  ),
-                  if (isMirroring) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        device.connectionKind == DeviceConnectionKind.wifiTls
+                            ? '${device.displayName} (${s.autoDiscoveredBadge})'
+                            : device.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    if (isMirroring) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.green.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          s.mirroringBadge,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.green,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ] else if (device.details?.batteryLevel != null) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '${device.details!.batteryLevel}%',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (onToggleMirror != null) ...[
+                      const SizedBox(width: 2),
+                      IconButton(
+                        tooltip: isMirroring ? s.stopCast : s.oneClickCast,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 26,
+                          height: 26,
+                        ),
+                        iconSize: 17,
+                        color: isMirroring
+                            ? colorScheme.error
+                            : colorScheme.primary,
+                        onPressed: onToggleMirror,
+                        icon: Icon(
+                          isMirroring
+                              ? Icons.stop_circle_outlined
+                              : Icons.play_circle_outline_rounded,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 5,
                         vertical: 1,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.green.withValues(alpha: 0.16),
+                        color:
+                            device.connectionKind == DeviceConnectionKind.wifiTls
+                                ? Colors.deepPurpleAccent.withValues(alpha: 0.14)
+                                : colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
-                        s.mirroringBadge,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: Colors.green,
-                          fontWeight: FontWeight.w700,
+                        s.connectionKindTag(device.connectionKind),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: device.connectionKind ==
+                                  DeviceConnectionKind.wifiTls
+                              ? Colors.deepPurpleAccent
+                              : colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
-                  ] else if (device.details?.batteryLevel != null) ...[
                     const SizedBox(width: 6),
-                    Text(
-                      '${device.details!.batteryLevel}%',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: colorScheme.onSurfaceVariant,
+                    Expanded(
+                      child: Tooltip(
+                        message: s.connectionTooltip(device),
+                        waitDuration: const Duration(milliseconds: 400),
+                        child: Text(
+                          s.connectionEndpointSummary(device),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.mono(
+                            context,
+                            fontSize: 11,
+                            color: device.state.isReady
+                                ? colorScheme.onSurfaceVariant
+                                : stateColor,
+                          ),
+                        ),
                       ),
                     ),
                   ],
-                  if (onToggleMirror != null) ...[
-                    const SizedBox(width: 2),
-                    IconButton(
-                      tooltip: isMirroring ? s.stopCast : s.oneClickCast,
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 26,
-                        height: 26,
-                      ),
-                      iconSize: 17,
-                      color: isMirroring
-                          ? colorScheme.error
-                          : colorScheme.primary,
-                      onPressed: onToggleMirror,
-                      icon: Icon(
-                        isMirroring
-                            ? Icons.stop_circle_outlined
-                            : Icons.play_circle_outline_rounded,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      device.transportType.label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      device.state.isReady ? device.serial : device.state.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.mono(
-                        context,
-                        fontSize: 11.5,
-                        color: device.state.isReady
-                            ? colorScheme.onSurfaceVariant
-                            : stateColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// Expandable tree card representing one physical device with multiple active
+/// ADB transport links (e.g. USB + Wi-Fi, or Wi-Fi IP + mDNS TLS).
+class _DeviceGroupTreeTile extends StatefulWidget {
+  const _DeviceGroupTreeTile({
+    required this.group,
+    required this.selectedSerial,
+    required this.activeMirrorSerials,
+    required this.expanded,
+    required this.onToggleExpand,
+    required this.onSelectConnection,
+    required this.onConnectionSecondaryTapDown,
+    required this.onToggleMirrorDevice,
+    required this.onDisconnectWireless,
+  });
+
+  final DeviceGroup group;
+  final String? selectedSerial;
+  final Set<String> activeMirrorSerials;
+  final bool expanded;
+  final VoidCallback onToggleExpand;
+  final ValueChanged<String> onSelectConnection;
+  final void Function(ManagedDevice device, Offset position)
+      onConnectionSecondaryTapDown;
+  final ValueChanged<ManagedDevice> onToggleMirrorDevice;
+  final ValueChanged<String> onDisconnectWireless;
+
+  @override
+  State<_DeviceGroupTreeTile> createState() => _DeviceGroupTreeTileState();
+}
+
+class _DeviceGroupTreeTileState extends State<_DeviceGroupTreeTile> {
+  static const Duration _doubleTapThreshold = Duration(milliseconds: 350);
+  DateTime? _lastHeaderTapAt;
+  final Map<String, DateTime> _lastChildTapAt = <String, DateTime>{};
+
+  void _handleHeaderTap(ManagedDevice activeTarget, bool isGroupSelected) {
+    if (!isGroupSelected) {
+      widget.onSelectConnection(activeTarget.serial);
+    }
+    final now = DateTime.now();
+    final prev = _lastHeaderTapAt;
+    if (prev != null && now.difference(prev) <= _doubleTapThreshold) {
+      _lastHeaderTapAt = null;
+      final mirroring = widget.activeMirrorSerials.contains(activeTarget.serial);
+      if (!mirroring && activeTarget.state.isReady) {
+        widget.onToggleMirrorDevice(activeTarget);
+      }
+    } else {
+      _lastHeaderTapAt = now;
+    }
+  }
+
+  void _handleChildTap(ManagedDevice conn) {
+    widget.onSelectConnection(conn.serial);
+    final now = DateTime.now();
+    final prev = _lastChildTapAt[conn.serial];
+    if (prev != null && now.difference(prev) <= _doubleTapThreshold) {
+      _lastChildTapAt.remove(conn.serial);
+      final mirroring = widget.activeMirrorSerials.contains(conn.serial);
+      if (!mirroring && conn.state.isReady) {
+        widget.onToggleMirrorDevice(conn);
+      }
+    } else {
+      _lastChildTapAt[conn.serial] = now;
+    }
+  }
+
+  Color _badgeTint(DeviceConnectionKind kind, ColorScheme colorScheme) {
+    return switch (kind) {
+      DeviceConnectionKind.usb => colorScheme.primary,
+      DeviceConnectionKind.wifiIp => Colors.teal,
+      DeviceConnectionKind.wifiTls => Colors.deepPurpleAccent,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final group = widget.group;
+    final s = AppStrings.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final isGroupSelected = group.containsSerial(widget.selectedSerial);
+    final activeConn = group.activeConnectionFor(widget.selectedSerial);
+    final anyMirroring =
+        group.connections.any((c) => widget.activeMirrorSerials.contains(c.serial));
+    final activeIsMirroring =
+        widget.activeMirrorSerials.contains(activeConn.serial);
+    final statusColor = group.hasAnyReady ? Colors.green : Colors.amber.shade700;
+    final battery = group.batteryLevel;
+
+    return Material(
+      color: isGroupSelected
+          ? colorScheme.primaryContainer.withValues(alpha: 0.32)
+          : colorScheme.surface,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isGroupSelected
+                ? colorScheme.primary.withValues(alpha: 0.65)
+                : colorScheme.outlineVariant.withValues(alpha: 0.6),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Parent physical device header row
+            InkWell(
+              borderRadius: BorderRadius.vertical(
+                top: const Radius.circular(10),
+                bottom: Radius.circular(widget.expanded ? 4 : 10),
+              ),
+              onTap: () => _handleHeaderTap(activeConn, isGroupSelected),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 9, 10, 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Tooltip(
+                          message: s.expandConnectionsTip,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: widget.onToggleExpand,
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: AnimatedRotation(
+                                turns: widget.expanded ? 0.25 : 0.0,
+                                duration: const Duration(milliseconds: 160),
+                                child: Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 16,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: statusColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            group.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            s.connectionCountBadge(group.connections.length),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                        if (anyMirroring) ...[
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              s.mirroringBadge,
+                              style: const TextStyle(
+                                fontSize: 9.5,
+                                color: Colors.green,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ] else if (battery != null) ...[
+                          const SizedBox(width: 5),
+                          Text(
+                            '$battery%',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        if (activeConn.state.isReady) ...[
+                          const SizedBox(width: 2),
+                          IconButton(
+                            tooltip:
+                                activeIsMirroring ? s.stopCast : s.oneClickCast,
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 24,
+                              height: 24,
+                            ),
+                            iconSize: 16,
+                            color: activeIsMirroring
+                                ? colorScheme.error
+                                : colorScheme.primary,
+                            onPressed: () =>
+                                widget.onToggleMirrorDevice(activeConn),
+                            icon: Icon(
+                              activeIsMirroring
+                                  ? Icons.stop_circle_outlined
+                                  : Icons.play_circle_outline_rounded,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (!widget.expanded) ...[
+                      const SizedBox(height: 5),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 22),
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            for (final conn in group.connections)
+                              _TransportTagBadge(
+                                label: s.connectionKindTag(conn.connectionKind),
+                                tint: _badgeTint(
+                                  conn.connectionKind,
+                                  colorScheme,
+                                ),
+                                active: conn.serial == widget.selectedSerial,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            // Expandable tree branches for individual connections
+            AnimatedSize(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: widget.expanded
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < group.connections.length; i++)
+                            _ConnectionBranchRow(
+                              device: group.connections[i],
+                              isLast: i == group.connections.length - 1,
+                              selected: group.connections[i].serial ==
+                                  widget.selectedSerial,
+                              isMirroring: widget.activeMirrorSerials
+                                  .contains(group.connections[i].serial),
+                              badgeTint: _badgeTint(
+                                group.connections[i].connectionKind,
+                                colorScheme,
+                              ),
+                              onTap: () =>
+                                  _handleChildTap(group.connections[i]),
+                              onSecondaryTapDown: (pos) =>
+                                  widget.onConnectionSecondaryTapDown(
+                                    group.connections[i],
+                                    pos,
+                                  ),
+                              onToggleMirror: group.connections[i].state.isReady
+                                  ? () => widget.onToggleMirrorDevice(
+                                        group.connections[i],
+                                      )
+                                  : null,
+                              onDisconnect: group.connections[i].transportType ==
+                                      DeviceTransportType.wifi
+                                  ? () => widget.onDisconnectWireless(
+                                        group.connections[i].serial,
+                                      )
+                                  : null,
+                            ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConnectionBranchRow extends StatelessWidget {
+  const _ConnectionBranchRow({
+    required this.device,
+    required this.isLast,
+    required this.selected,
+    required this.isMirroring,
+    required this.badgeTint,
+    required this.onTap,
+    required this.onSecondaryTapDown,
+    this.onToggleMirror,
+    this.onDisconnect,
+  });
+
+  final ManagedDevice device;
+  final bool isLast;
+  final bool selected;
+  final bool isMirroring;
+  final Color badgeTint;
+  final VoidCallback onTap;
+  final ValueChanged<Offset> onSecondaryTapDown;
+  final VoidCallback? onToggleMirror;
+  final VoidCallback? onDisconnect;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final stateColor = switch (device.state) {
+      DeviceConnectionState.device => Colors.green,
+      DeviceConnectionState.unauthorized => Colors.amber.shade700,
+      DeviceConnectionState.offline => colorScheme.error,
+      _ => Colors.blueGrey,
+    };
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Tree guide stem + horizontal connector
+          SizedBox(
+            width: 14,
+            child: CustomPaint(
+              painter: _TreeBranchPainter(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.85),
+                isLast: isLast,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onSecondaryTapDown: (details) =>
+                    onSecondaryTapDown(details.globalPosition),
+                child: Material(
+                  color: selected
+                      ? colorScheme.primaryContainer.withValues(alpha: 0.58)
+                      : colorScheme.surfaceContainerLowest
+                          .withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(7),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(7),
+                    onTap: onTap,
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(7, 5, 4, 5),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(
+                          color: selected
+                              ? colorScheme.primary.withValues(alpha: 0.65)
+                              : colorScheme.outlineVariant
+                                  .withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: stateColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          _TransportTagBadge(
+                            label: s.connectionKindTag(device.connectionKind),
+                            tint: badgeTint,
+                            active: selected,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Tooltip(
+                              message: s.connectionTooltip(device),
+                              waitDuration: const Duration(milliseconds: 400),
+                              child: Text(
+                                s.connectionEndpointSummary(device),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.mono(
+                                  context,
+                                  fontSize: 10.5,
+                                  color: device.state.isReady
+                                      ? colorScheme.onSurfaceVariant
+                                      : stateColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (onToggleMirror != null)
+                            IconButton(
+                              tooltip:
+                                  isMirroring ? s.stopCast : s.oneClickCast,
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 22,
+                                height: 22,
+                              ),
+                              iconSize: 14,
+                              color: isMirroring
+                                  ? colorScheme.error
+                                  : colorScheme.primary,
+                              onPressed: onToggleMirror,
+                              icon: Icon(
+                                isMirroring
+                                    ? Icons.stop_circle_outlined
+                                    : Icons.play_arrow_rounded,
+                              ),
+                            ),
+                          if (onDisconnect != null)
+                            IconButton(
+                              tooltip: s.disconnectChannelTip,
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 20,
+                                height: 20,
+                              ),
+                              iconSize: 13,
+                              color: colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.75),
+                              onPressed: onDisconnect,
+                              icon: const Icon(Icons.link_off_rounded),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TransportTagBadge extends StatelessWidget {
+  const _TransportTagBadge({
+    required this.label,
+    required this.tint,
+    required this.active,
+  });
+
+  final String label;
+  final Color tint;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: active ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: tint,
+        ),
+      ),
+    );
+  }
+}
+
+class _TreeBranchPainter extends CustomPainter {
+  const _TreeBranchPainter({
+    required this.color,
+    required this.isLast,
+  });
+
+  final Color color;
+  final bool isLast;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    const double x = 4.5;
+    final double midY = size.height / 2 + 1.5;
+
+    canvas.drawLine(
+      const Offset(x, 0),
+      Offset(x, isLast ? midY : size.height),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(x, midY),
+      Offset(size.width - 1, midY),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TreeBranchPainter oldDelegate) {
+    return oldDelegate.color != color || oldDelegate.isLast != isLast;
   }
 }
 
@@ -891,6 +1639,36 @@ class _DeviceWorkspaceHeader extends StatelessWidget {
                             ),
                       ),
                     ),
+                    if (device.connectionKind ==
+                        DeviceConnectionKind.wifiTls) ...[
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: s.connectionTooltip(device),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.deepPurpleAccent
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: Colors.deepPurpleAccent
+                                  .withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Text(
+                            s.autoDiscoveredBadge,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.deepPurpleAccent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(width: 4),
                     IconButton(
                       tooltip: s.renameDeviceTip,
@@ -906,12 +1684,15 @@ class _DeviceWorkspaceHeader extends StatelessWidget {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      '${device.transportType.label} · ${device.serial}',
-                      style: AppTypography.mono(
-                        context,
-                        fontSize: 12,
-                        color: colorScheme.onSurfaceVariant,
+                    Tooltip(
+                      message: s.connectionTooltip(device),
+                      child: Text(
+                        '${s.connectionKindTag(device.connectionKind)} · ${s.connectionEndpointSummary(device)}',
+                        style: AppTypography.mono(
+                          context,
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                     if (details?.androidVersion != null)
@@ -1391,7 +2172,7 @@ class _BottomStatusBar extends StatelessWidget {
             ),
             const SizedBox(width: 14),
             Text(
-              '${s.onlineDevices}: ${registry.devices.where((d) => d.state.isReady).length}/${registry.devices.length}',
+              '${s.onlineDevices}: ${registry.onlinePhysicalDeviceCount}/${registry.totalPhysicalDeviceCount}',
               style:
                   TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
             ),
