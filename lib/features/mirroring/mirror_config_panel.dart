@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/app_localizations.dart';
 import '../../app/providers.dart';
 import '../../core/adb/models/adb_device.dart';
 import '../../core/binary/binary_info.dart';
@@ -74,14 +75,17 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$label 失败: $e')),
+        SnackBar(
+          content: Text(AppStrings.of(context).actionFailedMsg(label, e)),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(appSettingsProvider).asData?.value;
+    final s = AppStrings.of(context);
+    final settings = ref.watch(appSettingsProvider).value;
     final config =
         settings?.mirrorConfigFor(widget.device.deviceUid) ??
             ScrcpyLaunchConfig.dailyDev();
@@ -114,14 +118,14 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     size: 18, color: colorScheme.primary),
                 const SizedBox(width: 8),
                 Text(
-                  '投屏参数与设备级预设',
+                  s.mirrorPanelTitle,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '自动绑定到 UID (${widget.device.deviceUid})',
+                  s.boundUidHint(widget.device.deviceUid),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -132,7 +136,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     onPressed: () =>
                         notifier.stopSession(activeSession.sessionId),
                     icon: const Icon(Icons.stop_circle_outlined, size: 17),
-                    label: Text('停止投屏 (PID ${activeSession.pid ?? "..."})'),
+                    label: Text(s.stopMirrorPid(activeSession.pid)),
                   )
                 else
                   FilledButton.icon(
@@ -146,7 +150,11 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                             notifier.startMirroring(widget.device, config);
                           },
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                    label: Text(scrcpyReady ? '按当前参数投屏' : '先安装 scrcpy'),
+                    label: Text(
+                      scrcpyReady
+                          ? s.startWithCurrentConfig
+                          : s.installScrcpyFirst,
+                    ),
                   ),
               ],
             ),
@@ -166,56 +174,56 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
             // Quick remote control & screenshot bar (works across all desktop OS)
             _QuickRemoteBar(
               enabled: widget.device.state.isReady,
-              onBack: () => _runQuickAction('返回', () async {
+              onBack: () => _runQuickAction(s.actBack, () async {
                 await ref
                     .read(deviceQuickActionsProvider)
                     .pressBack(widget.device.serial);
                 return null;
               }),
-              onHome: () => _runQuickAction('主页', () async {
+              onHome: () => _runQuickAction(s.actHome, () async {
                 await ref
                     .read(deviceQuickActionsProvider)
                     .pressHome(widget.device.serial);
                 return null;
               }),
-              onRecent: () => _runQuickAction('最近应用', () async {
+              onRecent: () => _runQuickAction(s.actRecent, () async {
                 await ref
                     .read(deviceQuickActionsProvider)
                     .pressRecent(widget.device.serial);
                 return null;
               }),
-              onVolumeUp: () => _runQuickAction('音量 +', () async {
+              onVolumeUp: () => _runQuickAction(s.actVolUp, () async {
                 await ref
                     .read(deviceQuickActionsProvider)
                     .volumeUp(widget.device.serial);
                 return null;
               }),
-              onVolumeDown: () => _runQuickAction('音量 -', () async {
+              onVolumeDown: () => _runQuickAction(s.actVolDown, () async {
                 await ref
                     .read(deviceQuickActionsProvider)
                     .volumeDown(widget.device.serial);
                 return null;
               }),
-              onPower: () => _runQuickAction('电源', () async {
+              onPower: () => _runQuickAction(s.actPower, () async {
                 await ref
                     .read(deviceQuickActionsProvider)
                     .pressPower(widget.device.serial);
                 return null;
               }),
-              onRotate: () => _runQuickAction('旋转屏幕', () async {
+              onRotate: () => _runQuickAction(s.actRotate, () async {
                 await ref
                     .read(deviceQuickActionsProvider)
                     .toggleRotation(widget.device.serial);
                 return null;
               }),
-              onScreenshot: () => _runQuickAction('截图', () async {
+              onScreenshot: () => _runQuickAction(s.actScreenshot, () async {
                 final savedPath = await ref
                     .read(deviceQuickActionsProvider)
                     .captureScreenshot(
                       widget.device.serial,
                       widget.device.displayName,
                     );
-                return '截图已保存: $savedPath';
+                return s.screenshotSavedMsg(savedPath);
               }),
             ),
             const SizedBox(height: 12),
@@ -226,14 +234,14 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  '快捷预设:',
+                  s.quickPresetsLabel,
                   style: TextStyle(
                     fontSize: 12,
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
                 _PresetChip(
-                  label: '日常开发 (1280 · 8M)',
+                  label: s.presetDaily,
                   selected: config.presetName == '日常开发',
                   onTap: () => _updateConfig(
                     config.applyPresetPreservingWindow(
@@ -242,7 +250,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   ),
                 ),
                 _PresetChip(
-                  label: '高画质演示 (原画 · 16M · H.265)',
+                  label: s.presetHighQuality,
                   selected: config.presetName == '高画质演示',
                   onTap: () => _updateConfig(
                     config.applyPresetPreservingWindow(
@@ -251,7 +259,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   ),
                 ),
                 _PresetChip(
-                  label: '息屏省电 (1024 · 4M · 息屏)',
+                  label: s.presetBattery,
                   selected: config.presetName == '息屏省电',
                   onTap: () => _updateConfig(
                     config.applyPresetPreservingWindow(
@@ -267,14 +275,14 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
               runSpacing: 12,
               children: [
                 _LabeledDropdown<int>(
-                  label: '最大尺寸',
+                  label: s.maxSizeLabel,
                   value: config.maxSize,
-                  items: const [
-                    DropdownMenuItem(value: 0, child: Text('原始分辨率')),
-                    DropdownMenuItem(value: 1024, child: Text('1024 px')),
-                    DropdownMenuItem(value: 1280, child: Text('1280 px')),
-                    DropdownMenuItem(value: 1600, child: Text('1600 px')),
-                    DropdownMenuItem(value: 1920, child: Text('1920 px')),
+                  items: [
+                    DropdownMenuItem(value: 0, child: Text(s.nativeResolution)),
+                    const DropdownMenuItem(value: 1024, child: Text('1024 px')),
+                    const DropdownMenuItem(value: 1280, child: Text('1280 px')),
+                    const DropdownMenuItem(value: 1600, child: Text('1600 px')),
+                    const DropdownMenuItem(value: 1920, child: Text('1920 px')),
                   ],
                   onChanged: (v) {
                     if (v != null) {
@@ -285,7 +293,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   },
                 ),
                 _LabeledDropdown<int>(
-                  label: '视频码率',
+                  label: s.bitrateLabel,
                   value: config.videoBitRateMbps,
                   items: const [
                     DropdownMenuItem(value: 4, child: Text('4 Mbps')),
@@ -306,7 +314,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   },
                 ),
                 _LabeledDropdown<int>(
-                  label: '帧率上限',
+                  label: s.maxFpsLabel,
                   value: config.maxFps,
                   items: const [
                     DropdownMenuItem(value: 30, child: Text('30 FPS')),
@@ -323,7 +331,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   },
                 ),
                 _LabeledDropdown<ScrcpyVideoCodec>(
-                  label: '视频编码器',
+                  label: s.codecFieldLabel,
                   width: 210,
                   value: config.videoCodec,
                   items: ScrcpyVideoCodec.values
@@ -331,7 +339,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                         (c) => DropdownMenuItem(
                           value: c,
                           child: Text(
-                            c.label,
+                            s.codecLabel(c),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -352,7 +360,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                       : null,
                 ),
                 _LabeledDropdown<int>(
-                  label: '初始窗口尺寸',
+                  label: s.initialWindowSizeLabel,
                   width: 210,
                   value: const [
                     ScrcpyLaunchConfig.autoWindowHeight,
@@ -363,19 +371,19 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   ].contains(config.initialWindowHeight)
                       ? config.initialWindowHeight
                       : ScrcpyLaunchConfig.autoWindowHeight,
-                  items: const [
+                  items: [
                     DropdownMenuItem(
                       value: ScrcpyLaunchConfig.autoWindowHeight,
                       child: Text(
-                        '自适应屏幕 (~72% 屏高)',
+                        s.autoFitDisplay,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    DropdownMenuItem(value: 640, child: Text('紧凑 (640 px)')),
-                    DropdownMenuItem(value: 800, child: Text('标准 (800 px)')),
-                    DropdownMenuItem(value: 1000, child: Text('大屏 (1000 px)')),
-                    DropdownMenuItem(value: 0, child: Text('不限制 (跟随原画)')),
+                    DropdownMenuItem(value: 640, child: Text(s.compactWindow)),
+                    DropdownMenuItem(value: 800, child: Text(s.standardWindow)),
+                    DropdownMenuItem(value: 1000, child: Text(s.largeWindow)),
+                    DropdownMenuItem(value: 0, child: Text(s.nativeWindow)),
                   ],
                   onChanged: (v) {
                     if (v != null) {
@@ -394,14 +402,14 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 FilterChip(
-                  label: const Text('右侧快捷工具栏'),
+                  label: Text(s.chipSideToolbar),
                   selected: config.showSideToolbar,
                   onSelected: (v) => _updateConfig(
                     config.copyWith(showSideToolbar: v),
                   ),
                 ),
                 FilterChip(
-                  label: const Text('记忆窗口尺寸与位置'),
+                  label: Text(s.chipRememberWindow),
                   selected: config.rememberWindowBounds,
                   onSelected: (v) => _updateConfig(
                     config.copyWith(rememberWindowBounds: v),
@@ -411,16 +419,19 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   InputChip(
                     avatar: const Icon(Icons.aspect_ratio_rounded, size: 15),
                     label: Text(
-                      '已记忆 ${config.savedWindowWidth}×${config.savedWindowHeight}',
+                      s.savedBoundsChip(
+                        config.savedWindowWidth!,
+                        config.savedWindowHeight!,
+                      ),
                       style: const TextStyle(fontSize: 11.5),
                     ),
-                    deleteButtonTooltipMessage: '重置已记忆的窗口尺寸与位置',
+                    deleteButtonTooltipMessage: s.resetSavedBoundsTip,
                     onDeleted: () => _updateConfig(
                       config.copyWith(clearSavedWindowBounds: true),
                     ),
                   ),
                 FilterChip(
-                  label: const Text('音频转发'),
+                  label: Text(s.chipAudio),
                   selected: config.enableAudio,
                   onSelected: cap.supportsAudio || !scrcpyReady
                       ? (v) => _updateConfig(
@@ -429,49 +440,49 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                       : null,
                 ),
                 FilterChip(
-                  label: const Text('息屏投屏 (-S)'),
+                  label: Text(s.chipTurnScreenOff),
                   selected: config.turnScreenOff,
                   onSelected: (v) => _updateConfig(
                     config.copyWith(presetName: '自定义', turnScreenOff: v),
                   ),
                 ),
                 FilterChip(
-                  label: const Text('保持唤醒 (-w)'),
+                  label: Text(s.chipStayAwake),
                   selected: config.stayAwake,
                   onSelected: (v) => _updateConfig(
                     config.copyWith(presetName: '自定义', stayAwake: v),
                   ),
                 ),
                 FilterChip(
-                  label: const Text('显示触摸点 (-t)'),
+                  label: Text(s.chipShowTouches),
                   selected: config.showTouches,
                   onSelected: (v) => _updateConfig(
                     config.copyWith(presetName: '自定义', showTouches: v),
                   ),
                 ),
                 FilterChip(
-                  label: const Text('窗口置顶'),
+                  label: Text(s.chipAlwaysOnTop),
                   selected: config.alwaysOnTop,
                   onSelected: (v) => _updateConfig(
                     config.copyWith(presetName: '自定义', alwaysOnTop: v),
                   ),
                 ),
                 FilterChip(
-                  label: const Text('无边框窗口'),
+                  label: Text(s.chipBorderless),
                   selected: config.windowBorderless,
                   onSelected: (v) => _updateConfig(
                     config.copyWith(presetName: '自定义', windowBorderless: v),
                   ),
                 ),
                 FilterChip(
-                  label: const Text('关闭时息屏'),
+                  label: Text(s.chipPowerOffOnClose),
                   selected: config.powerOffOnClose,
                   onSelected: (v) => _updateConfig(
                     config.copyWith(presetName: '自定义', powerOffOnClose: v),
                   ),
                 ),
                 FilterChip(
-                  label: const Text('强制 adb forward'),
+                  label: Text(s.chipForceForward),
                   selected: config.forceAdbForward,
                   onSelected: (v) => _updateConfig(
                     config.copyWith(presetName: '自定义', forceAdbForward: v),
@@ -499,15 +510,15 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '虚拟屏 / 独立应用窗口模式 (scrcpy 3.x)',
+                        s.virtualDisplayTitle,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
                       ),
                       Text(
                         cap.supportsNewDisplay
-                            ? '开启后将在独立虚拟屏运行指定应用，不干扰手机当前主屏。'
-                            : '当前运行时版本低于 3.0，可在“环境与运行时管理”一键热升级至最新 3.x。',
+                            ? s.virtualDisplayEnabledDesc
+                            : s.virtualDisplayDisabledDesc,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                             ),
@@ -524,10 +535,10 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   Expanded(
                     child: TextField(
                       controller: _displaySpecController,
-                      decoration: const InputDecoration(
-                        labelText: '虚拟屏规格（可选）',
-                        hintText: '留空自适应，或如 1080x2400/420',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: s.vdSpecLabel,
+                        hintText: s.vdSpecHint,
+                        border: const OutlineInputBorder(),
                         isDense: true,
                       ),
                       onChanged: (v) => _updateConfig(
@@ -542,10 +553,10 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   Expanded(
                     child: TextField(
                       controller: _startAppController,
-                      decoration: const InputDecoration(
-                        labelText: '启动应用包名（可选）',
-                        hintText: '例如 +com.android.settings',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: s.startAppLabel,
+                        hintText: s.startAppHint,
+                        border: const OutlineInputBorder(),
                         isDense: true,
                       ),
                       onChanged: (v) => _updateConfig(
@@ -561,7 +572,9 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
               Align(
                 alignment: Alignment.centerRight,
                 child: Text(
-                  '当前全部活跃投屏数: ${sessions.values.where((s) => s.isActive).length}',
+                  s.totalActiveMirrors(
+                    sessions.values.where((item) => item.isActive).length,
+                  ),
                   style: TextStyle(
                     fontSize: 11,
                     color: colorScheme.onSurfaceVariant,
@@ -601,6 +614,7 @@ class _QuickRemoteBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
@@ -618,7 +632,7 @@ class _QuickRemoteBar extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
-            '快捷遥控:',
+            s.quickRemoteLabel,
             style: TextStyle(
               fontSize: 12,
               color: colorScheme.onSurfaceVariant,
@@ -628,39 +642,39 @@ class _QuickRemoteBar extends StatelessWidget {
           const SizedBox(width: 4),
           _RemoteBtn(
             icon: Icons.arrow_back_rounded,
-            tooltip: '返回',
+            tooltip: s.actBack,
             onPressed: enabled ? onBack : null,
           ),
           _RemoteBtn(
             icon: Icons.home_outlined,
-            tooltip: '主页',
+            tooltip: s.actHome,
             onPressed: enabled ? onHome : null,
           ),
           _RemoteBtn(
             icon: Icons.crop_square_rounded,
-            tooltip: '最近应用',
+            tooltip: s.actRecent,
             onPressed: enabled ? onRecent : null,
           ),
           const SizedBox(width: 6),
           _RemoteBtn(
             icon: Icons.volume_up_outlined,
-            tooltip: '音量 +',
+            tooltip: s.actVolUp,
             onPressed: enabled ? onVolumeUp : null,
           ),
           _RemoteBtn(
             icon: Icons.volume_down_outlined,
-            tooltip: '音量 -',
+            tooltip: s.actVolDown,
             onPressed: enabled ? onVolumeDown : null,
           ),
           _RemoteBtn(
             icon: Icons.power_settings_new_rounded,
-            tooltip: '电源 / 亮息屏',
+            tooltip: s.actPower,
             onPressed: enabled ? onPower : null,
           ),
           const SizedBox(width: 6),
           _RemoteBtn(
             icon: Icons.screen_rotation_outlined,
-            tooltip: '旋转屏幕',
+            tooltip: s.actRotate,
             onPressed: enabled ? onRotate : null,
           ),
           const SizedBox(width: 6),
@@ -671,7 +685,7 @@ class _QuickRemoteBar extends StatelessWidget {
             ),
             onPressed: enabled ? onScreenshot : null,
             icon: const Icon(Icons.camera_alt_outlined, size: 15),
-            label: const Text('一键截图', style: TextStyle(fontSize: 12)),
+            label: Text(s.actScreenshot, style: const TextStyle(fontSize: 12)),
           ),
         ],
       ),
@@ -759,17 +773,17 @@ class _DiagnosisBanner extends StatelessWidget {
           if (onViewLogs != null) ...[
             TextButton(
               onPressed: onViewLogs,
-              child: const Text('查看日志'),
+              child: Text(AppStrings.of(context).viewLogsBtn),
             ),
             const SizedBox(width: 4),
           ],
           if (hasFix)
             FilledButton.tonal(
               onPressed: onQuickFix,
-              child: const Text('一键修复重试'),
+              child: Text(AppStrings.of(context).quickFixRetryBtn),
             ),
           IconButton(
-            tooltip: '忽略',
+            tooltip: AppStrings.of(context).dismiss,
             icon: Icon(Icons.close,
                 size: 16, color: colorScheme.onErrorContainer),
             onPressed: onDismiss,

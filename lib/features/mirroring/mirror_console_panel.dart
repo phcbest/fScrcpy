@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/app_localizations.dart';
 import '../../app/app_typography.dart';
 import '../../app/providers.dart';
 import '../../core/scrcpy/mirror_driver.dart';
@@ -58,6 +59,7 @@ class _MirrorConsolePanelState extends ConsumerState<MirrorConsolePanel> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final sessionsMap = ref.watch(mirrorSessionsProvider);
     final notifier = ref.read(mirrorSessionsProvider.notifier);
     final colorScheme = Theme.of(context).colorScheme;
@@ -144,7 +146,7 @@ class _MirrorConsolePanelState extends ConsumerState<MirrorConsolePanel> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    '投屏日志',
+                    s.mirrorLogs,
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -153,7 +155,7 @@ class _MirrorConsolePanelState extends ConsumerState<MirrorConsolePanel> {
                   Expanded(
                     child: sessions.isEmpty
                         ? Text(
-                            '暂无投屏会话，启动投屏后将在此实时输出日志',
+                            s.consoleEmptyHint,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -196,19 +198,21 @@ class _MirrorConsolePanelState extends ConsumerState<MirrorConsolePanel> {
                       onPressed: () =>
                           notifier.stopSession(selected!.sessionId),
                       icon: const Icon(Icons.stop_circle_outlined, size: 15),
-                      label: const Text('停止当前', style: TextStyle(fontSize: 12)),
+                      label:
+                          Text(s.stopCurrent, style: const TextStyle(fontSize: 12)),
                     ),
-                  if (hasActive && sessions.where((s) => s.isActive).length > 1)
+                  if (hasActive && sessions.where((item) => item.isActive).length > 1)
                     TextButton(
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
                       onPressed: () => notifier.stopAllSessions(),
-                      child: const Text('停止全部', style: TextStyle(fontSize: 12)),
+                      child:
+                          Text(s.stopAll, style: const TextStyle(fontSize: 12)),
                     ),
                   IconButton(
-                    tooltip: _autoScroll ? '已开启自动滚底' : '已暂停自动滚底',
+                    tooltip: _autoScroll ? s.autoScrollOnTip : s.autoScrollOffTip,
                     visualDensity: VisualDensity.compact,
                     iconSize: 16,
                     color: _autoScroll
@@ -221,7 +225,7 @@ class _MirrorConsolePanelState extends ConsumerState<MirrorConsolePanel> {
                     },
                   ),
                   IconButton(
-                    tooltip: '复制当前会话日志',
+                    tooltip: s.copySessionLogsTip,
                     visualDensity: VisualDensity.compact,
                     iconSize: 15,
                     onPressed: selected == null || selected.logs.isEmpty
@@ -231,9 +235,9 @@ class _MirrorConsolePanelState extends ConsumerState<MirrorConsolePanel> {
                               ClipboardData(text: selected!.logs.join('\n')),
                             );
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('已复制当前投屏日志'),
-                                duration: Duration(seconds: 1),
+                              SnackBar(
+                                content: Text(s.copiedSessionLogs),
+                                duration: const Duration(seconds: 1),
                               ),
                             );
                           },
@@ -241,14 +245,14 @@ class _MirrorConsolePanelState extends ConsumerState<MirrorConsolePanel> {
                   ),
                   if (hasFinished)
                     IconButton(
-                      tooltip: '清理已结束会话',
+                      tooltip: s.clearFinishedTip,
                       visualDensity: VisualDensity.compact,
                       iconSize: 16,
                       onPressed: () => notifier.clearFinishedSessions(),
                       icon: const Icon(Icons.cleaning_services_outlined),
                     ),
                   IconButton(
-                    tooltip: '收起日志面板',
+                    tooltip: s.collapseConsoleTip,
                     visualDensity: VisualDensity.compact,
                     iconSize: 18,
                     onPressed: widget.onClose,
@@ -296,7 +300,7 @@ class _MirrorConsolePanelState extends ConsumerState<MirrorConsolePanel> {
                 child: selected == null || selected.logs.isEmpty
                     ? Center(
                         child: Text(
-                          '等待 scrcpy 输出...',
+                          s.waitingScrcpyOutput,
                           style: AppTypography.mono(
                             context,
                             fontSize: 12,

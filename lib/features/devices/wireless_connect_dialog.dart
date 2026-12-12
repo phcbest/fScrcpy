@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../app/app_localizations.dart';
 import '../../app/providers.dart';
 
 class WirelessConnectDialog extends ConsumerStatefulWidget {
@@ -39,7 +40,7 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
   Timer? _mdnsTimer;
   bool _qrPairingInFlight = false;
   bool _qrPaired = false;
-  String _qrStatus = '请在手机“开发者选项 -> 无线调试 -> 使用二维码配对设备”扫描上方二维码';
+  String? _qrCustomStatus;
   bool _qrIsError = false;
 
   @override
@@ -77,7 +78,7 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
     _qrPassword = randomToken(8);
     _qrPaired = false;
     _qrIsError = false;
-    _qrStatus = '等待手机扫码广播 (_adb-tls-pairing._tcp)...';
+    _qrCustomStatus = null;
   }
 
   void _startMdnsPolling() {
@@ -104,7 +105,9 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
         if (pairTarget != null) {
           setState(() {
             _qrIsError = false;
-            _qrStatus = '发现配对服务 ${pairTarget.address}，正在执行 TLS 配对...';
+            _qrCustomStatus = AppStrings.of(context).isEn
+                ? 'Found pairing service ${pairTarget.address}, pairing...'
+                : '发现配对服务 ${pairTarget.address}，正在执行 TLS 配对...';
           });
           final pairOut =
               await cli.pairWireless(pairTarget.address, _qrPassword);
@@ -114,12 +117,16 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
             setState(() {
               _qrPaired = true;
               _qrIsError = false;
-              _qrStatus = '配对成功！正在发现无线调试连接端口...';
+              _qrCustomStatus = AppStrings.of(context).isEn
+                  ? 'Paired! Waiting for wireless debug connect port...'
+                  : '配对成功！正在发现无线调试连接端口...';
             });
           } else {
             setState(() {
               _qrIsError = true;
-              _qrStatus = '配对未成功：$pairOut';
+              _qrCustomStatus = AppStrings.of(context).isEn
+                  ? 'Pairing failed: $pairOut'
+                  : '配对未成功：$pairOut';
             });
           }
         }
@@ -133,7 +140,9 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
           if (!mounted) return;
           setState(() {
             _qrIsError = false;
-            _qrStatus = '已连接设备：${resp.isEmpty ? connectTarget.address : resp}';
+            _qrCustomStatus = AppStrings.of(context).isEn
+                ? 'Connected: ${resp.isEmpty ? connectTarget.address : resp}'
+                : '已连接设备：${resp.isEmpty ? connectTarget.address : resp}';
           });
           _mdnsTimer?.cancel();
           await Future<void>.delayed(const Duration(milliseconds: 700));
@@ -148,11 +157,14 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
   }
 
   Future<void> _submitDirectConnect() async {
+    final isEn = AppStrings.of(context).isEn;
     final raw = _directAddressController.text.trim();
     if (raw.isEmpty) {
       setState(() {
         _directIsError = true;
-        _directFeedback = '请输入设备的 IP:Port（例如 192.168.1.25:5555）';
+        _directFeedback = isEn
+            ? 'Please enter device IP:Port (e.g. 192.168.1.25:5555)'
+            : '请输入设备的 IP:Port（例如 192.168.1.25:5555）';
       });
       return;
     }
@@ -175,7 +187,9 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
           lower.contains('cannot');
       setState(() {
         _directIsError = failed;
-        _directFeedback = response.isEmpty ? '已发送连接请求' : response;
+        _directFeedback = response.isEmpty
+            ? (isEn ? 'Connection request sent' : '已发送连接请求')
+            : response;
       });
       if (!failed) {
         await Future<void>.delayed(const Duration(milliseconds: 600));
@@ -193,12 +207,15 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
   }
 
   Future<void> _submitCodePair() async {
+    final isEn = AppStrings.of(context).isEn;
     final pairAddr = _pairAddrController.text.trim();
     final pairCode = _pairCodeController.text.trim();
     if (pairAddr.isEmpty || pairCode.isEmpty) {
       setState(() {
         _pairIsError = true;
-        _pairFeedback = '请输入配对 IP:端口 与 6 位配对码';
+        _pairFeedback = isEn
+            ? 'Please enter pairing IP:Port and 6-digit code'
+            : '请输入配对 IP:端口 与 6 位配对码';
       });
       return;
     }
@@ -217,7 +234,11 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
       if (!paired) {
         setState(() {
           _pairIsError = true;
-          _pairFeedback = pairOut.isEmpty ? '配对失败，请确认配对码和端口未过期' : pairOut;
+          _pairFeedback = pairOut.isEmpty
+              ? (isEn
+                  ? 'Pairing failed. Verify code and port are still valid.'
+                  : '配对失败，请确认配对码和端口未过期')
+              : pairOut;
         });
         return;
       }
@@ -230,14 +251,17 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
         if (!mounted) return;
         setState(() {
           _pairIsError = false;
-          _pairFeedback = '配对并连接成功：$connResp';
+          _pairFeedback =
+              isEn ? 'Paired & connected: $connResp' : '配对并连接成功：$connResp';
         });
         await Future<void>.delayed(const Duration(milliseconds: 600));
         if (mounted) Navigator.of(context).pop();
       } else {
         setState(() {
           _pairIsError = false;
-          _pairFeedback = '配对成功！如未自动上线，请在“IP 直连”中输入无线调试主端口连接。';
+          _pairFeedback = isEn
+              ? 'Paired! If device does not appear automatically, connect via Direct IP tab.'
+              : '配对成功！如未自动上线，请在“IP 直连”中输入无线调试主端口连接。';
         });
       }
     } catch (e) {
@@ -253,13 +277,14 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.wifi_tethering_rounded),
-          SizedBox(width: 10),
-          Text('无线 ADB 连接与配对'),
+          const Icon(Icons.wifi_tethering_rounded),
+          const SizedBox(width: 10),
+          Text(s.wirelessDialogTitle),
         ],
       ),
       content: SizedBox(
@@ -269,10 +294,10 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
           children: [
             TabBar(
               controller: _tabController,
-              tabs: const [
-                Tab(text: '扫码配对 (11+)'),
-                Tab(text: '配对码配对'),
-                Tab(text: 'IP 直连'),
+              tabs: [
+                Tab(text: s.wirelessTabQr),
+                Tab(text: s.wirelessTabCode),
+                Tab(text: s.wirelessTabIp),
               ],
             ),
             const SizedBox(height: 14),
@@ -299,7 +324,7 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        _qrStatus,
+                        _qrCustomStatus ?? s.qrWaitingHint,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 12,
@@ -314,7 +339,7 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
                           setState(_regenerateQrCredentials);
                         },
                         icon: const Icon(Icons.refresh_rounded, size: 16),
-                        label: const Text('刷新二维码'),
+                        label: Text(s.refreshQrBtn),
                       ),
                     ],
                   ),
@@ -325,10 +350,10 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
                       TextField(
                         controller: _pairAddrController,
                         enabled: !_pairingBusy,
-                        decoration: const InputDecoration(
-                          labelText: '配对 IP 和端口',
-                          hintText: '例如 192.168.1.25:37123',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: s.pairAddrLabel,
+                          hintText: s.pairAddrHint,
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -336,10 +361,10 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
                       TextField(
                         controller: _pairCodeController,
                         enabled: !_pairingBusy,
-                        decoration: const InputDecoration(
-                          labelText: '6 位 WLAN 配对码',
-                          hintText: '例如 482910',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: s.pairCodeLabel,
+                          hintText: s.pairCodeHint,
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -347,10 +372,10 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
                       TextField(
                         controller: _connectAddrController,
                         enabled: !_pairingBusy,
-                        decoration: const InputDecoration(
-                          labelText: '无线调试主端口（可选，配对后自动连接）',
-                          hintText: '例如 192.168.1.25:41589',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: s.connectPortLabel,
+                          hintText: s.connectPortHint,
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                         onSubmitted: (_) => _submitCodePair(),
@@ -368,7 +393,7 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Text('执行配对'),
+                              : Text(s.runPairBtn),
                         ),
                       ),
                       if (_pairFeedback != null) ...[
@@ -389,7 +414,7 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '通过 ADB 5037 协议直接连接已开启无线调试或 tcpip 的设备（省略端口默认 5555）。',
+                        s.directIpDesc,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                             ),
@@ -398,10 +423,10 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
                       TextField(
                         controller: _directAddressController,
                         enabled: !_directConnecting,
-                        decoration: const InputDecoration(
-                          labelText: '设备地址',
+                        decoration: InputDecoration(
+                          labelText: s.deviceAddrLabel,
                           hintText: '192.168.1.25:5555',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                         onSubmitted: (_) => _submitDirectConnect(),
@@ -420,7 +445,7 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Text('立即连接'),
+                              : Text(s.connectNowBtn),
                         ),
                       ),
                       if (_directFeedback != null) ...[
@@ -446,7 +471,7 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('关闭'),
+          child: Text(s.close),
         ),
       ],
     );
