@@ -26,22 +26,45 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   scrcpy_overlay_manager_ = std::make_unique<ScrcpyOverlayManager>(
-      GetHandle(), flutter_controller_->engine()->messenger());
+      GetHandle(), flutter_controller_->engine()->messenger(),
+      [this](bool is_dark, COLORREF bg_color) {
+        this->ApplyThemeColors(is_dark, bg_color, /*from_app=*/true);
+      },
+      [this](bool is_dark, COLORREF bg_color) {
+        this->RevealMainWindow(is_dark, bg_color);
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
-  });
+  // Keep the window hidden until Flutter finishes presenting its first real
+  // themed frame (notified via notifyFirstFrameReady). A 1.5s fallback timer
+  // guarantees the window still reveals even if Dart startup hits an edge case.
+  ::SetTimer(GetHandle(), kRevealFallbackTimerId, 1500, nullptr);
 
-  // Flutter can complete the first frame before the "show window" callback is
-  // registered. The following call ensures a frame is pending to ensure the
-  // window is shown. It is a no-op if the first frame hasn't completed yet.
+  // Ensure Flutter schedules its initial frame while the window is hidden.
   flutter_controller_->ForceRedraw();
 
   return true;
 }
 
+void FlutterWindow::RevealMainWindow(bool is_dark, COLORREF bg_color) {
+  ApplyThemeColors(is_dark, bg_color, /*from_app=*/true);
+  if (window_revealed_) {
+    return;
+  }
+  window_revealed_ = true;
+  if (GetHandle() != nullptr) {
+    ::KillTimer(GetHandle(), kRevealFallbackTimerId);
+  }
+  this->Show();
+  if (GetHandle() != nullptr) {
+    ::SetForegroundWindow(GetHandle());
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  if (GetHandle() != nullptr) {
+    ::KillTimer(GetHandle(), kRevealFallbackTimerId);
+  }
   scrcpy_overlay_manager_.reset();
 
   if (flutter_controller_) {
@@ -72,6 +95,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_TIMER:
+      if (wparam == kRevealFallbackTimerId) {
+        ::KillTimer(hwnd, kRevealFallbackTimerId);
+        if (!window_revealed_) {
+          window_revealed_ = true;
+          this->Show();
+        }
+        return 0;
+      }
+      break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

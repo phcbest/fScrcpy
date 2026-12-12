@@ -30,6 +30,10 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
   ListenerId? _closeListenerId;
   StreamSubscription<void>? _trayExitSub;
   bool _handlingClose = false;
+  bool _notifiedFirstFrame = false;
+  bool? _lastSyncedDark;
+  int? _lastSyncedBgArgb;
+  bool? _lastSyncedEn;
 
   bool _isDesktopPlatform() =>
       Platform.isWindows || Platform.isMacOS || Platform.isLinux;
@@ -168,7 +172,9 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(appSettingsProvider).value ?? const AppSettings();
+    final preloaded = ref.read(initialAppSettingsProvider);
+    final settings =
+        ref.watch(appSettingsProvider).value ?? preloaded ?? const AppSettings();
     final themeMode = settings.themeMode;
     final seedColor = settings.accentColor.color;
 
@@ -181,9 +187,43 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
     final effectiveLocale = settings.language.toLocale() ??
         WidgetsBinding.instance.platformDispatcher.locale;
     final isEn = effectiveLocale.languageCode.toLowerCase() == 'en';
+
+    final lightTheme =
+        AppTypography.buildTheme(Brightness.light, seedColor: seedColor);
+    final darkTheme =
+        AppTypography.buildTheme(Brightness.dark, seedColor: seedColor);
+    final surfaceArgb =
+        (isDark ? darkTheme : lightTheme).colorScheme.surface.toARGB32();
+
     final overlayBridge = ref.read(mirrorOverlayBridgeProvider);
-    overlayBridge.setTheme(isDark: isDark);
-    overlayBridge.setLocale(isEn: isEn);
+    if (_lastSyncedDark != isDark || _lastSyncedBgArgb != surfaceArgb) {
+      _lastSyncedDark = isDark;
+      _lastSyncedBgArgb = surfaceArgb;
+      unawaited(
+        overlayBridge.setTheme(isDark: isDark, bgColorArgb: surfaceArgb),
+      );
+    }
+    if (_lastSyncedEn != isEn) {
+      _lastSyncedEn = isEn;
+      unawaited(overlayBridge.setLocale(isEn: isEn));
+    }
+
+    if (!_notifiedFirstFrame) {
+      _notifiedFirstFrame = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          unawaited(
+            overlayBridge.notifyFirstFrameReady(
+              isDark: _lastSyncedDark ?? isDark,
+              bgColorArgb: _lastSyncedBgArgb ?? surfaceArgb,
+            ),
+          );
+        });
+        WidgetsBinding.instance.scheduleFrame();
+      });
+    }
 
     return MaterialApp(
       navigatorKey: _navigatorKey,
@@ -200,9 +240,8 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       themeMode: themeMode,
-      theme: AppTypography.buildTheme(Brightness.light, seedColor: seedColor),
-      darkTheme:
-          AppTypography.buildTheme(Brightness.dark, seedColor: seedColor),
+      theme: lightTheme,
+      darkTheme: darkTheme,
       home: const ShellPage(),
     );
   }

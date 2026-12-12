@@ -24,6 +24,10 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  static constexpr UINT_PTR kRevealFallbackTimerId = 0x5F01;
+
+  void RevealMainWindow(bool is_dark, COLORREF bg_color);
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -32,6 +36,8 @@ class FlutterWindow : public Win32Window {
 
   // Native companion toolbar & custom icon bridge for external scrcpy windows.
   std::unique_ptr<ScrcpyOverlayManager> scrcpy_overlay_manager_;
+
+  bool window_revealed_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

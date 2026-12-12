@@ -58,6 +58,10 @@ class Win32Window {
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
+  // Synchronizes native titlebar dark mode and client background erase brush
+  // with Flutter's active theme so resize/startup/restore never flashes white.
+  void ApplyThemeColors(bool is_dark, COLORREF bg_color, bool from_app = true);
+
  protected:
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
@@ -91,9 +95,12 @@ class Win32Window {
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
   // Update the window frame's theme to match the system theme.
-  static void UpdateTheme(HWND const window);
+  void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+  bool app_theme_override_ = false;
+  COLORREF bg_color_ = RGB(248, 250, 252);
+  HBRUSH bg_brush_ = nullptr;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

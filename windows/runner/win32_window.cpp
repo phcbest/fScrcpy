@@ -261,8 +261,24 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    case WM_ERASEBKGND: {
+      HDC hdc = reinterpret_cast<HDC>(wparam);
+      RECT rc{};
+      if (hdc != nullptr && ::GetClientRect(hwnd, &rc)) {
+        HBRUSH brush =
+            bg_brush_ != nullptr
+                ? bg_brush_
+                : static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH));
+        ::FillRect(hdc, &rc, brush);
+        return 1;
+      }
+      break;
+    }
+
     case WM_DWMCOLORIZATIONCOLORCHANGED:
-      UpdateTheme(hwnd);
+      if (!app_theme_override_) {
+        UpdateTheme(hwnd);
+      }
       return 0;
   }
 
@@ -275,6 +291,10 @@ void Win32Window::Destroy() {
   if (window_handle_) {
     DestroyWindow(window_handle_);
     window_handle_ = nullptr;
+  }
+  if (bg_brush_ != nullptr) {
+    ::DeleteObject(bg_brush_);
+    bg_brush_ = nullptr;
   }
   if (g_active_window_count == 0) {
     WindowClassRegistrar::GetInstance()->UnregisterWindowClass();
@@ -320,17 +340,45 @@ void Win32Window::OnDestroy() {
   // No-op; provided for subclasses.
 }
 
+void Win32Window::ApplyThemeColors(bool is_dark, COLORREF bg_color,
+                                   bool from_app) {
+  if (from_app) {
+    app_theme_override_ = true;
+  }
+  if (bg_brush_ == nullptr || bg_color_ != bg_color) {
+    bg_color_ = bg_color;
+    HBRUSH next_brush = ::CreateSolidBrush(bg_color_);
+    if (next_brush != nullptr) {
+      if (bg_brush_ != nullptr) {
+        ::DeleteObject(bg_brush_);
+      }
+      bg_brush_ = next_brush;
+    }
+  }
+  if (window_handle_ != nullptr && ::IsWindow(window_handle_)) {
+    BOOL enable_dark_mode = is_dark ? TRUE : FALSE;
+    ::DwmSetWindowAttribute(window_handle_, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                            &enable_dark_mode, sizeof(enable_dark_mode));
+    if (::IsWindowVisible(window_handle_)) {
+      ::RedrawWindow(window_handle_, nullptr, nullptr,
+                     RDW_FRAME | RDW_INVALIDATE);
+    }
+  }
+}
+
 void Win32Window::UpdateTheme(HWND const window) {
-  DWORD light_mode;
+  DWORD light_mode = 1;
   DWORD light_mode_size = sizeof(light_mode);
   LSTATUS result = RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey,
                                kGetPreferredBrightnessRegValue,
                                RRF_RT_REG_DWORD, nullptr, &light_mode,
                                &light_mode_size);
 
-  if (result == ERROR_SUCCESS) {
-    BOOL enable_dark_mode = light_mode == 0;
-    DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
-                          &enable_dark_mode, sizeof(enable_dark_mode));
+  const bool enable_dark_mode = (result == ERROR_SUCCESS && light_mode == 0);
+  const COLORREF default_bg =
+      enable_dark_mode ? RGB(18, 20, 23) : RGB(248, 250, 252);
+  if (window_handle_ == nullptr) {
+    window_handle_ = window;
   }
+  ApplyThemeColors(enable_dark_mode, default_bg, /*from_app=*/false);
 }
