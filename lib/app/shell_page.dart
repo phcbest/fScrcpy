@@ -12,6 +12,7 @@ import '../core/scrcpy/mirror_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/devices/wireless_connect_dialog.dart';
+import '../features/mirroring/crash_time_machine_notifier.dart';
 import '../features/mirroring/mirror_config_panel.dart';
 import '../features/mirroring/mirror_console_panel.dart';
 import '../features/mirroring/mirror_session_notifier.dart';
@@ -216,8 +217,34 @@ class _ShellPageState extends ConsumerState<ShellPage>
     final registry = ref.watch(deviceRegistryProvider);
     final envAsync = ref.watch(environmentStatusProvider);
     final sessionsMap = ref.watch(mirrorSessionsProvider);
+    final timeMachine = ref.watch(crashTimeMachineProvider);
     final selected = registry.selectedDevice;
     final colorScheme = Theme.of(context).colorScheme;
+
+    ref.listen<CrashTimeMachineState>(crashTimeMachineProvider, (prev, next) {
+      final prevLen = prev?.records.length ?? 0;
+      if (next.records.length > prevLen && next.latestRecord != null) {
+        final rec = next.latestRecord!;
+        if (!mounted) return;
+        final strings = AppStrings.of(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              strings.timeMachineCapturedMsg(rec.packageName, rec.activityCount),
+            ),
+            duration: const Duration(seconds: 6),
+            action: SnackBarAction(
+              label: strings.timeMachineOpenFolderAction,
+              onPressed: () => unawaited(
+                ref
+                    .read(crashTimeMachineProvider.notifier)
+                    .openRecordFolder(rec.folderPath),
+              ),
+            ),
+          ),
+        );
+      }
+    });
 
     final activeSerials = <String>{
       for (final s in sessionsMap.values)
@@ -428,12 +455,25 @@ class _ShellPageState extends ConsumerState<ShellPage>
             registry: registry,
             envAsync: envAsync,
             sessions: sessionsMap.values.toList(growable: false),
+            timeMachine: timeMachine,
             consoleExpanded: _consoleExpanded,
             onOpenSettings: () => _openSettings(SettingsSection.runtime),
             onToggleConsole: _toggleConsole,
             onTileWindows: () => unawaited(
               ref.read(mirrorSessionsProvider.notifier).tileActiveWindows(),
             ),
+            onTimeMachineTap: () {
+              final latest = timeMachine.latestRecord;
+              if (latest != null) {
+                unawaited(
+                  ref
+                      .read(crashTimeMachineProvider.notifier)
+                      .openRecordFolder(latest.folderPath),
+                );
+              } else {
+                _openSettings(SettingsSection.capture);
+              }
+            },
           ),
         ],
       ),
@@ -2147,19 +2187,23 @@ class _BottomStatusBar extends StatelessWidget {
     required this.registry,
     required this.envAsync,
     required this.sessions,
+    required this.timeMachine,
     required this.consoleExpanded,
     required this.onOpenSettings,
     required this.onToggleConsole,
     required this.onTileWindows,
+    required this.onTimeMachineTap,
   });
 
   final DeviceRegistryState registry;
   final AsyncValue<EnvironmentStatus> envAsync;
   final List<MirrorSessionRecord> sessions;
+  final CrashTimeMachineState timeMachine;
   final bool consoleExpanded;
   final VoidCallback onOpenSettings;
   final VoidCallback onToggleConsole;
   final VoidCallback onTileWindows;
+  final VoidCallback onTimeMachineTap;
 
   @override
   Widget build(BuildContext context) {
@@ -2282,6 +2326,49 @@ class _BottomStatusBar extends StatelessWidget {
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: colorScheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (timeMachine.enabled) ...[
+              const SizedBox(width: 8),
+              Tooltip(
+                message: s.timeMachineStatusTip(
+                  watchedDevices: timeMachine.watchedDeviceCount,
+                  capturedCount: timeMachine.records.length,
+                  latestPackage: timeMachine.latestRecord?.packageName,
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(4),
+                  onTap: onTimeMachineTap,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.history_rounded,
+                          size: 13,
+                          color: timeMachine.records.isNotEmpty
+                              ? colorScheme.error
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          s.timeMachineStatusBadge(timeMachine.records.length),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: timeMachine.records.isNotEmpty
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                            color: timeMachine.records.isNotEmpty
+                                ? colorScheme.error
+                                : colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],

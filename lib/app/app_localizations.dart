@@ -561,4 +561,45 @@ class AppStrings {
   String get autoReconnectToggleTitle => isEn
       ? 'Auto-reconnect within 20s after unexpected disconnect'
       : '意外断连后 20 秒内自动恢复投屏';
+
+  // Crash Time Machine
+  String get timeMachineTitle =>
+      isEn ? 'Crash Time Machine' : '崩溃时光机（自动黑匣子）';
+  String get timeMachineDesc => isEn
+      ? 'Continuously records Activity lifecycle trails over ADB 5037. Whenever the active Android application crashes or hits ANR, automatically saves a full report (stack trace, Activity timeline, Task/Fragment dump, logcat & screenshot) into the same capture folder.'
+      : '通过 ADB 5037 通道低开销持续记录 Activity 生命周期轨迹；当应用崩溃或 ANR 时，自动将完整异常堆栈、详细 Activity 流转记录、Task/Fragment 任务栈现场、Logcat 及崩溃瞬间截图打包保存到截图同目录下。';
+  String get timeMachineEnableTitle => isEn
+      ? 'Enable automatic crash recording'
+      : '开启崩溃时光机（应用崩溃时自动留档）';
+  String get timeMachineForegroundOnlyTitle => isEn
+      ? 'Active foreground application only'
+      : '仅记录当前前台应用崩溃（推荐）';
+  String get timeMachineForegroundOnlyDesc => isEn
+      ? 'Filters out unrelated background system or OEM daemon crashes so only crashes of the app you are currently using are recorded.'
+      : '自动过滤无关的后台系统/厂商服务杂音，仅在当前操作的前台应用崩溃时触发记录。';
+  String timeMachineStatusBadge(int capturedCount) {
+    if (capturedCount > 0) {
+      return isEn ? 'Time Machine ($capturedCount)' : '时光机 ($capturedCount)';
+    }
+    return isEn ? 'Time Machine' : '时光机守护';
+  }
+  String timeMachineStatusTip({
+    required int watchedDevices,
+    required int capturedCount,
+    String? latestPackage,
+  }) {
+    if (capturedCount > 0 && latestPackage != null) {
+      return isEn
+          ? 'Time Machine active ($watchedDevices device(s)) · Latest crash: $latestPackage (click to open folder)'
+          : '时光机守护中（$watchedDevices 台设备）· 最近捕获: $latestPackage（点击打开现场目录）';
+    }
+    return isEn
+        ? 'Crash Time Machine active on $watchedDevices device(s) (click to configure)'
+        : '崩溃时光机正在守护 $watchedDevices 台在线设备（点击前往设置）';
+  }
+  String timeMachineCapturedMsg(String pkg, int activityCount) => isEn
+      ? 'Time Machine saved crash for $pkg ($activityCount Activity events)'
+      : '时光机已自动保存 $pkg 崩溃现场（含 $activityCount 条 Activity 轨迹）';
+  String get timeMachineOpenFolderAction =>
+      isEn ? 'Open Folder' : '打开目录';
 }

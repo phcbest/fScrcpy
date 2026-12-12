@@ -579,6 +579,40 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        _SettingsGroupCard(
+          title: s.timeMachineTitle,
+          description: s.timeMachineDesc,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.timeMachineEnableTitle),
+                subtitle: Text(
+                  s.isEn
+                      ? 'Saves into timemachine_<Device>_<Package>_<Time>/ inside the capture folder above'
+                      : '崩溃现场自动保存在上方截图目录中的 timemachine_<设备>_<包名>_<时间>/ 文件夹内',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                value: settings.crashTimeMachineEnabled,
+                onChanged: (v) => notifier.setCrashTimeMachine(enabled: v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.timeMachineForegroundOnlyTitle),
+                subtitle: Text(
+                  s.timeMachineForegroundOnlyDesc,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                value: settings.crashTimeMachineForegroundOnly,
+                onChanged: settings.crashTimeMachineEnabled
+                    ? (v) => notifier.setCrashTimeMachine(foregroundOnly: v)
+                    : null,
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
