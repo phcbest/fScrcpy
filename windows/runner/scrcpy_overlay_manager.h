@@ -56,7 +56,8 @@ class ScrcpyOverlayManager {
   void SetRecordingState(const std::string& session_id, bool is_recording,
                          const std::string& duration_text);
   void ShowSessionToast(const std::string& session_id,
-                        const std::string& message, bool is_error);
+                        const std::string& message, bool is_error,
+                        bool persistent = false, double progress = -1.0);
   int TileActiveWindows();
   void SetAutoHideTopEdge(const std::string& session_id, bool enabled);
   void ToggleScreenOff(const std::string& session_id);
@@ -78,6 +79,8 @@ class ScrcpyOverlayManager {
   void DrainPendingRecordExits();
 
   void NotifyAction(const std::string& session_id, const std::string& action);
+  void NotifyFilesDropped(const std::string& session_id,
+                          const std::vector<std::string>& paths);
   void NotifyTrayExitRequested();
   void FocusMainWindow();
   void MinimizeToTray();
@@ -96,6 +99,8 @@ class ScrcpyOverlayManager {
                                          LPARAM lparam);
   static LRESULT CALLBACK ToastWndProc(HWND hwnd, UINT message, WPARAM wparam,
                                        LPARAM lparam);
+  static LRESULT CALLBACK DropOverlayWndProc(HWND hwnd, UINT message,
+                                             WPARAM wparam, LPARAM lparam);
 
   static ScrcpyOverlayManager* active_instance_;
 
@@ -114,6 +119,7 @@ class ScrcpyOverlayManager {
   bool peek_class_registered_ = false;
   bool tip_class_registered_ = false;
   bool toast_class_registered_ = false;
+  bool drop_overlay_class_registered_ = false;
   bool tray_icon_added_ = false;
   bool hidden_in_tray_ = false;
   UINT taskbar_created_msg_ = 0;

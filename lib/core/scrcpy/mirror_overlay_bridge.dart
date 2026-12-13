@@ -14,6 +14,17 @@ class MirrorToolbarActionEvent {
   final String action;
 }
 
+/// Event emitted when files or APKs are dropped directly onto a scrcpy window.
+class MirrorFilesDroppedEvent {
+  const MirrorFilesDroppedEvent({
+    required this.sessionId,
+    required this.paths,
+  });
+
+  final String sessionId;
+  final List<String> paths;
+}
+
 /// Event emitted when a Windows-managed recording process exits.
 class RecordingProcessExitEvent {
   const RecordingProcessExitEvent({
@@ -41,12 +52,15 @@ class MirrorOverlayBridge {
 
   final StreamController<MirrorToolbarActionEvent> _actionController =
       StreamController<MirrorToolbarActionEvent>.broadcast();
+  final StreamController<MirrorFilesDroppedEvent> _fileDropController =
+      StreamController<MirrorFilesDroppedEvent>.broadcast();
   final StreamController<void> _trayExitController =
       StreamController<void>.broadcast();
   final StreamController<RecordingProcessExitEvent> _recordExitController =
       StreamController<RecordingProcessExitEvent>.broadcast();
 
   Stream<MirrorToolbarActionEvent> get actions => _actionController.stream;
+  Stream<MirrorFilesDroppedEvent> get fileDrops => _fileDropController.stream;
   Stream<void> get trayExitRequests => _trayExitController.stream;
   Stream<RecordingProcessExitEvent> get recordingExits =>
       _recordExitController.stream;
@@ -160,12 +174,18 @@ class MirrorOverlayBridge {
     } catch (_) {}
   }
 
-  /// Displays a lightweight auto-dismissing HUD toast near the mirroring window
-  /// (especially helpful when the main control center is hidden in system tray).
+  /// Displays a lightweight HUD toast near the mirroring window.
+  ///
+  /// When [persistent] is true the toast stays visible until replaced by a
+  /// non-persistent completion/error toast. Set [progress] in `0.0..1.0` for a
+  /// determinate progress bar, or leave it `null` with `persistent: true` for
+  /// an animated indeterminate progress bar (e.g. during `adb install`).
   Future<void> showSessionToast({
     required String sessionId,
     required String message,
     bool isError = false,
+    bool persistent = false,
+    double? progress,
   }) async {
     if (!isSupported) return;
     try {
@@ -173,6 +193,8 @@ class MirrorOverlayBridge {
         'sessionId': sessionId,
         'message': message,
         'isError': isError,
+        'persistent': persistent,
+        'progress': progress ?? -1.0,
       });
     } on MissingPluginException {
       // Safe no-op during tests.
@@ -356,6 +378,26 @@ class MirrorOverlayBridge {
       }
       return;
     }
+    if (call.method == 'onSessionFilesDropped' && call.arguments is Map) {
+      final map = call.arguments as Map;
+      final sessionId = map['sessionId']?.toString();
+      final rawPaths = map['paths'];
+      if (sessionId != null &&
+          rawPaths is List &&
+          !_fileDropController.isClosed) {
+        final paths = rawPaths
+            .whereType<String>()
+            .map((p) => p.trim())
+            .where((p) => p.isNotEmpty)
+            .toList(growable: false);
+        if (paths.isNotEmpty) {
+          _fileDropController.add(
+            MirrorFilesDroppedEvent(sessionId: sessionId, paths: paths),
+          );
+        }
+      }
+      return;
+    }
     if (call.method == 'onToolbarAction' && call.arguments is Map) {
       final map = call.arguments as Map;
       final sessionId = map['sessionId']?.toString();
@@ -371,6 +413,7 @@ class MirrorOverlayBridge {
   Future<void> dispose() async {
     _channel.setMethodCallHandler(null);
     await _actionController.close();
+    await _fileDropController.close();
     await _trayExitController.close();
     await _recordExitController.close();
   }

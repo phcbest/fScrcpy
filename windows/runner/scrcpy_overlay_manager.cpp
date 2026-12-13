@@ -4,6 +4,7 @@
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 #include <objbase.h>
+#include <ole2.h>
 #include <shellapi.h>
 #include <wincodec.h>
 
@@ -24,6 +25,7 @@ constexpr wchar_t kFlashClassName[] = L"FSCRCPY_SHUTTER_FLASH";
 constexpr wchar_t kPeekClassName[] = L"FSCRCPY_DOCK_PEEK";
 constexpr wchar_t kTipClassName[] = L"FSCRCPY_TOOLBAR_TIP";
 constexpr wchar_t kToastClassName[] = L"FSCRCPY_TOOLBAR_TOAST";
+constexpr wchar_t kDropOverlayClassName[] = L"FSCRCPY_DROP_OVERLAY";
 constexpr UINT_PTR kDiscoveryTimerId = 1;
 constexpr UINT_PTR kSyncTimerId = 2;
 constexpr UINT_PTR kPulseTimerId = 3;
@@ -32,6 +34,8 @@ constexpr UINT_PTR kDockPollTimerId = 6;
 constexpr UINT_PTR kDockAnimTimerId = 7;
 constexpr UINT_PTR kTipTimerId = 8;
 constexpr UINT_PTR kToastTimerId = 9;
+constexpr UINT_PTR kDragPollTimerId = 10;
+constexpr UINT_PTR kToastAnimTimerId = 11;
 constexpr int kMaxDiscoveryAttempts = 120;
 constexpr UINT kTrayCallbackMsg = WM_APP + 101;
 constexpr UINT kRecordExitedMsg = WM_APP + 102;
@@ -140,7 +144,8 @@ bool IsWindowCloaked(HWND hwnd) {
 
 bool IsToolbarAreaCoveredAbove(HWND scrcpy_hwnd, const RECT& toolbar_rc,
                                HWND self_toolbar, HWND self_flash,
-                               HWND self_peek, HWND self_tooltip) {
+                               HWND self_peek, HWND self_tooltip,
+                               HWND self_drop) {
   const LONG tb_w = toolbar_rc.right - toolbar_rc.left;
   const LONG tb_h = toolbar_rc.bottom - toolbar_rc.top;
   const LONG tb_area = tb_w * tb_h;
@@ -149,7 +154,7 @@ bool IsToolbarAreaCoveredAbove(HWND scrcpy_hwnd, const RECT& toolbar_rc,
   for (HWND upper = ::GetWindow(scrcpy_hwnd, GW_HWNDPREV); upper != nullptr;
        upper = ::GetWindow(upper, GW_HWNDPREV)) {
     if (upper == self_toolbar || upper == self_flash || upper == self_peek ||
-        upper == self_tooltip) {
+        upper == self_tooltip || upper == self_drop) {
       continue;
     }
     if (!::IsWindowVisible(upper) || ::IsIconic(upper) ||
@@ -226,6 +231,16 @@ bool FontExists(HDC dc, const wchar_t* face_name) {
   return probe.found;
 }
 
+const wchar_t* CachedUiFontName(HDC dc) {
+  static const wchar_t* cached = nullptr;
+  if (cached == nullptr) {
+    cached = (dc != nullptr && FontExists(dc, L"Microsoft YaHei UI"))
+                 ? L"Microsoft YaHei UI"
+                 : L"Segoe UI";
+  }
+  return cached;
+}
+
 template <typename T>
 class ComPtr {
  public:
@@ -262,6 +277,94 @@ std::wstring Utf8ToWide(const std::string& utf8) {
   ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()),
                         out.data(), needed);
   return out;
+}
+
+std::string WideToUtf8(const std::wstring& wide) {
+  if (wide.empty()) return std::string();
+  const int needed = ::WideCharToMultiByte(
+      CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0,
+      nullptr, nullptr);
+  if (needed <= 0) return std::string();
+  std::string out(static_cast<size_t>(needed), '\0');
+  ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                        out.data(), needed, nullptr, nullptr);
+  return out;
+}
+
+bool HasApkExtension(const std::wstring& path) {
+  if (path.size() < 4) return false;
+  return ::_wcsicmp(path.c_str() + path.size() - 4, L".apk") == 0;
+}
+
+std::wstring GetWideBaseName(const std::wstring& path) {
+  const size_t pos = path.find_last_of(L"\\/");
+  if (pos == std::wstring::npos || pos + 1 >= path.size()) {
+    return path;
+  }
+  return path.substr(pos + 1);
+}
+
+bool ExtractWideDropPaths(IDataObject* data_obj,
+                          std::vector<std::wstring>* out_paths) {
+  if (data_obj == nullptr || out_paths == nullptr) return false;
+  FORMATETC format = {CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+  STGMEDIUM medium{};
+  if (FAILED(data_obj->GetData(&format, &medium))) {
+    return false;
+  }
+  bool ok = false;
+  if (medium.tymed == TYMED_HGLOBAL && medium.hGlobal != nullptr) {
+    auto* hdrop = static_cast<HDROP>(::GlobalLock(medium.hGlobal));
+    if (hdrop != nullptr) {
+      const UINT count = ::DragQueryFileW(hdrop, 0xFFFFFFFF, nullptr, 0);
+      out_paths->reserve(count);
+      for (UINT i = 0; i < count; ++i) {
+        const UINT len = ::DragQueryFileW(hdrop, i, nullptr, 0);
+        if (len == 0) continue;
+        std::wstring buf(static_cast<size_t>(len) + 1, L'\0');
+        const UINT copied = ::DragQueryFileW(hdrop, i, buf.data(), len + 1);
+        if (copied > 0) {
+          buf.resize(copied);
+          out_paths->push_back(std::move(buf));
+        }
+      }
+      ::GlobalUnlock(medium.hGlobal);
+      ok = true;
+    }
+  }
+  ::ReleaseStgMedium(&medium);
+  return ok;
+}
+
+bool IsPointCoveredAboveScrcpy(HWND scrcpy_hwnd, POINT pt, HWND self_toolbar,
+                               HWND self_flash, HWND self_peek,
+                               HWND self_tooltip, HWND self_toast,
+                               HWND self_drop) {
+  for (HWND upper = ::GetWindow(scrcpy_hwnd, GW_HWNDPREV); upper != nullptr;
+       upper = ::GetWindow(upper, GW_HWNDPREV)) {
+    if (upper == self_toolbar || upper == self_flash || upper == self_peek ||
+        upper == self_tooltip || upper == self_toast || upper == self_drop) {
+      continue;
+    }
+    if (!::IsWindowVisible(upper) || ::IsIconic(upper) ||
+        IsWindowCloaked(upper)) {
+      continue;
+    }
+    const LONG_PTR ex = ::GetWindowLongPtrW(upper, GWL_EXSTYLE);
+    if ((ex & WS_EX_TRANSPARENT) != 0 || (ex & WS_EX_TOOLWINDOW) != 0) {
+      continue;
+    }
+    wchar_t cls[64] = {};
+    if (::GetClassNameW(upper, cls, 64) > 0 &&
+        ::_wcsicmp(cls, L"SysDragImage") == 0) {
+      continue;
+    }
+    RECT rc = GetVisualWindowRect(upper);
+    if (::PtInRect(&rc, pt)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 std::wstring QuoteWin32Arg(const std::wstring& arg) {
@@ -451,6 +554,9 @@ struct ScrcpyOverlayManager::CompanionSession {
   // the main control center is hidden in system tray).
   bool toast_visible = false;
   bool toast_is_error = false;
+  bool toast_persistent = false;
+  double toast_progress = -1.0;
+  int toast_anim_step = 0;
   int toast_width = 0;
   int toast_height = 0;
   std::wstring toast_text;
@@ -481,7 +587,126 @@ struct ScrcpyOverlayManager::CompanionSession {
   HWND peek_bar_hwnd = nullptr;
   HWND tooltip_hwnd = nullptr;
   HWND toast_hwnd = nullptr;
+  HWND drop_overlay_hwnd = nullptr;
   HWINEVENTHOOK event_hook = nullptr;
+
+  // Native OLE drag-and-drop overlay state for dropping APKs/files onto the
+  // external scrcpy window with real-time visual feedback.
+  class SessionDropTarget final : public IDropTarget {
+   public:
+    explicit SessionDropTarget(CompanionSession* session) : session_(session) {}
+    void Detach() { session_ = nullptr; }
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid,
+                                             void** ppv_object) override {
+      if (ppv_object == nullptr) return E_POINTER;
+      if (::IsEqualIID(riid, IID_IUnknown) ||
+          ::IsEqualIID(riid, IID_IDropTarget)) {
+        *ppv_object = static_cast<IDropTarget*>(this);
+        AddRef();
+        return S_OK;
+      }
+      *ppv_object = nullptr;
+      return E_NOINTERFACE;
+    }
+
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++ref_count_; }
+
+    ULONG STDMETHODCALLTYPE Release() override {
+      const ULONG remaining = --ref_count_;
+      if (remaining == 0) {
+        delete this;
+      }
+      return remaining;
+    }
+
+    HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data_obj,
+                                        DWORD /*key_state*/,
+                                        POINTL /*pt*/,
+                                        DWORD* effect) override {
+      if (effect == nullptr) return E_INVALIDARG;
+      std::vector<std::wstring> paths;
+      if (session_ == nullptr || data_obj == nullptr ||
+          !ExtractWideDropPaths(data_obj, &paths) || paths.empty()) {
+        if (session_ != nullptr) {
+          session_->OnNonFileDragRejected();
+        }
+        *effect = DROPEFFECT_NONE;
+        return S_OK;
+      }
+      session_->OnFileDragEntered(paths);
+      *effect = DROPEFFECT_COPY;
+      return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE DragOver(DWORD /*key_state*/,
+                                       POINTL /*pt*/,
+                                       DWORD* effect) override {
+      if (effect == nullptr) return E_INVALIDARG;
+      *effect = (session_ != nullptr && session_->drop_drag_active)
+                    ? DROPEFFECT_COPY
+                    : DROPEFFECT_NONE;
+      return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE DragLeave() override {
+      if (session_ != nullptr) {
+        session_->HideDropOverlay(/*reset_suppression=*/false);
+      }
+      return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE Drop(IDataObject* data_obj,
+                                   DWORD /*key_state*/,
+                                   POINTL /*pt*/,
+                                   DWORD* effect) override {
+      if (effect == nullptr) return E_INVALIDARG;
+      std::vector<std::wstring> wide_paths;
+      if (session_ == nullptr || data_obj == nullptr ||
+          !ExtractWideDropPaths(data_obj, &wide_paths) || wide_paths.empty()) {
+        if (session_ != nullptr) {
+          session_->HideDropOverlay(/*reset_suppression=*/true);
+        }
+        *effect = DROPEFFECT_NONE;
+        return S_OK;
+      }
+      std::vector<std::string> utf8_paths;
+      utf8_paths.reserve(wide_paths.size());
+      for (const auto& wp : wide_paths) {
+        std::string u8 = WideToUtf8(wp);
+        if (!u8.empty()) {
+          utf8_paths.push_back(std::move(u8));
+        }
+      }
+      auto* mgr = session_->manager;
+      const std::string sid = session_->session_id;
+      session_->HideDropOverlay(/*reset_suppression=*/true);
+      if (mgr != nullptr && !utf8_paths.empty()) {
+        mgr->NotifyFilesDropped(sid, utf8_paths);
+      }
+      *effect = DROPEFFECT_COPY;
+      return S_OK;
+    }
+
+   private:
+    ~SessionDropTarget() = default;
+    std::atomic<ULONG> ref_count_{1};
+    CompanionSession* session_ = nullptr;
+  };
+
+  SessionDropTarget* drop_target = nullptr;
+  bool prev_mouse_btn_down = false;
+  bool mouse_down_outside_scrcpy = false;
+  bool drop_armed = false;
+  bool drop_drag_active = false;
+  bool drop_probe_suppressed = false;
+  DWORD drop_cursor_entered_tick = 0;
+  int drop_overlay_w = 0;
+  int drop_overlay_h = 0;
+  COLORREF drop_accent_color = RGB(37, 99, 235);
+  std::wstring drop_glyph;
+  std::wstring drop_title;
+  std::wstring drop_subtitle;
 
   UINT dpi = 96;
   int hovered_index = -1;
@@ -517,6 +742,19 @@ struct ScrcpyOverlayManager::CompanionSession {
       ::DestroyWindow(toast_hwnd);
       toast_hwnd = nullptr;
     }
+    if (drop_target != nullptr) {
+      drop_target->Detach();
+      if (drop_overlay_hwnd != nullptr && ::IsWindow(drop_overlay_hwnd)) {
+        ::RevokeDragDrop(drop_overlay_hwnd);
+      }
+      drop_target->Release();
+      drop_target = nullptr;
+    }
+    if (drop_overlay_hwnd != nullptr) {
+      ::SetWindowLongPtrW(drop_overlay_hwnd, GWLP_USERDATA, 0);
+      ::DestroyWindow(drop_overlay_hwnd);
+      drop_overlay_hwnd = nullptr;
+    }
     if (toolbar_hwnd != nullptr) {
       ::KillTimer(toolbar_hwnd, kDiscoveryTimerId);
       ::KillTimer(toolbar_hwnd, kSyncTimerId);
@@ -526,12 +764,17 @@ struct ScrcpyOverlayManager::CompanionSession {
       ::KillTimer(toolbar_hwnd, kDockAnimTimerId);
       ::KillTimer(toolbar_hwnd, kTipTimerId);
       ::KillTimer(toolbar_hwnd, kToastTimerId);
+      ::KillTimer(toolbar_hwnd, kDragPollTimerId);
+      ::KillTimer(toolbar_hwnd, kToastAnimTimerId);
       ::SetWindowLongPtrW(toolbar_hwnd, GWLP_USERDATA, 0);
       ::DestroyWindow(toolbar_hwnd);
       toolbar_hwnd = nullptr;
     }
     tip_visible = false;
     toast_visible = false;
+    drop_armed = false;
+    drop_drag_active = false;
+    drop_probe_suppressed = false;
     scrcpy_hwnd = nullptr;
   }
 
@@ -757,14 +1000,18 @@ struct ScrcpyOverlayManager::CompanionSession {
   void HideToast() {
     if (toolbar_hwnd != nullptr) {
       ::KillTimer(toolbar_hwnd, kToastTimerId);
+      ::KillTimer(toolbar_hwnd, kToastAnimTimerId);
     }
     toast_visible = false;
+    toast_persistent = false;
+    toast_progress = -1.0;
     if (toast_hwnd != nullptr && ::IsWindow(toast_hwnd)) {
       ::ShowWindow(toast_hwnd, SW_HIDE);
     }
   }
 
-  void ShowToast(const std::string& utf8_message, bool is_error) {
+  void ShowToast(const std::string& utf8_message, bool is_error,
+                 bool persistent = false, double progress = -1.0) {
     if (toolbar_hwnd == nullptr || manager == nullptr ||
         !manager->toast_class_registered_) {
       return;
@@ -777,10 +1024,7 @@ struct ScrcpyOverlayManager::CompanionSession {
     if (text.empty()) return;
 
     HDC screen_dc = ::GetDC(nullptr);
-    const wchar_t* font_name =
-        (screen_dc != nullptr && FontExists(screen_dc, L"Microsoft YaHei UI"))
-            ? L"Microsoft YaHei UI"
-            : L"Segoe UI";
+    const wchar_t* font_name = CachedUiFontName(screen_dc);
     HFONT font = ::CreateFontW(
         -ScalePx(12, dpi), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -795,15 +1039,27 @@ struct ScrcpyOverlayManager::CompanionSession {
     }
     ::DeleteObject(font);
 
+    const bool show_progress_bar = (persistent || progress >= 0.0);
     const int pad_left = ScalePx(14, dpi);
-    const int pad_right = ScalePx(12, dpi);
-    const int pad_y = ScalePx(7, dpi);
-    toast_width = (std::min)(
-        ScalePx(360, dpi),
-        static_cast<int>(text_sz.cx) + pad_left + pad_right);
-    toast_height = static_cast<int>(text_sz.cy) + pad_y * 2;
+    const int pad_right = ScalePx(14, dpi);
+    const int pad_y = ScalePx(8, dpi);
+    const int progress_extra = show_progress_bar ? ScalePx(5, dpi) : 0;
+    const int prev_w = toast_width;
+    const int prev_h = toast_height;
+    const int next_w = (std::min)(
+        ScalePx(400, dpi),
+        (std::max)(ScalePx(180, dpi),
+                   static_cast<int>(text_sz.cx) + pad_left + pad_right));
+    // During active progress updates, keep width monotonic (avoid horizontal
+    // jitter as percentage digits change width from 9% -> 10% -> 100%).
+    toast_width =
+        (toast_visible && show_progress_bar && prev_w > next_w) ? prev_w
+                                                                : next_w;
+    toast_height = static_cast<int>(text_sz.cy) + pad_y * 2 + progress_extra;
     toast_text = text;
     toast_is_error = is_error;
+    toast_persistent = persistent;
+    toast_progress = progress;
 
     RECT vis_rc = GetVisualWindowRect(scrcpy_hwnd);
     int tx = vis_rc.left + ((vis_rc.right - vis_rc.left) - toast_width) / 2;
@@ -823,7 +1079,9 @@ struct ScrcpyOverlayManager::CompanionSession {
       if (ty < work.top + 8) ty = work.top + 8;
     }
 
-    if (toast_hwnd == nullptr || !::IsWindow(toast_hwnd)) {
+    const bool created_now =
+        (toast_hwnd == nullptr || !::IsWindow(toast_hwnd));
+    if (created_now) {
       toast_hwnd = ::CreateWindowExW(
           WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW |
               WS_EX_NOACTIVATE,
@@ -832,24 +1090,47 @@ struct ScrcpyOverlayManager::CompanionSession {
       if (toast_hwnd == nullptr) return;
     }
 
-    const DWORD corner_pref = DWMWCP_ROUND;
-    HRESULT hr = ::DwmSetWindowAttribute(
-        toast_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner_pref,
-        sizeof(corner_pref));
-    if (FAILED(hr)) {
-      const int r = ScalePx(8, dpi);
-      HRGN rgn = ::CreateRoundRectRgn(0, 0, toast_width + 1, toast_height + 1,
-                                      r, r);
-      ::SetWindowRgn(toast_hwnd, rgn, TRUE);
+    const bool size_changed =
+        created_now || prev_w != toast_width || prev_h != toast_height;
+    if (size_changed) {
+      const DWORD corner_pref = DWMWCP_ROUND;
+      HRESULT hr = ::DwmSetWindowAttribute(
+          toast_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner_pref,
+          sizeof(corner_pref));
+      if (FAILED(hr)) {
+        const int r = ScalePx(8, dpi);
+        HRGN rgn = ::CreateRoundRectRgn(0, 0, toast_width + 1, toast_height + 1,
+                                        r, r);
+        ::SetWindowRgn(toast_hwnd, rgn, TRUE);
+      }
     }
 
+    const bool was_visible = toast_visible;
     toast_visible = true;
-    ::SetWindowPos(toast_hwnd, HWND_TOPMOST, tx, ty, toast_width, toast_height,
-                   SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    ::ShowWindow(toast_hwnd, SW_SHOWNOACTIVATE);
+    RECT cur_rc{};
+    const bool need_move =
+        !was_visible || size_changed || !::GetWindowRect(toast_hwnd, &cur_rc) ||
+        cur_rc.left != tx || cur_rc.top != ty;
+    if (need_move) {
+      ::SetWindowPos(toast_hwnd, HWND_TOPMOST, tx, ty, toast_width,
+                     toast_height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+      if (!was_visible) {
+        ::ShowWindow(toast_hwnd, SW_SHOWNOACTIVATE);
+      }
+    }
     ::InvalidateRect(toast_hwnd, nullptr, FALSE);
-    ::UpdateWindow(toast_hwnd);
-    ::SetTimer(toolbar_hwnd, kToastTimerId, is_error ? 3200 : 2100, nullptr);
+
+    if (persistent) {
+      ::KillTimer(toolbar_hwnd, kToastTimerId);
+      if (progress < 0.0) {
+        ::SetTimer(toolbar_hwnd, kToastAnimTimerId, 70, nullptr);
+      } else {
+        ::KillTimer(toolbar_hwnd, kToastAnimTimerId);
+      }
+    } else {
+      ::KillTimer(toolbar_hwnd, kToastAnimTimerId);
+      ::SetTimer(toolbar_hwnd, kToastTimerId, is_error ? 4500 : 3200, nullptr);
+    }
   }
 
   void PaintToast(HDC hdc) const {
@@ -863,8 +1144,11 @@ struct ScrcpyOverlayManager::CompanionSession {
     const COLORREF bg_color = dark ? RGB(20, 25, 34) : RGB(255, 255, 255);
     const COLORREF border_color = dark ? RGB(64, 74, 92) : RGB(203, 213, 225);
     const COLORREF fg_color = dark ? RGB(241, 245, 249) : RGB(30, 41, 59);
+    const bool show_progress_bar = (toast_persistent || toast_progress >= 0.0);
     const COLORREF accent =
-        toast_is_error ? RGB(239, 68, 68) : RGB(16, 185, 129);
+        toast_is_error
+            ? RGB(239, 68, 68)
+            : (show_progress_bar ? RGB(37, 99, 235) : RGB(16, 185, 129));
 
     RECT client{0, 0, toast_width, toast_height};
     HBRUSH bg_brush = ::CreateSolidBrush(bg_color);
@@ -886,9 +1170,39 @@ struct ScrcpyOverlayManager::CompanionSession {
     ::SelectObject(mem_dc, old_pen);
     ::DeleteObject(border_pen);
 
-    const wchar_t* font_name =
-        FontExists(mem_dc, L"Microsoft YaHei UI") ? L"Microsoft YaHei UI"
-                                                  : L"Segoe UI";
+    const int prog_h = show_progress_bar ? (std::max)(3, ScalePx(3, dpi)) : 0;
+    if (show_progress_bar) {
+      const COLORREF track_color =
+          dark ? RGB(45, 55, 72) : RGB(226, 232, 240);
+      RECT track_rc{bar_w, toast_height - prog_h - 1, toast_width - 1,
+                    toast_height - 1};
+      HBRUSH track_brush = ::CreateSolidBrush(track_color);
+      ::FillRect(mem_dc, &track_rc, track_brush);
+      ::DeleteObject(track_brush);
+
+      const int avail_w =
+          (std::max)(1, static_cast<int>(track_rc.right - track_rc.left));
+      RECT fill_rc = track_rc;
+      if (toast_progress >= 0.0) {
+        const double clamped =
+            (std::min)(1.0, (std::max)(0.0, toast_progress));
+        fill_rc.right =
+            track_rc.left + static_cast<int>(avail_w * clamped);
+      } else {
+        const int seg_w = (std::max)(ScalePx(42, dpi), avail_w / 3);
+        const int span = avail_w + seg_w;
+        const int pos = (toast_anim_step * ScalePx(10, dpi)) % span;
+        fill_rc.left = (std::max)(track_rc.left, track_rc.left + pos - seg_w);
+        fill_rc.right = (std::min)(track_rc.right, track_rc.left + pos);
+      }
+      if (fill_rc.right > fill_rc.left) {
+        HBRUSH fill_brush = ::CreateSolidBrush(accent);
+        ::FillRect(mem_dc, &fill_rc, fill_brush);
+        ::DeleteObject(fill_brush);
+      }
+    }
+
+    const wchar_t* font_name = CachedUiFontName(mem_dc);
     HFONT font = ::CreateFontW(
         -ScalePx(12, dpi), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -897,7 +1211,7 @@ struct ScrcpyOverlayManager::CompanionSession {
     ::SetBkMode(mem_dc, TRANSPARENT);
     ::SetTextColor(mem_dc, fg_color);
     RECT text_rc{ScalePx(11, dpi), 0, toast_width - ScalePx(8, dpi),
-                 toast_height};
+                 toast_height - prog_h};
     ::DrawTextW(mem_dc, toast_text.c_str(), static_cast<int>(toast_text.size()),
                 &text_rc,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
@@ -1370,7 +1684,8 @@ struct ScrcpyOverlayManager::CompanionSession {
     const bool covered =
         !effective_topmost && !scrcpy_is_foreground &&
         IsToolbarAreaCoveredAbove(scrcpy_hwnd, target_rc, toolbar_hwnd,
-                                  flash_hwnd, peek_bar_hwnd, tooltip_hwnd);
+                                  flash_hwnd, peek_bar_hwnd, tooltip_hwnd,
+                                  drop_overlay_hwnd);
     if (covered) {
       HideCustomTooltip();
       if (::IsWindowVisible(toolbar_hwnd)) {
@@ -1647,6 +1962,447 @@ struct ScrcpyOverlayManager::CompanionSession {
     ::DeleteObject(bmp);
     ::DeleteDC(mem_dc);
   }
+
+  bool GetScrcpyClientScreenRect(RECT* out_rc) const {
+    if (out_rc == nullptr || scrcpy_hwnd == nullptr ||
+        !::IsWindow(scrcpy_hwnd)) {
+      return false;
+    }
+    RECT client{};
+    if (!::GetClientRect(scrcpy_hwnd, &client)) return false;
+    POINT tl{client.left, client.top};
+    POINT br{client.right, client.bottom};
+    if (!::ClientToScreen(scrcpy_hwnd, &tl) ||
+        !::ClientToScreen(scrcpy_hwnd, &br)) {
+      return false;
+    }
+    if (br.x - tl.x < 40 || br.y - tl.y < 40) return false;
+    out_rc->left = tl.x;
+    out_rc->top = tl.y;
+    out_rc->right = br.x;
+    out_rc->bottom = br.y;
+    return true;
+  }
+
+  bool EnsureDropOverlayWindow() {
+    if (drop_overlay_hwnd != nullptr && ::IsWindow(drop_overlay_hwnd)) {
+      return true;
+    }
+    if (manager == nullptr || !manager->drop_overlay_class_registered_) {
+      return false;
+    }
+    drop_overlay_hwnd = ::CreateWindowExW(
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
+        kDropOverlayClassName, nullptr, WS_POPUP, 0, 0, 100, 100, nullptr,
+        nullptr, ::GetModuleHandleW(nullptr), this);
+    if (drop_overlay_hwnd == nullptr) return false;
+
+    drop_target = new SessionDropTarget(this);
+    if (FAILED(::RegisterDragDrop(drop_overlay_hwnd, drop_target))) {
+      drop_target->Detach();
+      drop_target->Release();
+      drop_target = nullptr;
+      ::SetWindowLongPtrW(drop_overlay_hwnd, GWLP_USERDATA, 0);
+      ::DestroyWindow(drop_overlay_hwnd);
+      drop_overlay_hwnd = nullptr;
+      return false;
+    }
+    return true;
+  }
+
+  void HideDropOverlay(bool reset_suppression) {
+    drop_armed = false;
+    drop_drag_active = false;
+    drop_cursor_entered_tick = 0;
+    if (reset_suppression) {
+      drop_probe_suppressed = false;
+    }
+    if (drop_overlay_hwnd != nullptr && ::IsWindow(drop_overlay_hwnd)) {
+      ::ShowWindow(drop_overlay_hwnd, SW_HIDE);
+    }
+  }
+
+  void OnNonFileDragRejected() {
+    drop_probe_suppressed = true;
+    HideDropOverlay(/*reset_suppression=*/false);
+  }
+
+  void OnFileDragEntered(const std::vector<std::wstring>& paths) {
+    const bool en = manager != nullptr && manager->is_english_;
+    int apk_count = 0;
+    int file_count = 0;
+    int dir_count = 0;
+    std::wstring first_apk;
+    std::wstring first_file;
+
+    int dir_probes = 0;
+    for (const auto& path : paths) {
+      if (HasApkExtension(path)) {
+        apk_count++;
+        if (first_apk.empty()) first_apk = GetWideBaseName(path);
+      } else {
+        DWORD attrs = INVALID_FILE_ATTRIBUTES;
+        if (dir_probes < 24) {
+          attrs = ::GetFileAttributesW(path.c_str());
+          dir_probes++;
+        }
+        if (attrs != INVALID_FILE_ATTRIBUTES &&
+            (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+          dir_count++;
+        } else {
+          file_count++;
+          if (first_file.empty()) first_file = GetWideBaseName(path);
+        }
+      }
+    }
+
+    if (apk_count > 0 && file_count > 0) {
+      drop_accent_color = RGB(99, 102, 241);
+      drop_glyph = L"\xE945";
+      drop_title =
+          en ? (L"Install " + std::to_wstring(apk_count) + L" APK + Send " +
+                std::to_wstring(file_count) + L" File(s)")
+             : (L"\u677E\u624B\u5B89\u88C5 " + std::to_wstring(apk_count) +
+                L" \u4E2A APK \u5E76\u4F20\u8F93 " +
+                std::to_wstring(file_count) + L" \u4E2A\u6587\u4EF6");
+      drop_subtitle =
+          en ? L"APKs install via ADB · files push to /sdcard/Download"
+             : L"APK \u81EA\u52A8\u5B89\u88C5 \u00B7 \u666E\u901A\u6587\u4EF6\u63A8\u9001\u81F3 /sdcard/Download";
+    } else if (apk_count > 0) {
+      drop_accent_color = RGB(37, 99, 235);
+      drop_glyph = L"\xE896";
+      if (apk_count == 1) {
+        drop_title =
+            en ? (L"Drop to Install " + first_apk)
+               : (L"\u677E\u624B\u5B89\u88C5 " + first_apk);
+      } else {
+        drop_title =
+            en ? (L"Drop to Install " + std::to_wstring(apk_count) + L" APKs")
+               : (L"\u677E\u624B\u5B89\u88C5 " + std::to_wstring(apk_count) +
+                  L" \u4E2A APK");
+      }
+      drop_subtitle =
+          en ? L"Auto overwrite & downgrade (-r -d) on this device"
+             : L"\u81EA\u52A8\u8986\u5199\u5B89\u88C5\u5230\u5F53\u524D\u6295\u5C4F\u8BBE\u5907 (-r -d)";
+    } else if (file_count > 0) {
+      drop_accent_color = RGB(16, 185, 129);
+      drop_glyph = L"\xE898";
+      if (file_count == 1) {
+        drop_title =
+            en ? (L"Drop to Send " + first_file)
+               : (L"\u677E\u624B\u4F20\u8F93 " + first_file);
+      } else {
+        drop_title =
+            en ? (L"Drop to Send " + std::to_wstring(file_count) + L" Files")
+               : (L"\u677E\u624B\u4F20\u8F93 " + std::to_wstring(file_count) +
+                  L" \u4E2A\u6587\u4EF6");
+      }
+      drop_subtitle =
+          en ? L"Fast ADB sync push to /sdcard/Download"
+             : L"\u901A\u8FC7 ADB \u9AD8\u901F\u63A8\u9001\u81F3 /sdcard/Download";
+    } else if (dir_count > 0) {
+      drop_accent_color = RGB(37, 99, 235);
+      drop_glyph = L"\xE8B7";
+      drop_title =
+          en ? (L"Drop to Scan " + std::to_wstring(dir_count) +
+                L" Folder(s) for APKs")
+             : (L"\u677E\u624B\u626B\u63CF " + std::to_wstring(dir_count) +
+                L" \u4E2A\u6587\u4EF6\u5939\u4E2D\u7684 APK");
+      drop_subtitle =
+          en ? L"Installs .apk files found inside dropped folder(s)"
+             : L"\u81EA\u52A8\u53D1\u73B0\u5E76\u5B89\u88C5\u6587\u4EF6\u5939\u5185\u7684 .apk";
+    } else {
+      drop_accent_color = RGB(220, 38, 38);
+      drop_glyph = L"\xE711";
+      drop_title = en ? L"Unsupported Drop" : L"\u4E0D\u652F\u6301\u7684\u6587\u4EF6";
+      drop_subtitle =
+          en ? L"Drop .apk or regular files"
+             : L"\u8BF7\u62D6\u5165 .apk \u6216\u666E\u901A\u6587\u4EF6";
+    }
+
+    drop_drag_active = true;
+    drop_armed = true;
+
+    RECT client_rc{};
+    if (drop_overlay_hwnd != nullptr && GetScrcpyClientScreenRect(&client_rc)) {
+      drop_overlay_w = client_rc.right - client_rc.left;
+      drop_overlay_h = client_rc.bottom - client_rc.top;
+      ::SetLayeredWindowAttributes(drop_overlay_hwnd, 0, 228, LWA_ALPHA);
+      ::SetWindowPos(drop_overlay_hwnd, HWND_TOPMOST, client_rc.left,
+                     client_rc.top, drop_overlay_w, drop_overlay_h,
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW);
+      ::InvalidateRect(drop_overlay_hwnd, nullptr, FALSE);
+      ::UpdateWindow(drop_overlay_hwnd);
+    }
+  }
+
+  void TickDragOverlay() {
+    const bool btn_down = ((::GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0) ||
+                          ((::GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0);
+    if (!btn_down) {
+      prev_mouse_btn_down = false;
+      mouse_down_outside_scrcpy = false;
+      drop_probe_suppressed = false;
+      if (drop_armed || drop_drag_active) {
+        HideDropOverlay(/*reset_suppression=*/true);
+      }
+      return;
+    }
+
+    if (!RebindScrcpyWindowIfNeeded() || !::IsWindowVisible(scrcpy_hwnd) ||
+        ::IsIconic(scrcpy_hwnd) || dock_state == TopDockState::kAutoHidden) {
+      prev_mouse_btn_down = true;
+      if (drop_armed || drop_drag_active) {
+        HideDropOverlay(/*reset_suppression=*/false);
+      }
+      return;
+    }
+
+    RECT client_rc{};
+    if (!GetScrcpyClientScreenRect(&client_rc)) {
+      prev_mouse_btn_down = true;
+      if (drop_armed || drop_drag_active) {
+        HideDropOverlay(/*reset_suppression=*/false);
+      }
+      return;
+    }
+
+    POINT cursor{};
+    const bool has_cursor = (::GetCursorPos(&cursor) != FALSE);
+
+    if (!prev_mouse_btn_down) {
+      prev_mouse_btn_down = true;
+      RECT win_rc = GetVisualWindowRect(scrcpy_hwnd);
+      bool started_in_scrcpy =
+          has_cursor && (::PtInRect(&win_rc, cursor) != FALSE);
+      if (!started_in_scrcpy && has_cursor && toolbar_hwnd != nullptr &&
+          ::IsWindowVisible(toolbar_hwnd)) {
+        RECT tb_rc{};
+        if (::GetWindowRect(toolbar_hwnd, &tb_rc) &&
+            ::PtInRect(&tb_rc, cursor)) {
+          started_in_scrcpy = true;
+        }
+      }
+      mouse_down_outside_scrcpy = !started_in_scrcpy;
+    }
+
+    if (drop_drag_active) {
+      const int w = client_rc.right - client_rc.left;
+      const int h = client_rc.bottom - client_rc.top;
+      if (drop_overlay_hwnd != nullptr &&
+          (w != drop_overlay_w || h != drop_overlay_h)) {
+        drop_overlay_w = w;
+        drop_overlay_h = h;
+        ::SetWindowPos(drop_overlay_hwnd, HWND_TOPMOST, client_rc.left,
+                       client_rc.top, w, h, SWP_NOACTIVATE);
+        ::InvalidateRect(drop_overlay_hwnd, nullptr, FALSE);
+      }
+      return;
+    }
+
+    if (!mouse_down_outside_scrcpy || drop_probe_suppressed) {
+      return;
+    }
+
+    GUITHREADINFO gti{};
+    gti.cbSize = sizeof(gti);
+    const bool has_gti = (::GetGUIThreadInfo(0, &gti) != FALSE);
+    if (has_gti &&
+        (gti.flags & (GUI_INMOVESIZE | GUI_INMENUMODE | GUI_POPUPMENUMODE)) !=
+            0) {
+      if (drop_armed) {
+        HideDropOverlay(/*reset_suppression=*/false);
+      }
+      return;
+    }
+
+    const bool cursor_in_scrcpy =
+        has_cursor && (::PtInRect(&client_rc, cursor) != FALSE);
+
+    if (drop_armed) {
+      if (cursor_in_scrcpy) {
+        const DWORD now = ::GetTickCount();
+        if (drop_cursor_entered_tick == 0) {
+          drop_cursor_entered_tick = now;
+        } else if (static_cast<DWORD>(now - drop_cursor_entered_tick) >= 350) {
+          drop_probe_suppressed = true;
+          HideDropOverlay(/*reset_suppression=*/false);
+        }
+      } else {
+        drop_cursor_entered_tick = 0;
+      }
+      return;
+    }
+
+    HWND drag_img = ::FindWindowW(L"SysDragImage", nullptr);
+    const bool has_sys_drag_image =
+        (drag_img != nullptr && ::IsWindowVisible(drag_img));
+
+    bool has_ext_capture = false;
+    if (has_gti && gti.hwndCapture != nullptr) {
+      DWORD cap_pid = 0;
+      ::GetWindowThreadProcessId(gti.hwndCapture, &cap_pid);
+      has_ext_capture =
+          (cap_pid != 0 && cap_pid != pid && cap_pid != ::GetCurrentProcessId());
+    }
+
+    if (!has_sys_drag_image && !has_ext_capture && !cursor_in_scrcpy) {
+      return;
+    }
+
+    if (cursor_in_scrcpy &&
+        IsPointCoveredAboveScrcpy(scrcpy_hwnd, cursor, toolbar_hwnd, flash_hwnd,
+                                  peek_bar_hwnd, tooltip_hwnd, toast_hwnd,
+                                  drop_overlay_hwnd)) {
+      return;
+    }
+
+    if (!EnsureDropOverlayWindow()) return;
+
+    drop_overlay_w = client_rc.right - client_rc.left;
+    drop_overlay_h = client_rc.bottom - client_rc.top;
+    drop_armed = true;
+    drop_cursor_entered_tick = cursor_in_scrcpy ? ::GetTickCount() : 0;
+
+    ::SetLayeredWindowAttributes(drop_overlay_hwnd, 0, 1, LWA_ALPHA);
+    ::SetWindowPos(drop_overlay_hwnd, HWND_TOPMOST, client_rc.left,
+                   client_rc.top, drop_overlay_w, drop_overlay_h,
+                   SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    ::ShowWindow(drop_overlay_hwnd, SW_SHOWNOACTIVATE);
+  }
+
+  void PaintDropOverlay(HDC hdc) const {
+    if (!drop_drag_active || drop_overlay_w <= 0 || drop_overlay_h <= 0) {
+      return;
+    }
+
+    HDC mem_dc = ::CreateCompatibleDC(hdc);
+    HBITMAP bmp =
+        ::CreateCompatibleBitmap(hdc, drop_overlay_w, drop_overlay_h);
+    HGDIOBJ old_bmp = ::SelectObject(mem_dc, bmp);
+
+    const bool dark = manager != nullptr && manager->is_dark_;
+    const COLORREF scrim_bg = dark ? RGB(15, 23, 42) : RGB(241, 245, 249);
+    const COLORREF card_bg = dark ? RGB(24, 32, 48) : RGB(255, 255, 255);
+    const COLORREF title_fg = dark ? RGB(248, 250, 252) : RGB(15, 23, 42);
+    const COLORREF sub_fg = dark ? RGB(148, 163, 184) : RGB(71, 85, 105);
+
+    RECT full_rc{0, 0, drop_overlay_w, drop_overlay_h};
+    HBRUSH scrim_brush = ::CreateSolidBrush(scrim_bg);
+    ::FillRect(mem_dc, &full_rc, scrim_brush);
+    ::DeleteObject(scrim_brush);
+
+    // Outer dashed accent frame inset from client edges
+    const int inset = ScalePx(12, dpi);
+    const int frame_r = ScalePx(14, dpi);
+    if (drop_overlay_w > inset * 2 + 20 && drop_overlay_h > inset * 2 + 20) {
+      LOGBRUSH lb{};
+      lb.lbStyle = BS_SOLID;
+      lb.lbColor = drop_accent_color;
+      HPEN dash_pen = ::ExtCreatePen(
+          PS_GEOMETRIC | PS_DASH | PS_ENDCAP_ROUND,
+          (std::max)(2, ScalePx(2, dpi)), &lb, 0, nullptr);
+      HGDIOBJ old_pen = ::SelectObject(mem_dc, dash_pen);
+      HGDIOBJ old_brush = ::SelectObject(mem_dc, ::GetStockObject(NULL_BRUSH));
+      ::SetBkMode(mem_dc, TRANSPARENT);
+      ::RoundRect(mem_dc, inset, inset, drop_overlay_w - inset,
+                  drop_overlay_h - inset, frame_r, frame_r);
+      ::SelectObject(mem_dc, old_brush);
+      ::SelectObject(mem_dc, old_pen);
+      ::DeleteObject(dash_pen);
+    }
+
+    // Centered visual callout card scaled safely for portrait or landscape
+    const int card_w = (std::min)(
+        ScalePx(330, dpi), (std::max)(ScalePx(170, dpi), drop_overlay_w - ScalePx(36, dpi)));
+    const int card_h = (std::min)(
+        ScalePx(156, dpi), (std::max)(ScalePx(116, dpi), drop_overlay_h - ScalePx(36, dpi)));
+    const int card_x = (drop_overlay_w - card_w) / 2;
+    const int card_y = (drop_overlay_h - card_h) / 2;
+    const int card_r = ScalePx(14, dpi);
+
+    HBRUSH card_brush = ::CreateSolidBrush(card_bg);
+    HPEN card_pen = ::CreatePen(PS_SOLID, (std::max)(1, ScalePx(2, dpi)),
+                                drop_accent_color);
+    HGDIOBJ old_brush = ::SelectObject(mem_dc, card_brush);
+    HGDIOBJ old_pen = ::SelectObject(mem_dc, card_pen);
+    ::RoundRect(mem_dc, card_x, card_y, card_x + card_w, card_y + card_h,
+                card_r, card_r);
+    ::SelectObject(mem_dc, old_brush);
+    ::SelectObject(mem_dc, old_pen);
+    ::DeleteObject(card_brush);
+    ::DeleteObject(card_pen);
+
+    // Accent icon badge circle
+    const int badge_d = ScalePx(44, dpi);
+    const int badge_x = card_x + (card_w - badge_d) / 2;
+    const int badge_y = card_y + ScalePx(16, dpi);
+    HBRUSH badge_brush = ::CreateSolidBrush(drop_accent_color);
+    HPEN badge_pen = ::CreatePen(PS_SOLID, 1, drop_accent_color);
+    old_brush = ::SelectObject(mem_dc, badge_brush);
+    old_pen = ::SelectObject(mem_dc, badge_pen);
+    ::Ellipse(mem_dc, badge_x, badge_y, badge_x + badge_d, badge_y + badge_d);
+    ::SelectObject(mem_dc, old_brush);
+    ::SelectObject(mem_dc, old_pen);
+    ::DeleteObject(badge_brush);
+    ::DeleteObject(badge_pen);
+
+    const wchar_t* icon_font_name =
+        FontExists(mem_dc, L"Segoe Fluent Icons") ? L"Segoe Fluent Icons"
+                                                  : L"Segoe MDL2 Assets";
+    HFONT icon_font = ::CreateFontW(
+        -ScalePx(21, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, icon_font_name);
+    HGDIOBJ old_font = ::SelectObject(mem_dc, icon_font);
+    ::SetBkMode(mem_dc, TRANSPARENT);
+    ::SetTextColor(mem_dc, RGB(255, 255, 255));
+    RECT badge_rc{badge_x, badge_y, badge_x + badge_d, badge_y + badge_d};
+    const wchar_t* glyph = drop_glyph.empty() ? L"\xE896" : drop_glyph.c_str();
+    ::DrawTextW(mem_dc, glyph, -1, &badge_rc,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    ::SelectObject(mem_dc, old_font);
+    ::DeleteObject(icon_font);
+
+    const wchar_t* text_font_name =
+        FontExists(mem_dc, L"Microsoft YaHei UI") ? L"Microsoft YaHei UI"
+                                                  : L"Segoe UI";
+    HFONT title_font = ::CreateFontW(
+        -ScalePx(14, dpi), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, text_font_name);
+    old_font = ::SelectObject(mem_dc, title_font);
+    ::SetTextColor(mem_dc, title_fg);
+    const int text_pad = ScalePx(14, dpi);
+    RECT title_rc{card_x + text_pad, badge_y + badge_d + ScalePx(12, dpi),
+                  card_x + card_w - text_pad,
+                  badge_y + badge_d + ScalePx(36, dpi)};
+    ::DrawTextW(mem_dc, drop_title.c_str(),
+                static_cast<int>(drop_title.size()), &title_rc,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
+                    DT_NOPREFIX);
+    ::SelectObject(mem_dc, old_font);
+    ::DeleteObject(title_font);
+
+    HFONT sub_font = ::CreateFontW(
+        -ScalePx(11, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, text_font_name);
+    old_font = ::SelectObject(mem_dc, sub_font);
+    ::SetTextColor(mem_dc, sub_fg);
+    RECT sub_rc{card_x + text_pad, title_rc.bottom + ScalePx(4, dpi),
+                card_x + card_w - text_pad, card_y + card_h - ScalePx(10, dpi)};
+    ::DrawTextW(mem_dc, drop_subtitle.c_str(),
+                static_cast<int>(drop_subtitle.size()), &sub_rc,
+                DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+    ::SelectObject(mem_dc, old_font);
+    ::DeleteObject(sub_font);
+
+    ::BitBlt(hdc, 0, 0, drop_overlay_w, drop_overlay_h, mem_dc, 0, 0, SRCCOPY);
+    ::SelectObject(mem_dc, old_bmp);
+    ::DeleteObject(bmp);
+    ::DeleteDC(mem_dc);
+  }
 };
 
 ScrcpyOverlayManager* ScrcpyOverlayManager::active_instance_ = nullptr;
@@ -1731,6 +2487,17 @@ ScrcpyOverlayManager::ScrcpyOverlayManager(
   if (::RegisterClassExW(&toast_wc) != 0 ||
       ::GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
     toast_class_registered_ = true;
+  }
+
+  WNDCLASSEXW drop_wc{};
+  drop_wc.cbSize = sizeof(drop_wc);
+  drop_wc.style = CS_HREDRAW | CS_VREDRAW;
+  drop_wc.lpfnWndProc = &ScrcpyOverlayManager::DropOverlayWndProc;
+  drop_wc.hInstance = instance;
+  drop_wc.lpszClassName = kDropOverlayClassName;
+  if (::RegisterClassExW(&drop_wc) != 0 ||
+      ::GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
+    drop_overlay_class_registered_ = true;
   }
 
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -2013,6 +2780,8 @@ void ScrcpyOverlayManager::HandleMethodCall(
       std::string session_id;
       std::string message;
       bool is_error = false;
+      bool persistent = false;
+      double progress = -1.0;
       auto it_id = args->find(flutter::EncodableValue("sessionId"));
       if (it_id != args->end()) {
         if (const auto* s = std::get_if<std::string>(&it_id->second)) {
@@ -2031,8 +2800,22 @@ void ScrcpyOverlayManager::HandleMethodCall(
           is_error = *b;
         }
       }
+      auto it_pers = args->find(flutter::EncodableValue("persistent"));
+      if (it_pers != args->end()) {
+        if (const auto* b = std::get_if<bool>(&it_pers->second)) {
+          persistent = *b;
+        }
+      }
+      auto it_prog = args->find(flutter::EncodableValue("progress"));
+      if (it_prog != args->end()) {
+        if (const auto* d = std::get_if<double>(&it_prog->second)) {
+          progress = *d;
+        } else if (const auto* iv = std::get_if<int32_t>(&it_prog->second)) {
+          progress = static_cast<double>(*iv);
+        }
+      }
       if (!session_id.empty() && !message.empty()) {
-        ShowSessionToast(session_id, message, is_error);
+        ShowSessionToast(session_id, message, is_error, persistent, progress);
       }
     }
     result->Success();
@@ -2245,6 +3028,8 @@ void ScrcpyOverlayManager::AttachSession(const std::string& session_id,
   ::SetTimer(hwnd, kSyncTimerId, 250, nullptr);
   // Classic QQ-style top-edge auto-hide hover/leave monitor.
   ::SetTimer(hwnd, kDockPollTimerId, 80, nullptr);
+  // External OLE drag-and-drop overlay probe for APK/file drops on scrcpy.
+  ::SetTimer(hwnd, kDragPollTimerId, 40, nullptr);
 
   sessions_[session_id] = std::move(session);
 }
@@ -2317,10 +3102,11 @@ void ScrcpyOverlayManager::SetRecordingState(
 
 void ScrcpyOverlayManager::ShowSessionToast(const std::string& session_id,
                                             const std::string& message,
-                                            bool is_error) {
+                                            bool is_error, bool persistent,
+                                            double progress) {
   auto it = sessions_.find(session_id);
   if (it == sessions_.end()) return;
-  it->second->ShowToast(message, is_error);
+  it->second->ShowToast(message, is_error, persistent, progress);
 }
 
 int ScrcpyOverlayManager::TileActiveWindows() {
@@ -2830,6 +3616,24 @@ void ScrcpyOverlayManager::NotifyAction(const std::string& session_id,
       std::make_unique<flutter::EncodableValue>(std::move(payload)));
 }
 
+void ScrcpyOverlayManager::NotifyFilesDropped(
+    const std::string& session_id, const std::vector<std::string>& paths) {
+  if (!channel_ || paths.empty()) return;
+  flutter::EncodableList list;
+  list.reserve(paths.size());
+  for (const auto& p : paths) {
+    list.emplace_back(p);
+  }
+  flutter::EncodableMap payload;
+  payload[flutter::EncodableValue("sessionId")] =
+      flutter::EncodableValue(session_id);
+  payload[flutter::EncodableValue("paths")] =
+      flutter::EncodableValue(std::move(list));
+  channel_->InvokeMethod(
+      "onSessionFilesDropped",
+      std::make_unique<flutter::EncodableValue>(std::move(payload)));
+}
+
 void ScrcpyOverlayManager::NotifyTrayExitRequested() {
   if (!channel_) return;
   channel_->InvokeMethod("onTrayExitRequested", nullptr);
@@ -2988,6 +3792,7 @@ void CALLBACK ScrcpyOverlayManager::WinEventProc(HWINEVENTHOOK hook,
       s->HidePeekIndicator();
       s->HideCustomTooltip();
       s->HideToast();
+      s->HideDropOverlay(/*reset_suppression=*/true);
       if (s->toolbar_hwnd != nullptr) {
         ::ShowWindow(s->toolbar_hwnd, SW_HIDE);
       }
@@ -3075,6 +3880,20 @@ LRESULT CALLBACK ScrcpyOverlayManager::ToolbarWndProc(HWND hwnd, UINT message,
       }
       if (wparam == kToastTimerId) {
         s->HideToast();
+        return 0;
+      }
+      if (wparam == kDragPollTimerId) {
+        s->TickDragOverlay();
+        return 0;
+      }
+      if (wparam == kToastAnimTimerId) {
+        if (s->toast_visible && s->toast_persistent && s->toast_progress < 0.0 &&
+            s->toast_hwnd != nullptr && ::IsWindow(s->toast_hwnd)) {
+          s->toast_anim_step++;
+          ::InvalidateRect(s->toast_hwnd, nullptr, FALSE);
+        } else {
+          ::KillTimer(hwnd, kToastAnimTimerId);
+        }
         return 0;
       }
       break;
@@ -3229,6 +4048,41 @@ LRESULT CALLBACK ScrcpyOverlayManager::ToastWndProc(HWND hwnd, UINT message,
       PAINTSTRUCT ps{};
       HDC hdc = ::BeginPaint(hwnd, &ps);
       s->PaintToast(hdc);
+      ::EndPaint(hwnd, &ps);
+      return 0;
+    }
+    default:
+      break;
+  }
+  return ::DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+LRESULT CALLBACK ScrcpyOverlayManager::DropOverlayWndProc(HWND hwnd,
+                                                          UINT message,
+                                                          WPARAM wparam,
+                                                          LPARAM lparam) {
+  if (message == WM_NCCREATE) {
+    auto* cs = reinterpret_cast<CREATESTRUCTW*>(lparam);
+    ::SetWindowLongPtrW(hwnd, GWLP_USERDATA,
+                        reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+    return TRUE;
+  }
+
+  auto* s = reinterpret_cast<CompanionSession*>(
+      ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (s == nullptr) {
+    return ::DefWindowProcW(hwnd, message, wparam, lparam);
+  }
+
+  switch (message) {
+    case WM_MOUSEACTIVATE:
+      return MA_NOACTIVATE;
+    case WM_ERASEBKGND:
+      return 1;
+    case WM_PAINT: {
+      PAINTSTRUCT ps{};
+      HDC hdc = ::BeginPaint(hwnd, &ps);
+      s->PaintDropOverlay(hdc);
       ::EndPaint(hwnd, &ps);
       return 0;
     }

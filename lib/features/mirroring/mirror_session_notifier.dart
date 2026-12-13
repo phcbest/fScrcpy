@@ -3,8 +3,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../../app/providers.dart';
+import '../../core/adb/adb_sync_client.dart';
+import '../../core/adb/apk_drop_resolver.dart';
+import '../../core/adb/device_apps_service.dart';
+import '../../core/adb/device_shortcuts_service.dart';
+import '../../core/adb/dropped_transfer_classifier.dart';
 import '../../core/adb/models/adb_device.dart';
 import '../../core/scrcpy/mirror_driver.dart';
 import '../../core/scrcpy/mirror_overlay_bridge.dart';
@@ -133,16 +139,21 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       <String, MirrorWindowBounds>{};
   final Set<String> _attachedOverlaySessions = <String>{};
   final Set<String> _userStoppedSessionIds = <String>{};
+  final Set<String> _busyDropSessions = <String>{};
   final Map<String, _PendingReconnect> _pendingReconnects =
       <String, _PendingReconnect>{};
   final Map<String, Timer> _reconnectTimers = <String, Timer>{};
   StreamSubscription<MirrorToolbarActionEvent>? _overlayActionSub;
+  StreamSubscription<MirrorFilesDroppedEvent>? _overlayFileDropSub;
   int _seq = 0;
 
   @override
   Map<String, MirrorSessionRecord> build() {
     final bridge = ref.read(mirrorOverlayBridgeProvider);
     _overlayActionSub = bridge.actions.listen(_handleOverlayToolbarAction);
+    _overlayFileDropSub = bridge.fileDrops.listen(
+      (event) => unawaited(_handleOverlayFilesDropped(event)),
+    );
 
     ref.listen<DeviceRegistryState>(
       deviceRegistryProvider,
@@ -152,6 +163,8 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     ref.onDispose(() {
       unawaited(_overlayActionSub?.cancel());
       _overlayActionSub = null;
+      unawaited(_overlayFileDropSub?.cancel());
+      _overlayFileDropSub = null;
       for (final timer in _boundsTimers.values) {
         timer.cancel();
       }
@@ -165,6 +178,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       _lastPersistedBounds.clear();
       _attachedOverlaySessions.clear();
       _userStoppedSessionIds.clear();
+      _busyDropSessions.clear();
     });
     return const <String, MirrorSessionRecord>{};
   }
@@ -198,6 +212,406 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       ...state,
       sessionId: current.copyWith(logs: List<String>.unmodifiable(nextLogs)),
     });
+  }
+
+  Future<void> _handleOverlayFilesDropped(
+    MirrorFilesDroppedEvent event,
+  ) async {
+    final session = state[event.sessionId];
+    if (session == null || !session.isActive) return;
+
+    final bridge = ref.read(mirrorOverlayBridgeProvider);
+    final isEn = _isEnglishUi;
+    if (!_busyDropSessions.add(event.sessionId)) {
+      unawaited(
+        bridge.showSessionToast(
+          sessionId: event.sessionId,
+          message: isEn
+              ? 'Transfer or APK install already running...'
+              : '正在处理上一组拖入文件，请稍候...',
+        ),
+      );
+      return;
+    }
+
+    try {
+      final plan =
+          await DroppedTransferClassifier.resolveForGeneralDrop(event.paths);
+      if (plan.isEmpty) {
+        unawaited(
+          bridge.showSessionToast(
+            sessionId: event.sessionId,
+            message: isEn
+                ? 'No installable APK or uploadable file found'
+                : '未检测到可安装的 APK 或可传输的文件',
+            isError: true,
+          ),
+        );
+        return;
+      }
+
+      final serial = session.deviceSerial;
+      final appsSvc = ref.read(deviceAppsServiceProvider);
+      final syncClient = ref.read(adbSyncClientProvider);
+      final adbClient = ref.read(adbSocketClientProvider);
+
+      var pushedFiles = 0;
+      var installedApks = 0;
+      final errors = <String>[];
+
+      if (plan.hasRegularFiles) {
+        for (var i = 0; i < plan.regularFilePaths.length; i++) {
+          final localPath = plan.regularFilePaths[i];
+          final name = p.basename(localPath);
+          final remotePath = AdbSyncClient.joinRemotePath(
+            DroppedTransferClassifier.defaultPushDir,
+            name,
+          );
+          final idxPrefix = plan.regularFilePaths.length > 1
+              ? '(${i + 1}/${plan.regularFilePaths.length}) '
+              : '';
+          final sw = Stopwatch()..start();
+          var lastEmitMs = 0;
+          unawaited(
+            bridge.showSessionToast(
+              sessionId: event.sessionId,
+              message: isEn
+                  ? 'Sending $idxPrefix$name (0%)...'
+                  : '正在传输 $idxPrefix$name (0%)...',
+              persistent: true,
+              progress: 0.0,
+            ),
+          );
+          try {
+            await syncClient.pushFile(
+              serial: serial,
+              localPath: localPath,
+              remotePath: remotePath,
+              onProgress: (sent, total) {
+                final nowMs = DateTime.now().millisecondsSinceEpoch;
+                if (nowMs - lastEmitMs < 140 && sent < total) return;
+                lastEmitMs = nowMs;
+                final frac = total > 0 ? (sent / total).clamp(0.0, 1.0) : 0.0;
+                final pct = (frac * 100).round();
+                final elapsedSec = sw.elapsedMilliseconds / 1000.0;
+                final speed = elapsedSec > 0.15 ? sent / elapsedSec : 0.0;
+                final speedEta = _formatSpeedAndEta(
+                  sentBytes: sent,
+                  totalBytes: total,
+                  bytesPerSec: speed,
+                  isEn: isEn,
+                );
+                unawaited(
+                  bridge.showSessionToast(
+                    sessionId: event.sessionId,
+                    message: isEn
+                        ? 'Sending $idxPrefix$name · $pct%$speedEta'
+                        : '正在传输 $idxPrefix$name · $pct%$speedEta',
+                    persistent: true,
+                    progress: frac,
+                  ),
+                );
+              },
+            );
+            pushedFiles++;
+            _appendSessionLog(
+              event.sessionId,
+              '[drop] pushed $name -> $remotePath',
+            );
+            final quotedUri =
+                DeviceShortcutsService.shellSingleQuote('file://$remotePath');
+            unawaited(
+              adbClient
+                  .shell(
+                    serial,
+                    'am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d $quotedUri',
+                    timeout: const Duration(seconds: 4),
+                  )
+                  .catchError((_) => ''),
+            );
+          } catch (e) {
+            errors.add('$name: ${_compactDropError(e)}');
+            _appendSessionLog(event.sessionId, '[drop] push failed ($name): $e');
+          }
+        }
+      }
+
+      if (plan.hasApks) {
+        final firstApk = p.basename(plan.apkPaths.first);
+        void emitApkProgress(
+          String label,
+          ApkInstallProgress prog,
+          void Function(int) setLastEmit,
+          int Function() getLastEmit,
+        ) {
+          if (prog.stage == ApkInstallStage.installing) {
+            unawaited(
+              bridge.showSessionToast(
+                sessionId: event.sessionId,
+                message: isEn
+                    ? 'Verifying & installing $label (confirm on phone if prompted)...'
+                    : '正在校验并安装 $label（如手机弹窗请点击允许）...',
+                persistent: true,
+              ),
+            );
+            return;
+          }
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          if (nowMs - getLastEmit() < 140 && prog.sentBytes < prog.totalBytes) {
+            return;
+          }
+          setLastEmit(nowMs);
+          final pct = (prog.fraction * 100).round();
+          final speedEta = _formatSpeedAndEta(
+            sentBytes: prog.sentBytes,
+            totalBytes: prog.totalBytes,
+            bytesPerSec: prog.bytesPerSecond,
+            isEn: isEn,
+          );
+          unawaited(
+            bridge.showSessionToast(
+              sessionId: event.sessionId,
+              message: isEn
+                  ? 'Streaming $label · $pct%$speedEta'
+                  : '正在推送 $label · $pct%$speedEta',
+              persistent: true,
+              progress: prog.fraction,
+            ),
+          );
+        }
+
+        if (plan.apkPaths.length == 1 ||
+            plan.recommendedApkMode == ApkInstallMode.splitMultiple) {
+          final label = plan.apkPaths.length == 1
+              ? firstApk
+              : (isEn
+                  ? '${plan.apkPaths.length} Split APKs'
+                  : '${plan.apkPaths.length} 个 Split APKs');
+          var lastEmitMs = 0;
+          unawaited(
+            bridge.showSessionToast(
+              sessionId: event.sessionId,
+              message: isEn ? 'Streaming $label (0%)...' : '正在推送 $label (0%)...',
+              persistent: true,
+              progress: 0.0,
+            ),
+          );
+          try {
+            await appsSvc.installApks(
+              serial,
+              plan.apkPaths,
+              onProgress: (prog) => emitApkProgress(
+                label,
+                prog,
+                (v) => lastEmitMs = v,
+                () => lastEmitMs,
+              ),
+            );
+            installedApks += plan.apkPaths.length;
+            _appendSessionLog(
+              event.sessionId,
+              '[drop] installed ${plan.apkPaths.map(p.basename).join(", ")}',
+            );
+          } catch (e) {
+            errors.add('$firstApk: ${_compactDropError(e)}');
+            _appendSessionLog(
+              event.sessionId,
+              '[drop] APK install failed: $e',
+            );
+          }
+        } else {
+          for (var i = 0; i < plan.apkPaths.length; i++) {
+            final apkPath = plan.apkPaths[i];
+            final name = p.basename(apkPath);
+            final label = '(${i + 1}/${plan.apkPaths.length}) $name';
+            var lastEmitMs = 0;
+            unawaited(
+              bridge.showSessionToast(
+                sessionId: event.sessionId,
+                message: isEn
+                    ? 'Streaming $label (0%)...'
+                    : '正在推送 $label (0%)...',
+                persistent: true,
+                progress: 0.0,
+              ),
+            );
+            try {
+              await appsSvc.installApks(
+                serial,
+                <String>[apkPath],
+                onProgress: (prog) => emitApkProgress(
+                  label,
+                  prog,
+                  (v) => lastEmitMs = v,
+                  () => lastEmitMs,
+                ),
+              );
+              installedApks++;
+              _appendSessionLog(event.sessionId, '[drop] installed $name');
+            } catch (e) {
+              errors.add('$name: ${_compactDropError(e)}');
+              _appendSessionLog(
+                event.sessionId,
+                '[drop] APK install failed ($name): $e',
+              );
+            }
+          }
+        }
+      }
+
+      final summary = <String>[];
+      if (installedApks > 0) {
+        summary.add(
+          isEn
+              ? 'Installed $installedApks APK(s)'
+              : '已安装 $installedApks 个 APK',
+        );
+      }
+      if (pushedFiles > 0) {
+        summary.add(
+          isEn
+              ? 'Sent $pushedFiles file(s) -> /sdcard/Download'
+              : '已传输 $pushedFiles 个文件到 /sdcard/Download',
+        );
+      }
+      if (errors.isNotEmpty) {
+        summary.add(
+          isEn
+              ? '${errors.length} failed (${errors.first})'
+              : '${errors.length} 项失败（${errors.first}）',
+        );
+      }
+
+      final hasAnySuccess = installedApks > 0 || pushedFiles > 0;
+      final prefix = errors.isEmpty ? '✓ ' : (hasAnySuccess ? '⚠ ' : '✕ ');
+      unawaited(
+        bridge.showSessionToast(
+          sessionId: event.sessionId,
+          message: summary.isEmpty
+              ? (isEn ? '✓ Done' : '✓ 完成')
+              : '$prefix${summary.join(' · ')}',
+          isError: errors.isNotEmpty && !hasAnySuccess,
+        ),
+      );
+    } finally {
+      _busyDropSessions.remove(event.sessionId);
+    }
+  }
+
+  static String _formatTransferSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  static String _formatTransferSpeed(double bytesPerSec) {
+    if (bytesPerSec < 1024 * 1024) {
+      return '${(bytesPerSec / 1024).toStringAsFixed(0)} KB/s';
+    }
+    return '${(bytesPerSec / (1024 * 1024)).toStringAsFixed(1)} MB/s';
+  }
+
+  static String _formatSpeedAndEta({
+    required int sentBytes,
+    required int totalBytes,
+    required double bytesPerSec,
+    required bool isEn,
+  }) {
+    if (totalBytes <= 0) return '';
+    final parts = <String>[
+      '${_formatTransferSize(sentBytes)}/${_formatTransferSize(totalBytes)}',
+    ];
+    if (bytesPerSec >= 1024) {
+      parts.add(_formatTransferSpeed(bytesPerSec));
+      final remaining = totalBytes - sentBytes;
+      if (remaining > 0) {
+        final etaSec = (remaining / bytesPerSec).ceil();
+        if (etaSec >= 1 && etaSec < 3600) {
+          final etaStr = etaSec >= 60
+              ? '${etaSec ~/ 60}m${etaSec % 60}s'
+              : '${etaSec}s';
+          parts.add(isEn ? 'ETA $etaStr' : '剩余 $etaStr');
+        }
+      }
+    }
+    return ' (${parts.join(' · ')})';
+  }
+
+  static String _compactDropError(Object error) {
+    final text = error.toString().replaceFirst('Bad state: ', '').trim();
+    final failureMatch = RegExp(r'Failure \[([^\]]+)\]').firstMatch(text);
+    if (failureMatch != null) return failureMatch.group(1)!;
+    final firstLine = text.split(RegExp(r'\r?\n')).first.trim();
+    if (firstLine.length <= 48) return firstLine;
+    return '${firstLine.substring(0, 48)}...';
+  }
+
+  void _maybeEmitNativeScrcpyDropToast(String sessionId, String rawLine) {
+    if (_busyDropSessions.contains(sessionId)) return;
+    final line = rawLine.trim();
+    if (line.isEmpty) return;
+    final bridge = ref.read(mirrorOverlayBridgeProvider);
+    final isEn = _isEnglishUi;
+
+    final installStart = RegExp(r'INFO:\s*Installing\s+(.+?)\.\.\.$')
+        .firstMatch(line);
+    if (installStart != null) {
+      final name = p.basename(installStart.group(1)!.trim());
+      unawaited(
+        bridge.showSessionToast(
+          sessionId: sessionId,
+          message: isEn ? 'Installing $name...' : '正在安装 $name...',
+          persistent: true,
+        ),
+      );
+      return;
+    }
+
+    if (line.contains('successfully installed')) {
+      unawaited(
+        bridge.showSessionToast(
+          sessionId: sessionId,
+          message: isEn ? '✓ APK installed successfully' : '✓ APK 安装成功',
+        ),
+      );
+      return;
+    }
+
+    final pushStart =
+        RegExp(r'INFO:\s*Pushing\s+(.+?)\.\.\.$').firstMatch(line);
+    if (pushStart != null) {
+      final name = p.basename(pushStart.group(1)!.trim());
+      unawaited(
+        bridge.showSessionToast(
+          sessionId: sessionId,
+          message: isEn ? 'Sending $name...' : '正在传输 $name...',
+          persistent: true,
+        ),
+      );
+      return;
+    }
+
+    if (line.contains('successfully pushed to')) {
+      unawaited(
+        bridge.showSessionToast(
+          sessionId: sessionId,
+          message: isEn
+              ? '✓ File pushed to device'
+              : '✓ 文件已传输到手机',
+        ),
+      );
+      return;
+    }
+
+    if (line.contains('Failed to install') || line.contains('Failed to push')) {
+      unawaited(
+        bridge.showSessionToast(
+          sessionId: sessionId,
+          message: isEn ? '✕ $line' : '✕ 传输/安装失败：$line',
+          isError: true,
+        ),
+      );
+    }
   }
 
   Future<void> _handleOverlayToolbarAction(
@@ -583,6 +997,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       if (nextLogs.length > _maxLogLinesPerSession) {
         nextLogs.removeRange(0, nextLogs.length - _maxLogLinesPerSession);
       }
+      _maybeEmitNativeScrcpyDropToast(event.sessionId, event.message!);
     }
 
     ScrcpyDiagnosis? diagnosis = current.diagnosis;
