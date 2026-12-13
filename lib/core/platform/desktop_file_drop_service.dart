@@ -117,6 +117,7 @@ class DesktopFileDropZone extends StatefulWidget {
     required this.onFilesDropped,
     this.onDragStateChanged,
     this.enabled = true,
+    this.allowNullPosition = true,
     this.service,
   });
 
@@ -125,6 +126,11 @@ class DesktopFileDropZone extends StatefulWidget {
   final void Function(bool hovering, List<String> previewPaths)?
       onDragStateChanged;
   final bool enabled;
+
+  /// Whether a drop event without pointer coordinates falls back to matching
+  /// this zone. Set `false` on inactive sibling zones when multiple drop zones
+  /// coexist on screen so only one zone handles coordinate-less events.
+  final bool allowNullPosition;
   final DesktopFileDropService? service;
 
   @override
@@ -175,7 +181,7 @@ class _DesktopFileDropZoneState extends State<DesktopFileDropZone> {
       return false;
     }
     if (globalPosition == null) {
-      return true;
+      return widget.allowNullPosition;
     }
     final local = renderObject.globalToLocal(globalPosition);
     return local.dx >= 0 &&
