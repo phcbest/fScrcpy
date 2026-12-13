@@ -795,6 +795,30 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     unawaited(_navigateTo(prev, recordHistory: false));
   }
 
+  void _goForward() {
+    if (_forwardHistory.isEmpty) return;
+    final next = _forwardHistory.removeLast();
+    _backHistory.add(_currentDir);
+    unawaited(_navigateTo(next, recordHistory: false));
+  }
+
+  void _goBackOrUp() {
+    if (_backHistory.isNotEmpty) {
+      _goBack();
+    } else if (_currentDir != '/') {
+      unawaited(_navigateTo(AdbSyncClient.parentRemotePath(_currentDir)));
+    }
+  }
+
+  void _requestDeleteEntries(List<AdbSyncEntry> selectedEntries) {
+    if (selectedEntries.isEmpty || widget.isBusy) return;
+    if (selectedEntries.length == 1) {
+      unawaited(_confirmDelete(selectedEntries.first));
+    } else {
+      unawaited(_batchDeleteSelected(selectedEntries));
+    }
+  }
+
   List<({String label, String path})> _buildBreadcrumbs() {
     final result = <({String label, String path})>[
       (label: '/', path: '/'),
@@ -1554,13 +1578,6 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     final transferIcon = widget.isLeftPane
         ? Icons.arrow_forward_rounded
         : Icons.arrow_back_rounded;
-    final copyTooltip = widget.isLeftPane
-        ? (s.isEn
-            ? 'Copy to right pane (${widget.otherPaneDir})'
-            : '复制到右栏 (${widget.otherPaneDir})')
-        : (s.isEn
-            ? 'Copy to left pane (${widget.otherPaneDir})'
-            : '复制到左栏 (${widget.otherPaneDir})');
     final moveLabel = widget.isLeftPane
         ? (s.isEn ? 'Move to Right' : '移动到右栏')
         : (s.isEn ? 'Move to Left' : '移动到左栏');
@@ -1630,6 +1647,59 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
           if (_isTextInputFocused || selectedEntries.length != 1) return;
           _openEntry(selectedEntries.first, filtered);
         },
+        const SingleActivator(LogicalKeyboardKey.backspace): () {
+          if (_isTextInputFocused) return;
+          _goBackOrUp();
+        },
+        const SingleActivator(LogicalKeyboardKey.delete): () {
+          if (_isTextInputFocused || selectedEntries.isEmpty) return;
+          _requestDeleteEntries(selectedEntries);
+        },
+        if (Platform.isMacOS)
+          const SingleActivator(LogicalKeyboardKey.backspace, meta: true): () {
+            if (_isTextInputFocused || selectedEntries.isEmpty) return;
+            _requestDeleteEntries(selectedEntries);
+          },
+        const SingleActivator(LogicalKeyboardKey.f2): () {
+          if (_isTextInputFocused || selectedEntries.length != 1) return;
+          unawaited(_promptRename(selectedEntries.first));
+        },
+        const SingleActivator(LogicalKeyboardKey.f5): () {
+          if (_isTextInputFocused || _loading) return;
+          unawaited(_navigateTo(_currentDir, recordHistory: false));
+        },
+        SingleActivator(
+          LogicalKeyboardKey.keyR,
+          control: !Platform.isMacOS,
+          meta: Platform.isMacOS,
+        ): () {
+          if (_isTextInputFocused || _loading) return;
+          unawaited(_navigateTo(_currentDir, recordHistory: false));
+        },
+        SingleActivator(
+          LogicalKeyboardKey.arrowLeft,
+          alt: !Platform.isMacOS,
+          meta: Platform.isMacOS,
+        ): () {
+          if (_isTextInputFocused) return;
+          _goBack();
+        },
+        SingleActivator(
+          LogicalKeyboardKey.arrowRight,
+          alt: !Platform.isMacOS,
+          meta: Platform.isMacOS,
+        ): () {
+          if (_isTextInputFocused) return;
+          _goForward();
+        },
+        SingleActivator(
+          LogicalKeyboardKey.arrowUp,
+          alt: !Platform.isMacOS,
+          meta: Platform.isMacOS,
+        ): () {
+          if (_isTextInputFocused || _currentDir == '/') return;
+          unawaited(_navigateTo(AdbSyncClient.parentRemotePath(_currentDir)));
+        },
       },
       child: Focus(
         focusNode: _paneFocusNode,
@@ -1637,18 +1707,22 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
           behavior: HitTestBehavior.translucent,
           onPointerDown: (_) {
             if (!widget.isActive) widget.onActivated();
+            if (!_isTextInputFocused && !_paneFocusNode.hasFocus) {
+              _paneFocusNode.requestFocus();
+            }
           },
           child: Container(
         decoration: BoxDecoration(
-          color: widget.isActive
-              ? cs.surface
-              : cs.surfaceContainerLowest.withValues(alpha: 0.72),
+          color: cs.surface,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        foregroundDecoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: widget.isActive
-                ? cs.primary.withValues(alpha: 0.65)
+                ? cs.primary.withValues(alpha: 0.85)
                 : cs.outlineVariant.withValues(alpha: 0.5),
-            width: widget.isActive ? 1.5 : 1,
+            width: 1.5,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -2342,7 +2416,6 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                                 cs: cs,
                                                 isDark: isDark,
                                                 transferIcon: transferIcon,
-                                                copyTooltip: copyTooltip,
                                                 copyLabel: copyLabel,
                                                 moveLabel: moveLabel,
                                               ),
@@ -2393,185 +2466,245 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                 },
               ),
             ),
-            // Bottom-docked MT Batch Action Bar (zero vertical layout shift on click!)
-            if (selectedEntries.isNotEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: cs.secondaryContainer.withValues(alpha: 0.85),
-                  border: Border(
-                    top: BorderSide(
-                      color: cs.outlineVariant.withValues(alpha: 0.5),
-                    ),
+            // Fixed-height (42px) MT Status / Batch Action Footer Bar:
+            // viewport height NEVER changes on selection, so even the very
+            // bottom row can never be covered or shifted during double-click.
+            Container(
+              height: 42,
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: selectedEntries.isNotEmpty
+                    ? cs.secondaryContainer.withValues(alpha: 0.85)
+                    : cs.surfaceContainerLow,
+                border: Border(
+                  top: BorderSide(
+                    color: cs.outlineVariant.withValues(alpha: 0.5),
                   ),
                 ),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 5,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      s.isEn
-                          ? '${selectedEntries.length} selected'
-                          : '已选 ${selectedEntries.length} 项',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: cs.onSecondaryContainer,
-                      ),
-                    ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: Size.zero,
-                      ),
-                      onPressed: filtered.isEmpty
-                          ? null
-                          : () {
-                              setState(() {
-                                if (allSelected) {
-                                  _selectedPaths.clear();
-                                  _anchorIndex = null;
-                                } else {
-                                  _selectedPaths
-                                    ..clear()
-                                    ..addAll(filtered.map((e) => e.fullPath));
-                                }
-                              });
-                            },
-                      child: Text(
-                        allSelected
-                            ? (s.isEn ? 'Clear' : '取消全选')
-                            : (s.isEn ? 'All' : '全选'),
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                    ),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
-                        ),
-                      ),
-                      onPressed: (selectedEntries.isEmpty || widget.isBusy)
-                          ? null
-                          : () async {
-                              final batch =
-                                  List<AdbSyncEntry>.of(selectedEntries);
-                              setState(() {
-                                _selectedPaths.clear();
-                                _anchorIndex = null;
-                              });
-                              await widget.onCopyToOtherPane(
-                                batch,
-                                _runAsPackage,
-                              );
-                            },
-                      icon: Icon(transferIcon, size: 14),
-                      label: Text(
-                        s.isEn ? 'Copy' : '复制',
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                    ),
-                    FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
-                        ),
-                      ),
-                      onPressed: (selectedEntries.isEmpty || widget.isBusy)
-                          ? null
-                          : () async {
-                              final batch =
-                                  List<AdbSyncEntry>.of(selectedEntries);
-                              setState(() {
-                                _selectedPaths.clear();
-                                _anchorIndex = null;
-                              });
-                              await widget.onMoveToOtherPane(
-                                batch,
-                                _runAsPackage,
-                              );
-                            },
-                      icon: const Icon(
-                        Icons.drive_file_move_outlined,
-                        size: 14,
-                      ),
-                      label: Text(
-                        s.isEn ? 'Move' : '移动',
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 28,
-                        minHeight: 28,
-                      ),
-                      padding: EdgeInsets.zero,
-                      tooltip: s.isEn ? 'Download to PC' : '批量下载到电脑',
-                      onPressed: (selectedEntries.isEmpty || widget.isBusy)
-                          ? null
-                          : () async {
-                              final batch =
-                                  List<AdbSyncEntry>.of(selectedEntries);
-                              setState(() {
-                                _selectedPaths.clear();
-                                _anchorIndex = null;
-                              });
-                              await widget.onBatchDownload(
-                                batch,
-                                _runAsPackage,
-                              );
-                            },
-                      icon: const Icon(Icons.download_rounded, size: 16),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 28,
-                        minHeight: 28,
-                      ),
-                      padding: EdgeInsets.zero,
-                      tooltip: s.isEn ? 'Delete Selected' : '批量删除',
-                      onPressed: selectedEntries.isEmpty
-                          ? null
-                          : () => unawaited(
-                                _batchDeleteSelected(selectedEntries),
-                              ),
-                      icon: Icon(
-                        Icons.delete_outline_rounded,
-                        size: 16,
-                        color: cs.error,
-                      ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 26,
-                        minHeight: 26,
-                      ),
-                      padding: EdgeInsets.zero,
-                      tooltip: s.isEn ? 'Clear selection (Esc)' : '取消选择 (Esc)',
-                      onPressed: () {
-                        setState(() {
-                          _selectedPaths.clear();
-                          _anchorIndex = null;
-                        });
-                      },
-                      icon: const Icon(Icons.close_rounded, size: 15),
-                    ),
-                  ],
-                ),
               ),
+              alignment: Alignment.centerLeft,
+              child: selectedEntries.isNotEmpty
+                  ? SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            s.isEn
+                                ? '${selectedEntries.length} selected'
+                                : '已选 ${selectedEntries.length} 项',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onSecondaryContainer,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: Size.zero,
+                            ),
+                            onPressed: filtered.isEmpty
+                                ? null
+                                : () {
+                                    setState(() {
+                                      if (allSelected) {
+                                        _selectedPaths.clear();
+                                        _anchorIndex = null;
+                                      } else {
+                                        _selectedPaths
+                                          ..clear()
+                                          ..addAll(
+                                            filtered.map((e) => e.fullPath),
+                                          );
+                                      }
+                                    });
+                                  },
+                            child: Text(
+                              allSelected
+                                  ? (s.isEn ? 'Clear' : '取消全选')
+                                  : (s.isEn ? 'All' : '全选'),
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                            ),
+                            onPressed:
+                                (selectedEntries.isEmpty || widget.isBusy)
+                                    ? null
+                                    : () async {
+                                        final batch =
+                                            List<AdbSyncEntry>.of(
+                                          selectedEntries,
+                                        );
+                                        setState(() {
+                                          _selectedPaths.clear();
+                                          _anchorIndex = null;
+                                        });
+                                        await widget.onCopyToOtherPane(
+                                          batch,
+                                          _runAsPackage,
+                                        );
+                                      },
+                            icon: Icon(transferIcon, size: 14),
+                            label: Text(
+                              s.isEn ? 'Copy' : '复制',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          FilledButton.tonalIcon(
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                            ),
+                            onPressed:
+                                (selectedEntries.isEmpty || widget.isBusy)
+                                    ? null
+                                    : () async {
+                                        final batch =
+                                            List<AdbSyncEntry>.of(
+                                          selectedEntries,
+                                        );
+                                        setState(() {
+                                          _selectedPaths.clear();
+                                          _anchorIndex = null;
+                                        });
+                                        await widget.onMoveToOtherPane(
+                                          batch,
+                                          _runAsPackage,
+                                        );
+                                      },
+                            icon: const Icon(
+                              Icons.drive_file_move_outlined,
+                              size: 14,
+                            ),
+                            label: Text(
+                              s.isEn ? 'Move' : '移动',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(
+                              minWidth: 28,
+                              minHeight: 28,
+                            ),
+                            padding: EdgeInsets.zero,
+                            tooltip: s.isEn ? 'Download to PC' : '批量下载到电脑',
+                            onPressed:
+                                (selectedEntries.isEmpty || widget.isBusy)
+                                    ? null
+                                    : () async {
+                                        final batch =
+                                            List<AdbSyncEntry>.of(
+                                          selectedEntries,
+                                        );
+                                        setState(() {
+                                          _selectedPaths.clear();
+                                          _anchorIndex = null;
+                                        });
+                                        await widget.onBatchDownload(
+                                          batch,
+                                          _runAsPackage,
+                                        );
+                                      },
+                            icon: const Icon(Icons.download_rounded, size: 16),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(
+                              minWidth: 28,
+                              minHeight: 28,
+                            ),
+                            padding: EdgeInsets.zero,
+                            tooltip: s.isEn ? 'Delete Selected' : '批量删除',
+                            onPressed: selectedEntries.isEmpty
+                                ? null
+                                : () => unawaited(
+                                      _batchDeleteSelected(selectedEntries),
+                                    ),
+                            icon: Icon(
+                              Icons.delete_outline_rounded,
+                              size: 16,
+                              color: cs.error,
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 26,
+                            ),
+                            padding: EdgeInsets.zero,
+                            tooltip: s.isEn
+                                ? 'Clear selection (Esc)'
+                                : '取消选择 (Esc)',
+                            onPressed: () {
+                              setState(() {
+                                _selectedPaths.clear();
+                                _anchorIndex = null;
+                              });
+                            },
+                            icon: const Icon(Icons.close_rounded, size: 15),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            () {
+                              final dirs = filtered
+                                  .where((e) => e.isDirectory || e.isSymlink)
+                                  .length;
+                              final files = filtered.length - dirs;
+                              return s.isEn
+                                  ? '$dirs folders · $files files'
+                                  : '$dirs 个文件夹 · $files 个文件';
+                            }(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            s.isEn
+                                ? 'Double-click open · Drag to select'
+                                : '双击打开 · 拖动框选 / 跨栏互传',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: cs.onSurfaceVariant.withValues(alpha: 0.72),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ],
         ),
       ),
@@ -2862,7 +2995,6 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     required ColorScheme cs,
     required bool isDark,
     required IconData transferIcon,
-    required String copyTooltip,
     required String copyLabel,
     required String moveLabel,
   }) {
@@ -2913,19 +3045,9 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
             onTap: () => _handleItemTap(entry, index, filtered),
             onLongPress: () => _toggleCheckboxEntry(entry, index),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: Checkbox(
-                      value: isSelected,
-                      visualDensity: VisualDensity.compact,
-                      onChanged: (_) => _toggleCheckboxEntry(entry, index),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
                   RemoteImageThumbnail(
                     serial: widget.device.serial,
                     entry: entry,
@@ -2995,24 +3117,23 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 28,
-                      minHeight: 28,
+                  if (isSelected)
+                    Tooltip(
+                      message: s.isEn
+                          ? 'Drag selected item(s) to opposite pane'
+                          : '按住拖动已选项目到对侧栏复制/剪切',
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.grab,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Icon(
+                            Icons.drag_indicator_rounded,
+                            size: 16,
+                            color: cs.primary.withValues(alpha: 0.8),
+                          ),
+                        ),
+                      ),
                     ),
-                    padding: EdgeInsets.zero,
-                    tooltip: copyTooltip,
-                    onPressed: widget.isBusy
-                        ? null
-                        : () => unawaited(
-                              widget.onCopyToOtherPane(
-                                <AdbSyncEntry>[entry],
-                                _runAsPackage,
-                              ),
-                            ),
-                    icon: Icon(transferIcon, size: 16, color: cs.primary),
-                  ),
                   if (canPreview)
                     IconButton(
                       visualDensity: VisualDensity.compact,
@@ -3185,18 +3306,12 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
           data: dragPayload,
           affinity: Axis.horizontal,
           dragAnchorStrategy: pointerDragAnchorStrategy,
-          maxSimultaneousDrags: widget.isBusy ? 0 : 1,
+          // Only already-selected items drag; unselected area is 100% dedicated
+          // to smooth marquee box selection with zero accidental drag hijacking.
+          maxSimultaneousDrags: (!widget.isBusy && isSelected) ? 1 : 0,
           onDragStarted: () {
             _cancelMarquee();
             widget.onActivated();
-            if (!isSelected) {
-              setState(() {
-                _selectedPaths
-                  ..clear()
-                  ..add(entry.fullPath);
-                _anchorIndex = index;
-              });
-            }
           },
           feedback: _buildDragFeedback(
             s: s,
@@ -3276,31 +3391,21 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
             onTap: () => _handleItemTap(entry, index, filtered),
             onLongPress: () => _toggleCheckboxEntry(entry, index),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 6, 8),
+              padding: const EdgeInsets.fromLTRB(10, 10, 6, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: Checkbox(
-                          value: isSelected,
-                          visualDensity: VisualDensity.compact,
-                          onChanged: (_) => _toggleCheckboxEntry(entry, index),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
                       RemoteImageThumbnail(
                         serial: widget.device.serial,
                         entry: entry,
                         service: widget.thumbService,
                         isRunAs: _runAsPackage != null,
-                        width: 54,
-                        height: 46,
-                        borderRadius: 10,
+                        width: 60,
+                        height: 48,
+                        borderRadius: 11,
                         fallback: DeviceFileIconBadge(kind: kind, size: 42),
                       ),
                       const Spacer(),
@@ -3541,18 +3646,10 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
           data: dragPayload,
           affinity: Axis.horizontal,
           dragAnchorStrategy: pointerDragAnchorStrategy,
-          maxSimultaneousDrags: widget.isBusy ? 0 : 1,
+          maxSimultaneousDrags: (!widget.isBusy && isSelected) ? 1 : 0,
           onDragStarted: () {
             _cancelMarquee();
             widget.onActivated();
-            if (!isSelected) {
-              setState(() {
-                _selectedPaths
-                  ..clear()
-                  ..add(entry.fullPath);
-                _anchorIndex = index;
-              });
-            }
           },
           feedback: _buildDragFeedback(
             s: s,
