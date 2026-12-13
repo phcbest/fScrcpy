@@ -30,7 +30,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 if [[ -z "$VERSION" ]]; then
   if [[ -f "$REPO_ROOT/VERSION" ]]; then
-    VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION" | cut -d'+' -f1)"
+    VERSION="$(sed '1s/^\xEF\xBB\xBF//' "$REPO_ROOT/VERSION" | tr -d '[:space:]' | cut -d'+' -f1)"
   fi
   if [[ -z "$VERSION" ]]; then
     VERSION="$(python3 - "$REPO_ROOT/pubspec.yaml" <<'PY'

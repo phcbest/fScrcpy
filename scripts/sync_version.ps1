@@ -21,6 +21,8 @@ $versionFile = Join-Path $repoRoot "VERSION"
 $pubspecFile = Join-Path $repoRoot "pubspec.yaml"
 $dartVersionFile = Join-Path $repoRoot "lib\core\app_version.dart"
 
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
 if (-not [string]::IsNullOrWhiteSpace($Set)) {
   if ($Check) {
     throw "Cannot combine -Set and -Check."
@@ -29,7 +31,7 @@ if (-not [string]::IsNullOrWhiteSpace($Set)) {
   if ($trimmedSet -notmatch '^([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\+([0-9]+)$') {
     throw "Invalid version format '$trimmedSet'. Expected MAJOR.MINOR.PATCH[-prerelease]+BUILD (e.g. 1.0.0+1 or 1.0.0-beta.1+2)."
   }
-  Set-Content -Path $versionFile -Value $trimmedSet -Encoding UTF8
+  [System.IO.File]::WriteAllText($versionFile, "$trimmedSet`n", $utf8NoBom)
   Write-Host "Updated VERSION -> $trimmedSet"
 }
 
@@ -37,7 +39,7 @@ if (-not (Test-Path $versionFile)) {
   throw "Root VERSION file not found: $versionFile"
 }
 
-$rawVersion = (Get-Content -Path $versionFile -Raw).Trim()
+$rawVersion = (Get-Content -Path $versionFile -Raw).TrimStart([char]0xFEFF).Trim()
 if ($rawVersion -notmatch '^([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\+([0-9]+)$') {
   throw "Invalid VERSION content '$rawVersion'. Expected MAJOR.MINOR.PATCH[-prerelease]+BUILD (e.g. 1.0.0+1 or 1.0.0-beta.1+2)."
 }
@@ -95,11 +97,15 @@ if ($currentPubspecVer -ne $verFull) {
     "version: $verFull",
     1
   )
-  Set-Content -Path $pubspecFile -Value $updatedPubspec -NoNewline -Encoding UTF8
+  [System.IO.File]::WriteAllText($pubspecFile, $updatedPubspec, $utf8NoBom)
   Write-Host "Synced pubspec.yaml -> $verFull"
 } else {
   Write-Host "pubspec.yaml already at $verFull"
 }
 
-Set-Content -Path $dartVersionFile -Value ($expectedDart.Replace("`r`n", "`n") + "`n") -NoNewline -Encoding UTF8
+[System.IO.File]::WriteAllText(
+  $dartVersionFile,
+  ($expectedDart.Replace("`r`n", "`n") + "`n"),
+  $utf8NoBom
+)
 Write-Host "Synced lib/core/app_version.dart -> $verFull"

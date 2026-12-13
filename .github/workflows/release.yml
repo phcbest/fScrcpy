@@ -23,7 +23,7 @@ jobs:
       - name: Determine release version
         id: ver
         run: |
-          FILE_RAW="$(tr -d '[:space:]' < VERSION)"
+          FILE_RAW="$(sed '1s/^\xEF\xBB\xBF//' VERSION | tr -d '[:space:]')"
           FILE_VER="${FILE_RAW%%+*}"
           BUILD_NUM="${FILE_RAW#*+}"
           if [[ "$BUILD_NUM" == "$FILE_RAW" || -z "$BUILD_NUM" ]]; then
