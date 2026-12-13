@@ -11,6 +11,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <cwchar>
 #include <thread>
 #include <vector>
 
@@ -292,7 +293,17 @@ std::wstring QuoteWin32Arg(const std::wstring& arg) {
   return out;
 }
 
-std::vector<wchar_t> BuildEnvironmentWithAdb(const std::wstring& adb_path) {
+bool HasEnvPrefixCaseInsensitive(const std::wstring& item,
+                                 const wchar_t* prefix) {
+  const size_t prefix_len = std::wcslen(prefix);
+  if (item.size() < prefix_len) return false;
+  return ::_wcsnicmp(item.c_str(), prefix, prefix_len) == 0;
+}
+
+std::vector<wchar_t> BuildEnvironmentWithAdb(
+    const std::wstring& adb_path,
+    const std::wstring& adb_server_host,
+    int adb_server_port) {
   std::vector<std::wstring> entries;
   LPWCH env_block = ::GetEnvironmentStringsW();
   if (env_block != nullptr) {
@@ -300,18 +311,32 @@ std::vector<wchar_t> BuildEnvironmentWithAdb(const std::wstring& adb_path) {
     while (*cur != L'\0') {
       std::wstring item(cur);
       cur += item.size() + 1;
-      bool is_adb = item.size() >= 4 &&
-                    (item[0] == L'A' || item[0] == L'a') &&
-                    (item[1] == L'D' || item[1] == L'd') &&
-                    (item[2] == L'B' || item[2] == L'b') &&
-                    item[3] == L'=';
-      if (!is_adb) {
+      const bool drop_adb =
+          !adb_path.empty() && HasEnvPrefixCaseInsensitive(item, L"ADB=");
+      const bool drop_port =
+          adb_server_port > 0 &&
+          HasEnvPrefixCaseInsensitive(item, L"ANDROID_ADB_SERVER_PORT=");
+      const bool drop_host =
+          HasEnvPrefixCaseInsensitive(item, L"ANDROID_ADB_SERVER_ADDRESS=");
+      if (!drop_adb && !drop_port && !drop_host) {
         entries.push_back(std::move(item));
       }
     }
     ::FreeEnvironmentStringsW(env_block);
   }
-  entries.push_back(L"ADB=" + adb_path);
+  if (!adb_path.empty()) {
+    entries.push_back(L"ADB=" + adb_path);
+  }
+  if (adb_server_port > 0) {
+    entries.push_back(L"ANDROID_ADB_SERVER_PORT=" +
+                      std::to_wstring(adb_server_port));
+  }
+  if (!adb_server_host.empty() &&
+      ::_wcsicmp(adb_server_host.c_str(), L"127.0.0.1") != 0 &&
+      ::_wcsicmp(adb_server_host.c_str(), L"localhost") != 0 &&
+      ::_wcsicmp(adb_server_host.c_str(), L"::1") != 0) {
+    entries.push_back(L"ANDROID_ADB_SERVER_ADDRESS=" + adb_server_host);
+  }
   std::sort(entries.begin(), entries.end(),
             [](const std::wstring& a, const std::wstring& b) {
               return ::_wcsicmp(a.c_str(), b.c_str()) < 0;
@@ -2107,6 +2132,8 @@ void ScrcpyOverlayManager::HandleMethodCall(
     std::string executable;
     std::string working_dir;
     std::string adb_path;
+    std::string adb_server_host;
+    int adb_server_port = 0;
     std::vector<std::string> proc_args;
 
     auto read_str = [&](const char* key, std::string* dst) {
@@ -2121,6 +2148,16 @@ void ScrcpyOverlayManager::HandleMethodCall(
     read_str("executable", &executable);
     read_str("workingDir", &working_dir);
     read_str("adbPath", &adb_path);
+    read_str("adbServerHost", &adb_server_host);
+
+    auto it_port = args->find(flutter::EncodableValue("adbServerPort"));
+    if (it_port != args->end()) {
+      if (const auto* p32 = std::get_if<int32_t>(&it_port->second)) {
+        adb_server_port = *p32;
+      } else if (const auto* p64 = std::get_if<int64_t>(&it_port->second)) {
+        adb_server_port = static_cast<int>(*p64);
+      }
+    }
 
     auto it_args = args->find(flutter::EncodableValue("args"));
     if (it_args != args->end()) {
@@ -2142,7 +2179,8 @@ void ScrcpyOverlayManager::HandleMethodCall(
     DWORD pid = 0;
     std::string err;
     if (!StartRecordingProcess(record_id, executable, proc_args, working_dir,
-                               adb_path, &pid, &err)) {
+                               adb_path, adb_server_host, adb_server_port,
+                               &pid, &err)) {
       result->Error("START_FAILED", err);
       return;
     }
@@ -2561,7 +2599,8 @@ bool ScrcpyOverlayManager::CopyImageToClipboard(const std::string& utf8_path) {
 bool ScrcpyOverlayManager::StartRecordingProcess(
     const std::string& record_id, const std::string& executable,
     const std::vector<std::string>& args, const std::string& working_dir,
-    const std::string& adb_path, DWORD* out_pid, std::string* out_error) {
+    const std::string& adb_path, const std::string& adb_server_host,
+    int adb_server_port, DWORD* out_pid, std::string* out_error) {
   if (record_processes_.find(record_id) != record_processes_.end()) {
     if (out_error != nullptr) *out_error = "Recording ID already active";
     return false;
@@ -2570,6 +2609,7 @@ bool ScrcpyOverlayManager::StartRecordingProcess(
   const std::wstring wide_exe = Utf8ToWide(executable);
   const std::wstring wide_cwd = Utf8ToWide(working_dir);
   const std::wstring wide_adb = Utf8ToWide(adb_path);
+  const std::wstring wide_adb_host = Utf8ToWide(adb_server_host);
 
   std::wstring cmdline = QuoteWin32Arg(wide_exe);
   for (const auto& arg : args) {
@@ -2606,8 +2646,8 @@ bool ScrcpyOverlayManager::StartRecordingProcess(
   // leave MP4 files corrupted without a moov trailer. CREATE_NO_WINDOW alone
   // gives scrcpy its own hidden console with CTRL_C_EVENT enabled.
   DWORD creation_flags = CREATE_NO_WINDOW;
-  if (!wide_adb.empty()) {
-    env_block = BuildEnvironmentWithAdb(wide_adb);
+  if (!wide_adb.empty() || adb_server_port > 0 || !wide_adb_host.empty()) {
+    env_block = BuildEnvironmentWithAdb(wide_adb, wide_adb_host, adb_server_port);
     env_ptr = env_block.data();
     creation_flags |= CREATE_UNICODE_ENVIRONMENT;
   }

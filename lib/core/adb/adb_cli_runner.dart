@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'adb_server_endpoint.dart';
+
 /// Parsed mDNS service record from `adb mdns services`.
 class AdbMdnsService {
   const AdbMdnsService({
@@ -21,9 +23,13 @@ class AdbMdnsService {
 /// Controlled CLI wrapper for ADB operations that reuse official crypto/streaming
 /// protocols (Android 11+ SPAKE2 pairing, tcpip switch, and mDNS discovery).
 class AdbCliRunner {
-  const AdbCliRunner({required this.adbPathProvider});
+  const AdbCliRunner({
+    required this.adbPathProvider,
+    this.endpointProvider,
+  });
 
   final String? Function() adbPathProvider;
+  final AdbServerEndpoint Function()? endpointProvider;
 
   Future<String> pairWireless(String address, String pairingCode) async {
     final result = await _run(
@@ -78,9 +84,11 @@ class AdbCliRunner {
     if (adbPath == null || adbPath.isEmpty) {
       throw StateError('未检测到 adb 可执行文件');
     }
+    final endpoint = endpointProvider?.call() ?? const AdbServerEndpoint();
     return Process.run(
       adbPath,
-      args,
+      [...endpoint.toAdbCliPrefixArgs(), ...args],
+      environment: endpoint.buildProcessEnvironment(adbExecutablePath: adbPath),
       stdoutEncoding: const Utf8Codec(allowMalformed: true),
       stderrEncoding: const Utf8Codec(allowMalformed: true),
     ).timeout(timeout);

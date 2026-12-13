@@ -263,6 +263,8 @@ class MirrorOverlayBridge {
     required List<String> args,
     required String workingDir,
     String? adbPath,
+    String? adbServerHost,
+    int? adbServerPort,
   }) async {
     if (!isSupported) return null;
     final pid = await _channel.invokeMethod<int>(
@@ -273,6 +275,8 @@ class MirrorOverlayBridge {
         'args': args,
         'workingDir': workingDir,
         'adbPath': adbPath ?? '',
+        'adbServerHost': adbServerHost ?? '',
+        'adbServerPort': adbServerPort ?? 0,
       },
     );
     return pid;

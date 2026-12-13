@@ -69,6 +69,8 @@ class ScrcpyOverlayManager {
                              const std::vector<std::string>& args,
                              const std::string& working_dir,
                              const std::string& adb_path,
+                             const std::string& adb_server_host,
+                             int adb_server_port,
                              DWORD* out_pid,
                              std::string* out_error);
   bool StopRecordingProcess(const std::string& record_id);

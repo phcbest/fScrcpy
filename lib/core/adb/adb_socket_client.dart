@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'adb_device_parser.dart';
 import 'adb_protocol_exception.dart';
+import 'adb_server_endpoint.dart';
 import 'models/adb_device.dart';
 
 /// Connection status emitted by the persistent `host:track-devices-l` watcher.
@@ -361,59 +362,117 @@ class AdbSocketConnection {
   }
 }
 
-/// High-level ADB client talking directly to the local ADB daemon on port 5037.
+/// High-level ADB client talking directly to an ADB daemon (default 127.0.0.1:5037)
+/// with support for custom/environment ports and automatic conflict fallback.
 class AdbSocketClient {
   AdbSocketClient({
-    this.host = '127.0.0.1',
-    this.port = 5037,
+    this.host = AdbServerEndpoint.defaultHost,
+    this.port = AdbServerEndpoint.defaultPort,
     this.adbPathProvider,
+    this.endpointProvider,
+    this.autoFallbackPortProvider,
+    this.onActiveEndpointChanged,
   });
 
   final String host;
   final int port;
   final String? Function()? adbPathProvider;
+  final AdbServerEndpoint Function()? endpointProvider;
+  final bool Function()? autoFallbackPortProvider;
+  final void Function(AdbServerEndpoint endpoint)? onActiveEndpointChanged;
 
   Future<void>? _startingServerFuture;
+  int? _startingServerPort;
+  AdbServerEndpoint? _fallbackBaseEndpoint;
+  AdbServerEndpoint? _fallbackEndpoint;
+  AdbServerEndpoint? _lastNotifiedEndpoint;
+
+  /// Configured endpoint before any runtime conflict fallback.
+  AdbServerEndpoint get configuredEndpoint =>
+      endpointProvider?.call() ?? AdbServerEndpoint(host: host, port: port);
+
+  /// Active endpoint currently in use (reflecting any active conflict fallback).
+  AdbServerEndpoint get activeEndpoint {
+    final configured = configuredEndpoint;
+    if (_fallbackEndpoint != null && _fallbackBaseEndpoint == configured) {
+      return _fallbackEndpoint!;
+    }
+    return configured;
+  }
+
+  /// Clears any cached fallback port (e.g. after user updates endpoint config).
+  void resetEndpointFallback() {
+    _fallbackBaseEndpoint = null;
+    _fallbackEndpoint = null;
+    _notifyActiveEndpoint(configuredEndpoint);
+  }
+
+  void _notifyActiveEndpoint(AdbServerEndpoint endpoint) {
+    if (_lastNotifiedEndpoint == endpoint) return;
+    _lastNotifiedEndpoint = endpoint;
+    onActiveEndpointChanged?.call(endpoint);
+  }
 
   Future<AdbSocketConnection> openConnection({
     bool autoStartServer = true,
     Duration timeout = const Duration(seconds: 5),
+    AdbServerEndpoint? endpointOverride,
   }) async {
+    final target = endpointOverride ?? activeEndpoint;
     try {
-      final socket = await Socket.connect(host, port, timeout: timeout);
+      final socket = await Socket.connect(
+        target.host,
+        target.port,
+        timeout: timeout,
+      );
       return AdbSocketConnection(socket);
     } on SocketException catch (e) {
-      if (!autoStartServer) {
+      if (!autoStartServer || !target.isLoopback) {
         throw AdbServerUnavailableException(
-          'Unable to connect to ADB server at $host:$port.',
+          'Unable to connect to ADB server at ${target.address}.',
           e,
         );
       }
-      await _ensureServerStarted();
+      await _ensureServerStarted(target);
       try {
-        final socket = await Socket.connect(host, port, timeout: timeout);
+        final socket = await Socket.connect(
+          target.host,
+          target.port,
+          timeout: timeout,
+        );
         return AdbSocketConnection(socket);
       } on SocketException catch (retryError) {
         throw AdbServerUnavailableException(
-          'ADB server is still unreachable at $host:$port after start-server.',
+          'ADB server is still unreachable at ${target.address} after start-server.',
           retryError,
         );
       }
     }
   }
 
-  Future<void> _ensureServerStarted() {
+  Future<void> _ensureServerStarted(AdbServerEndpoint target) {
     final existing = _startingServerFuture;
-    if (existing != null) return existing;
+    if (existing != null && _startingServerPort == target.port) {
+      return existing;
+    }
 
-    final future = _startAdbServerImpl().whenComplete(() {
-      _startingServerFuture = null;
+    _startingServerPort = target.port;
+    final future = _startAdbServerImpl(target).whenComplete(() {
+      if (_startingServerPort == target.port) {
+        _startingServerFuture = null;
+        _startingServerPort = null;
+      }
     });
     _startingServerFuture = future;
     return future;
   }
 
-  Future<void> _startAdbServerImpl() async {
+  Future<void> _startAdbServerImpl(AdbServerEndpoint target) async {
+    if (!target.isLoopback) {
+      throw AdbServerUnavailableException(
+        'Cannot auto-start remote ADB server at ${target.address}.',
+      );
+    }
     final adbPath = adbPathProvider?.call();
     if (adbPath == null || adbPath.isEmpty) {
       throw const AdbServerUnavailableException(
@@ -423,39 +482,124 @@ class AdbSocketClient {
     try {
       final result = await Process.run(
         adbPath,
-        const ['start-server'],
+        [...target.toAdbCliPrefixArgs(), 'start-server'],
+        environment: target.buildProcessEnvironment(adbExecutablePath: adbPath),
         stdoutEncoding: const Utf8Codec(allowMalformed: true),
         stderrEncoding: const Utf8Codec(allowMalformed: true),
       ).timeout(const Duration(seconds: 10));
 
       if (result.exitCode != 0) {
         throw AdbServerUnavailableException(
-          'adb start-server failed (exit ${result.exitCode}): ${result.stderr}',
+          'adb -P ${target.port} start-server failed (exit ${result.exitCode}): ${result.stderr}',
         );
       }
     } on TimeoutException {
-      throw const AdbTimeoutException('Timed out waiting for adb start-server.');
+      throw AdbTimeoutException(
+        'Timed out waiting for adb -P ${target.port} start-server.',
+      );
     } on ProcessException catch (e) {
       throw AdbServerUnavailableException(
-        'Failed to launch adb start-server.',
+        'Failed to launch adb start-server on port ${target.port}.',
         e,
       );
     }
   }
 
-  /// Queries ADB server protocol version via `host:version`.
-  Future<int> getServerVersion() async {
-    final conn = await openConnection();
+  /// Probes [endpoint] with `host:version` to verify a valid ADB server responds.
+  Future<int> probeServerVersion(
+    AdbServerEndpoint endpoint, {
+    bool autoStartServer = false,
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    final conn = await openConnection(
+      autoStartServer: autoStartServer,
+      timeout: timeout,
+      endpointOverride: endpoint,
+    );
     try {
-      await conn.sendCommand('host:version');
-      final bytes = await conn.readHexLengthPrefixed(
-        timeout: const Duration(seconds: 5),
-      );
+      await conn.sendCommand('host:version', timeout: timeout);
+      final bytes = await conn.readHexLengthPrefixed(timeout: timeout);
       final hex = ascii.decode(bytes, allowInvalid: true).trim();
-      return int.tryParse(hex, radix: 16) ?? 0;
+      final version = int.tryParse(hex, radix: 16) ?? 0;
+      if (version <= 0) {
+        throw AdbException(
+          'Unexpected host:version response from ${endpoint.address}: "$hex"',
+        );
+      }
+      return version;
     } finally {
       await conn.close();
     }
+  }
+
+  Future<bool> _isLocalPortAvailable(int candidatePort) async {
+    ServerSocket? probe;
+    try {
+      probe = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        candidatePort,
+      );
+      return true;
+    } on SocketException {
+      return false;
+    } finally {
+      await probe?.close();
+    }
+  }
+
+  Future<AdbServerEndpoint?> _tryAutoFallbackEndpoint(
+    AdbServerEndpoint base,
+  ) async {
+    if (!base.isLoopback) return null;
+    if (!(autoFallbackPortProvider?.call() ?? false)) return null;
+
+    for (final candidatePort in AdbServerEndpoint.fallbackPortCandidates) {
+      if (candidatePort == base.port) continue;
+      final candidate = AdbServerEndpoint(
+        host: base.host,
+        port: candidatePort,
+        source: AdbEndpointSource.fallback,
+      );
+
+      // 1) Reuse if a healthy ADB server is already listening on this port.
+      try {
+        await probeServerVersion(
+          candidate,
+          autoStartServer: false,
+          timeout: const Duration(milliseconds: 600),
+        );
+        _fallbackBaseEndpoint = base;
+        _fallbackEndpoint = candidate;
+        _notifyActiveEndpoint(candidate);
+        return candidate;
+      } catch (_) {
+        // Not an active ADB server yet.
+      }
+
+      // 2) If port is completely free, spin up an isolated ADB server on it.
+      if (!await _isLocalPortAvailable(candidatePort)) {
+        continue;
+      }
+      try {
+        await probeServerVersion(
+          candidate,
+          autoStartServer: true,
+          timeout: const Duration(seconds: 4),
+        );
+        _fallbackBaseEndpoint = base;
+        _fallbackEndpoint = candidate;
+        _notifyActiveEndpoint(candidate);
+        return candidate;
+      } catch (_) {
+        // Try next candidate port.
+      }
+    }
+    return null;
+  }
+
+  /// Queries ADB server protocol version via `host:version`.
+  Future<int> getServerVersion() async {
+    return probeServerVersion(activeEndpoint, autoStartServer: true);
   }
 
   /// Connects to a wireless ADB endpoint (`host:port`) via 5037 protocol.
@@ -634,8 +778,13 @@ class AdbSocketClient {
           );
         }
 
+        var handshakeSucceeded = false;
+        final attemptEndpoint = activeEndpoint;
         try {
-          final conn = await openConnection(autoStartServer: true);
+          final conn = await openConnection(
+            autoStartServer: true,
+            endpointOverride: attemptEndpoint,
+          );
           if (cancelled) {
             await conn.close();
             break;
@@ -643,6 +792,8 @@ class AdbSocketClient {
           activeConnection = conn;
 
           await conn.sendCommand('host:track-devices-l');
+          handshakeSucceeded = true;
+          _notifyActiveEndpoint(attemptEndpoint);
           retryDelay = const Duration(seconds: 1);
 
           while (!cancelled) {
@@ -661,6 +812,13 @@ class AdbSocketClient {
           }
         } catch (e) {
           if (cancelled) break;
+          if (!handshakeSucceeded) {
+            final fallback = await _tryAutoFallbackEndpoint(configuredEndpoint);
+            if (fallback != null && !cancelled) {
+              retryDelay = const Duration(seconds: 1);
+              continue;
+            }
+          }
           if (!controller.isClosed) {
             controller.add(
               AdbTrackerEvent(

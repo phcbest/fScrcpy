@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../adb/adb_server_endpoint.dart';
 import 'mirror_driver.dart';
 
 /// Route A [MirrorSessionDriver] orchestrating the official `scrcpy` binary.
@@ -14,10 +15,12 @@ class ScrcpyCliDriver implements MirrorSessionDriver {
   ScrcpyCliDriver({
     required this.scrcpyPathProvider,
     required this.adbPathProvider,
+    this.adbEndpointProvider,
   });
 
   final String? Function() scrcpyPathProvider;
   final String? Function() adbPathProvider;
+  final AdbServerEndpoint Function()? adbEndpointProvider;
 
   final Map<String, Process> _processes = <String, Process>{};
   final Set<String> _stoppingSessions = <String>{};
@@ -52,11 +55,12 @@ class ScrcpyCliDriver implements MirrorSessionDriver {
         );
       }
 
-      final env = Map<String, String>.of(Platform.environment);
       final adbPath = request.adbExecutablePath ?? adbPathProvider();
-      if (adbPath != null && adbPath.isNotEmpty) {
-        env['ADB'] = adbPath;
-      }
+      final endpoint =
+          adbEndpointProvider?.call() ?? const AdbServerEndpoint();
+      final env = endpoint.buildProcessEnvironment(
+        adbExecutablePath: adbPath,
+      );
 
       final workingDir = File(scrcpyPath).parent.path;
       Process process;
