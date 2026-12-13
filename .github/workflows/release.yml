@@ -249,6 +249,11 @@ jobs:
     needs: [resolve-version, build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository for changelog and commit history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -262,9 +267,18 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Generate structured Release Notes
+        run: |
+          python3 scripts/generate_release_notes.py \
+            --version "${{ needs.resolve-version.outputs.version }}" \
+            --tag "${{ github.ref_name }}" \
+            --repo "${{ github.repository }}" \
+            --output release_notes.md
+          cat release_notes.md
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          body_path: release_notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: dist/*

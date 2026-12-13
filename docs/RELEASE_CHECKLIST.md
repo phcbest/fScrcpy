@@ -33,6 +33,7 @@
   ```powershell
   ./scripts/sync_version.ps1 -Check
   ```
+- [ ] 更新根目录 [`CHANGELOG.md`](../CHANGELOG.md)，在对应版本标题（如 `## [1.0.0] - YYYY-MM-DD`）下填写面向用户的版本亮点（CI 发版时会自动抽取并与安装包选型指引表、折叠提交记录拼装成 GitHub Release 正文）。
 - [ ] 检查 [`third_party/scrcpy/runtime-lock.json`](../third_party/scrcpy/runtime-lock.json) 中锁定的 `scrcpy` 版本与四端 SHA-256 是否为目标版本；如有更新，先本地跑一次 `./scripts/fetch_scrcpy.ps1 -Force` 验证。
 - [ ] 如有新增核心功能或快捷键变更，同步更新 `README.md` 与 `README_zh.md`。
 

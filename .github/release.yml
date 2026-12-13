@@ -1,0 +1,33 @@
+# GitHub automatic release notes categorization config
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - duplicate
+      - invalid
+    authors:
+      - dependabot
+  categories:
+    - title: "✨ New Features"
+      labels:
+        - enhancement
+        - feature
+    - title: "🐛 Bug Fixes"
+      labels:
+        - bug
+        - fix
+    - title: "⚡ Performance & UX"
+      labels:
+        - performance
+        - ux
+    - title: "📦 Packaging & CI"
+      labels:
+        - ci
+        - build
+        - release
+    - title: "📚 Documentation"
+      labels:
+        - documentation
+    - title: "🔧 Other Changes"
+      labels:
+        - "*"
