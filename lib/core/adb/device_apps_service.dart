@@ -1,8 +1,33 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'adb_cli_runner.dart';
 import 'adb_socket_client.dart';
 import 'device_shortcuts_service.dart';
+
+/// Phase of a streaming APK installation.
+enum ApkInstallStage {
+  streaming,
+  installing,
+}
+
+/// Real-time progress snapshot emitted during streaming APK installation.
+class ApkInstallProgress {
+  const ApkInstallProgress({
+    required this.stage,
+    required this.sentBytes,
+    required this.totalBytes,
+    this.bytesPerSecond = 0,
+  });
+
+  final ApkInstallStage stage;
+  final int sentBytes;
+  final int totalBytes;
+  final double bytesPerSecond;
+
+  double get fraction =>
+      totalBytes > 0 ? (sentBytes / totalBytes).clamp(0.0, 1.0) : 0.0;
+}
 
 /// Filter category for installed Android packages.
 enum AppPackageFilter {
@@ -255,8 +280,211 @@ class DeviceAppsService {
     return out.trim();
   }
 
-  /// Installs one APK or multiple Split APKs using `adb install[-multiple]`.
-  Future<String> installApks(String serial, List<String> apkPaths) {
-    return _cliRunner.installApks(serial, apkPaths);
+  /// Installs one APK or multiple Split APKs using zero-subprocess ADB 5037
+  /// streaming (`cmd package install -r -d -S` / `install-create` + `install-write`
+  /// + `install-commit`) with real-time byte progress and throughput reporting.
+  ///
+  /// Falls back transparently to `adb install[-multiple]` on legacy Android 6
+  /// devices that lack `cmd package`.
+  Future<String> installApks(
+    String serial,
+    List<String> apkPaths, {
+    void Function(ApkInstallProgress progress)? onProgress,
+  }) async {
+    final paths =
+        apkPaths.map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+    if (paths.isEmpty) {
+      throw ArgumentError('At least one APK file path is required.');
+    }
+
+    try {
+      if (paths.length == 1) {
+        return await _streamInstallSingleApk(
+          serial,
+          paths.first,
+          onProgress: onProgress,
+        );
+      }
+      return await _streamInstallSplitApks(
+        serial,
+        paths,
+        onProgress: onProgress,
+      );
+    } on _CmdPackageUnsupportedException {
+      onProgress?.call(
+        const ApkInstallProgress(
+          stage: ApkInstallStage.installing,
+          sentBytes: 0,
+          totalBytes: 0,
+        ),
+      );
+      return _cliRunner.installApks(serial, paths);
+    }
   }
+
+  Future<String> _streamInstallSingleApk(
+    String serial,
+    String apkPath, {
+    void Function(ApkInstallProgress progress)? onProgress,
+  }) async {
+    final file = File(apkPath);
+    if (!await file.exists()) {
+      throw StateError('APK file does not exist: $apkPath');
+    }
+    final totalBytes = await file.length();
+    final sw = Stopwatch()..start();
+
+    final output = await _adbClient.execWithFileInput(
+      serial: serial,
+      command: 'cmd package install -r -d -S $totalBytes',
+      localFilePath: apkPath,
+      onProgress: (sent, total) {
+        final elapsedSec = sw.elapsedMilliseconds / 1000.0;
+        final speed = elapsedSec > 0.05 ? sent / elapsedSec : 0.0;
+        onProgress?.call(
+          ApkInstallProgress(
+            stage: ApkInstallStage.streaming,
+            sentBytes: sent,
+            totalBytes: total,
+            bytesPerSecond: speed,
+          ),
+        );
+      },
+      onUploadComplete: () {
+        onProgress?.call(
+          ApkInstallProgress(
+            stage: ApkInstallStage.installing,
+            sentBytes: totalBytes,
+            totalBytes: totalBytes,
+          ),
+        );
+      },
+    );
+
+    if (_looksLikeUnsupportedCmdPackage(output)) {
+      throw const _CmdPackageUnsupportedException();
+    }
+    if (!output.contains('Success')) {
+      throw StateError(
+        output.isNotEmpty ? output : 'APK install failed on device.',
+      );
+    }
+    return output;
+  }
+
+  Future<String> _streamInstallSplitApks(
+    String serial,
+    List<String> apkPaths, {
+    void Function(ApkInstallProgress progress)? onProgress,
+  }) async {
+    final sizes = <int>[];
+    var grandTotal = 0;
+    for (final path in apkPaths) {
+      final file = File(path);
+      if (!await file.exists()) {
+        throw StateError('APK file does not exist: $path');
+      }
+      final len = await file.length();
+      sizes.add(len);
+      grandTotal += len;
+    }
+
+    final createOut = await _adbClient.shell(
+      serial,
+      'cmd package install-create -r -d -S $grandTotal',
+      timeout: const Duration(seconds: 15),
+    );
+    if (_looksLikeUnsupportedCmdPackage(createOut)) {
+      throw const _CmdPackageUnsupportedException();
+    }
+    final match = RegExp(r'\[(\d+)\]').firstMatch(createOut);
+    if (match == null) {
+      throw StateError(
+        createOut.trim().isNotEmpty
+            ? createOut.trim()
+            : 'Failed to create install session.',
+      );
+    }
+    final sessionId = match.group(1)!;
+
+    final sw = Stopwatch()..start();
+    var cumulativeSent = 0;
+    try {
+      for (var i = 0; i < apkPaths.length; i++) {
+        final size = sizes[i];
+        final baseSent = cumulativeSent;
+        final writeOut = await _adbClient.execWithFileInput(
+          serial: serial,
+          command: 'cmd package install-write -S $size $sessionId split_$i.apk -',
+          localFilePath: apkPaths[i],
+          onProgress: (sent, _) {
+            final totalSent = baseSent + sent;
+            final elapsedSec = sw.elapsedMilliseconds / 1000.0;
+            final speed = elapsedSec > 0.05 ? totalSent / elapsedSec : 0.0;
+            onProgress?.call(
+              ApkInstallProgress(
+                stage: ApkInstallStage.streaming,
+                sentBytes: totalSent,
+                totalBytes: grandTotal,
+                bytesPerSecond: speed,
+              ),
+            );
+          },
+        );
+        if (!writeOut.contains('Success')) {
+          throw StateError(
+            writeOut.isNotEmpty
+                ? writeOut
+                : 'Failed to stream split_$i.apk into session $sessionId.',
+          );
+        }
+        cumulativeSent += size;
+      }
+
+      onProgress?.call(
+        ApkInstallProgress(
+          stage: ApkInstallStage.installing,
+          sentBytes: grandTotal,
+          totalBytes: grandTotal,
+        ),
+      );
+
+      final commitOut = await _adbClient.shell(
+        serial,
+        'cmd package install-commit $sessionId',
+        timeout: const Duration(minutes: 3),
+      );
+      if (!commitOut.contains('Success')) {
+        throw StateError(
+          commitOut.trim().isNotEmpty
+              ? commitOut.trim()
+              : 'Failed to commit Split APK install session.',
+        );
+      }
+      return commitOut.trim();
+    } catch (_) {
+      unawaited(
+        _adbClient
+            .shell(
+              serial,
+              'cmd package install-abandon $sessionId',
+              timeout: const Duration(seconds: 5),
+            )
+            .catchError((_) => ''),
+      );
+      rethrow;
+    }
+  }
+
+  static bool _looksLikeUnsupportedCmdPackage(String output) {
+    final lower = output.toLowerCase();
+    return lower.contains('cmd: not found') ||
+        lower.contains('cmd: inaccessible') ||
+        lower.contains("can't find service: package") ||
+        lower.contains('unknown command');
+  }
+}
+
+class _CmdPackageUnsupportedException implements Exception {
+  const _CmdPackageUnsupportedException();
 }

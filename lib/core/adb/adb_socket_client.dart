@@ -98,13 +98,32 @@ class AdbSocketConnection {
     }
     _socket.add(bytes);
     if (flush) {
-      await _socket.flush().timeout(
-        timeout,
-        onTimeout: () => throw const AdbTimeoutException(
-          'Timed out flushing raw ADB sync payload.',
-        ),
-      );
+      await this.flush(timeout: timeout);
     }
+  }
+
+  /// Streams binary chunks directly into the underlying socket using native
+  /// Dart VM / OS TCP backpressure (no stop-and-wait flush stalls).
+  Future<void> addStream(Stream<List<int>> stream) async {
+    if (_isClosed) {
+      throw const AdbException('Cannot stream on a closed ADB socket.');
+    }
+    await _socket.addStream(stream);
+  }
+
+  /// Flushes buffered outgoing bytes on the underlying socket.
+  Future<void> flush({
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    if (_isClosed) {
+      throw const AdbException('Cannot flush a closed ADB socket.');
+    }
+    await _socket.flush().timeout(
+      timeout,
+      onTimeout: () => throw const AdbTimeoutException(
+        'Timed out flushing raw ADB payload.',
+      ),
+    );
   }
 
   Future<void> readStatus({
@@ -445,6 +464,9 @@ class AdbSocketClient {
         target.port,
         timeout: timeout,
       );
+      try {
+        socket.setOption(SocketOption.tcpNoDelay, true);
+      } catch (_) {}
       return AdbSocketConnection(socket);
     } on SocketException catch (e) {
       if (!autoStartServer || !target.isLoopback) {
@@ -460,6 +482,9 @@ class AdbSocketClient {
           target.port,
           timeout: timeout,
         );
+        try {
+          socket.setOption(SocketOption.tcpNoDelay, true);
+        } catch (_) {}
         return AdbSocketConnection(socket);
       } on SocketException catch (retryError) {
         throw AdbServerUnavailableException(
@@ -686,6 +711,72 @@ class AdbSocketClient {
       await conn.sendCommand('host:transport:$serial', timeout: timeout);
       await conn.sendCommand('exec:$command', timeout: timeout);
       return await conn.readToEnd(timeout: timeout);
+    } finally {
+      await conn.close();
+    }
+  }
+
+  /// Executes an ADB `exec:` command while streaming [localFilePath] directly
+  /// into its stdin via native OS-backpressured `Socket.addStream` (zero
+  /// stop-and-wait flush stalls) to saturate USB/Wi-Fi bandwidth, then reads
+  /// stdout to EOF.
+  ///
+  /// Used for zero-subprocess, zero-temp-copy APK streaming installs via
+  /// `cmd package install -r -d -S <size>` and `install-write`.
+  Future<String> execWithFileInput({
+    required String serial,
+    required String command,
+    required String localFilePath,
+    void Function(int sentBytes, int totalBytes)? onProgress,
+    void Function()? onUploadComplete,
+    Duration handshakeTimeout = const Duration(seconds: 10),
+    Duration responseTimeout = const Duration(minutes: 3),
+  }) async {
+    final file = File(localFilePath);
+    if (!await file.exists()) {
+      throw AdbException('Local file does not exist: $localFilePath');
+    }
+    final totalBytes = await file.length();
+
+    final conn = await openConnection(timeout: handshakeTimeout);
+    try {
+      await conn.sendCommand('host:transport:$serial', timeout: handshakeTimeout);
+      await conn.sendCommand('exec:$command', timeout: handshakeTimeout);
+
+      onProgress?.call(0, totalBytes);
+
+      var sent = 0;
+      var writeAbortedEarly = false;
+
+      Stream<List<int>> meteredFileStream() async* {
+        await for (final chunk in file.openRead(0, totalBytes)) {
+          if (chunk.isEmpty) continue;
+          final remaining = totalBytes - sent;
+          if (remaining <= 0) break;
+          final slice = chunk.length <= remaining
+              ? chunk
+              : chunk.sublist(0, remaining);
+          sent += slice.length;
+          yield slice;
+          onProgress?.call(sent, totalBytes);
+        }
+      }
+
+      try {
+        await conn.addStream(meteredFileStream());
+      } on SocketException {
+        // Remote command may have rejected early (e.g. insufficient storage)
+        // and printed a diagnostic message before closing stdin.
+        writeAbortedEarly = true;
+      }
+
+      if (!writeAbortedEarly) {
+        await conn.flush(timeout: const Duration(seconds: 30));
+        onUploadComplete?.call();
+      }
+
+      final outBytes = await conn.readToEnd(timeout: responseTimeout);
+      return utf8.decode(outBytes, allowMalformed: true).trim();
     } finally {
       await conn.close();
     }

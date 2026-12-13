@@ -340,7 +340,6 @@ class AdbSyncClient {
     final mtimeSec = statInfo.modified.millisecondsSinceEpoch ~/ 1000;
 
     final conn = await _openSyncConnection(serial);
-    RandomAccessFile? raf;
     var sent = 0;
     try {
       await conn.writeRaw(
@@ -349,24 +348,35 @@ class AdbSyncClient {
       );
       onProgress?.call(0, totalBytes);
 
-      raf = await srcFile.open(mode: FileMode.read);
-      final buffer = Uint8List(maxChunkSize);
-      while (true) {
-        if (cancelToken?.isCancelled ?? false) {
-          throw const AdbSyncCancelledException();
+      Stream<Uint8List> syncFrameStream() async* {
+        await for (final rawChunk in srcFile.openRead()) {
+          if (cancelToken?.isCancelled ?? false) {
+            throw const AdbSyncCancelledException();
+          }
+          var offset = 0;
+          while (offset < rawChunk.length) {
+            if (cancelToken?.isCancelled ?? false) {
+              throw const AdbSyncCancelledException();
+            }
+            final remaining = rawChunk.length - offset;
+            final pieceLen =
+                remaining > maxChunkSize ? maxChunkSize : remaining;
+            final frame = Uint8List(8 + pieceLen);
+            frame[0] = 0x44; // 'D'
+            frame[1] = 0x41; // 'A'
+            frame[2] = 0x54; // 'T'
+            frame[3] = 0x41; // 'A'
+            ByteData.sublistView(frame).setUint32(4, pieceLen, Endian.little);
+            frame.setRange(8, 8 + pieceLen, rawChunk, offset);
+            offset += pieceLen;
+            sent += pieceLen;
+            yield frame;
+            onProgress?.call(sent, totalBytes);
+          }
         }
-        final readLen = await raf.readInto(buffer);
-        if (readLen <= 0) break;
-
-        final chunk = readLen == maxChunkSize
-            ? buffer
-            : Uint8List.sublistView(buffer, 0, readLen);
-        await conn.writeRaw(_encodeSyncHeader('DATA', readLen));
-        await conn.writeRaw(chunk, flush: true);
-        sent += readLen;
-        onProgress?.call(sent, totalBytes);
       }
 
+      await conn.addStream(syncFrameStream());
       await conn.writeRaw(_encodeSyncHeader('DONE', mtimeSec), flush: true);
       final resp =
           await conn.readExact(8, timeout: const Duration(seconds: 20));
@@ -386,7 +396,6 @@ class AdbSyncClient {
       await _sendQuitQuietly(conn);
       return sent;
     } finally {
-      await raf?.close();
       await conn.close();
     }
   }
