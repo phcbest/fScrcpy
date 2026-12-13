@@ -416,11 +416,19 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
         shortcuts: [
           _ShortcutHint(
             s.isEn ? 'Double-click' : '双击条目',
-            s.isEn ? 'Open folder / preview' : '进入文件夹 / 预览文件',
+            s.isEn ? 'Open / preview' : '进入 / 预览',
           ),
           _ShortcutHint(
-            'Enter',
-            s.isEn ? 'Open selected item' : '打开选中项',
+            'Backspace',
+            s.isEn ? 'Back / Up' : '返回 / 上级',
+          ),
+          _ShortcutHint(
+            'F2',
+            s.isEn ? 'Rename' : '重命名',
+          ),
+          _ShortcutHint(
+            'F5',
+            s.isEn ? 'Refresh' : '刷新',
           ),
         ],
       ),
@@ -493,26 +501,29 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
           _GuideTip(
             Icons.highlight_alt_rounded,
             s.isEn
-                ? 'Drag on empty space or margins with the left mouse button to draw a marquee box and select multiple items (auto-scrolls at edges).'
-                : '在列表或网格空白处按住鼠标左键拖动，即可拉出框选器批量选中多个文件（拖到边缘自动滚动）。',
+                ? 'Press and drag anywhere over unselected rows or empty space to draw a marquee box (never triggers accidental drag; auto-scrolls at edges).'
+                : '在未选中的列表区域或空白处直接按住鼠标左键拖动即可拉框多选（不会误触发文件拖拽，拖到边缘自动滚动）。',
           ),
           _GuideTip(
-            Icons.check_box_outlined,
+            Icons.select_all_rounded,
             s.isEn
-                ? 'Every row keeps a quick checkbox for one-handed multi-select; selecting items reveals the bottom batch action bar without shifting the list.'
-                : '每行保留常驻复选框方便单手点选，表头复选框支持一键全选；选中后底部弹出批量操作栏（列表位置零跳动）。',
+                ? 'Selected items show a clean highlight and grab handle; the fixed bottom footer switches in-place to batch actions so double-clicking any row never shifts or overlaps.'
+                : '选中条目以高亮底色和边框清晰展示；底部常驻固定高度状态栏会原地切换为批量操作栏，无论双击顶部还是最底部条目都零跳动、零遮挡。',
           ),
           _GuideTip(
             Icons.keyboard_outlined,
             s.isEn
-                ? 'Supports $_mod+Click for discrete toggling, Shift+Click for range selection, $_mod+A to select all, and Esc / empty click to clear.'
-                : '完整支持 $_mod+单击 离散加选、Shift+单击 连续范围多选、$_mod+A 全选以及 Esc 或点击空白处取消选择。',
+                ? 'Supports $_mod+Click toggle, Shift+Click range, $_mod+A select all, Delete (${Platform.isMacOS ? "or Cmd+Backspace" : "with confirmation"}), and Esc to clear.'
+                : '支持 $_mod+单击 离散加选、Shift+单击 范围多选、$_mod+A 全选、Delete${Platform.isMacOS ? "（或 Cmd+Backspace）" : ""} 安全二次确认删除及 Esc 取消。',
           ),
         ],
         shortcuts: [
-          _ShortcutHint('$_mod+Click', s.isEn ? 'Toggle item' : '加选/反选'),
-          _ShortcutHint('Shift+Click', s.isEn ? 'Range select' : '范围多选'),
-          _ShortcutHint('$_mod+A', s.isEn ? 'Select all' : '全选'),
+          _ShortcutHint('$_mod+Click', s.isEn ? 'Toggle' : '加选'),
+          _ShortcutHint('Shift+Click', s.isEn ? 'Range' : '范围多选'),
+          _ShortcutHint(
+            Platform.isMacOS ? 'Del / ⌘⌫' : 'Delete',
+            s.isEn ? 'Delete (confirm)' : '确认删除',
+          ),
           _ShortcutHint('Esc', s.isEn ? 'Clear' : '取消'),
         ],
       ),
@@ -637,8 +648,8 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
           _GuideTip(
             Icons.swipe_rounded,
             s.isEn
-                ? 'Drag items horizontally to the opposite pane: drop in the upper zone to Copy, or drop on the bottom strip (or hold Shift) to Cut & Move on-device.'
-                : '按住文件水平拖到对侧栏：松手在上方主区直接「复制」，拖到底部热区（或按住 Shift）直接「剪切移动」（手机原地执行，零电脑中转）。',
+                ? 'Select items first (click or marquee box), then drag highlighted items to the opposite pane: upper zone to Copy, bottom strip (or hold Shift) to Cut & Move on-device.'
+                : '先单击或拉框选中文件，再将高亮项目水平拖到对侧栏：松手在上方主区直接「复制」，拖到底部热区（或按住 Shift）直接「剪切移动」（手机原地执行，零电脑中转）。',
           ),
           _GuideTip(
             Icons.file_upload_outlined,
@@ -1050,16 +1061,8 @@ class _MiniSelectRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(
-            checked
-                ? Icons.check_box_rounded
-                : Icons.check_box_outline_blank_rounded,
-            size: 16,
-            color: checked ? cs.primary : cs.onSurfaceVariant,
-          ),
+          Icon(Icons.image_outlined, size: 15, color: checked ? cs.primary : cs.onSurfaceVariant),
           const SizedBox(width: 8),
-          Icon(Icons.image_outlined, size: 15, color: cs.onSurfaceVariant),
-          const SizedBox(width: 6),
           Expanded(
             child: Text(
               name,
