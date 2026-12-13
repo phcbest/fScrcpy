@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/adb/adb_cli_runner.dart';
 import '../core/adb/adb_server_endpoint.dart';
 import '../core/adb/adb_socket_client.dart';
+import '../core/adb/adb_sync_client.dart';
+import '../core/adb/device_apps_service.dart';
 import '../core/adb/device_quick_actions.dart';
+import '../core/adb/device_shortcuts_service.dart';
 import '../core/binary/binary_info.dart';
 import '../core/binary/binary_manager.dart';
 import '../core/binary/runtime_manager.dart';
@@ -96,6 +99,54 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
       autoCheckAppUpdates: autoCheckAppUpdates ?? current.autoCheckAppUpdates,
       includePrereleaseUpdates:
           includePrereleaseUpdates ?? current.includePrereleaseUpdates,
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setAutoClearProxyOnExit(bool enabled) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final updated = current.copyWith(autoClearProxyOnExit: enabled);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> saveShellSnippet(ShellSnippet snippet) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final next = <ShellSnippet>[
+      for (final item in current.shellSnippets)
+        if (item.id != snippet.id) item,
+      snippet,
+    ];
+    final updated = current.copyWith(
+      shellSnippets: List<ShellSnippet>.unmodifiable(next),
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> deleteShellSnippet(String id) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final next = current.shellSnippets
+        .where((item) => item.id != id)
+        .toList(growable: false);
+    final updated = current.copyWith(
+      shellSnippets: List<ShellSnippet>.unmodifiable(next),
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> recordRecentDeepLink(String uri) async {
+    final trimmed = uri.trim();
+    if (trimmed.isEmpty) return;
+    final current = state.asData?.value ?? const AppSettings();
+    final next = <String>[
+      trimmed,
+      ...current.recentDeepLinks.where((e) => e != trimmed),
+    ].take(8).toList(growable: false);
+    final updated = current.copyWith(
+      recentDeepLinks: List<String>.unmodifiable(next),
     );
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
@@ -359,6 +410,21 @@ final deviceQuickActionsProvider = Provider<DeviceQuickActionsService>((ref) {
     ref.watch(adbSocketClientProvider),
     nativeCopyImageToClipboard: bridge.copyImageToClipboard,
   );
+});
+
+final deviceShortcutsServiceProvider = Provider<DeviceShortcutsService>((ref) {
+  return DeviceShortcutsService(ref.watch(adbSocketClientProvider));
+});
+
+final deviceAppsServiceProvider = Provider<DeviceAppsService>((ref) {
+  return DeviceAppsService(
+    ref.watch(adbSocketClientProvider),
+    ref.watch(adbCliRunnerProvider),
+  );
+});
+
+final adbSyncClientProvider = Provider<AdbSyncClient>((ref) {
+  return AdbSyncClient(ref.watch(adbSocketClientProvider));
 });
 
 final mirrorOverlayBridgeProvider = Provider<MirrorOverlayBridge>((ref) {

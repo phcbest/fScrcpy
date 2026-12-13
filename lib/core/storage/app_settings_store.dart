@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
+import '../adb/device_shortcuts_service.dart';
 import '../scrcpy/scrcpy_launch_config.dart';
 import 'app_data_paths.dart';
 
@@ -80,6 +81,9 @@ class AppSettings {
     this.mouseBindPreset = ScrcpyMouseBindPreset.standard,
     this.hasSeenMirrorGuide = false,
     this.autoReconnectMirror = false,
+    this.autoClearProxyOnExit = true,
+    this.shellSnippets = const [],
+    this.recentDeepLinks = const [],
     this.deviceAliases = const {},
     this.deviceMirrorConfigs = const {},
     this.themeMode = ThemeMode.system,
@@ -106,6 +110,9 @@ class AppSettings {
   final ScrcpyMouseBindPreset mouseBindPreset;
   final bool hasSeenMirrorGuide;
   final bool autoReconnectMirror;
+  final bool autoClearProxyOnExit;
+  final List<ShellSnippet> shellSnippets;
+  final List<String> recentDeepLinks;
   final Map<String, String> deviceAliases;
   final Map<String, ScrcpyLaunchConfig> deviceMirrorConfigs;
   final ThemeMode themeMode;
@@ -143,6 +150,9 @@ class AppSettings {
     ScrcpyMouseBindPreset? mouseBindPreset,
     bool? hasSeenMirrorGuide,
     bool? autoReconnectMirror,
+    bool? autoClearProxyOnExit,
+    List<ShellSnippet>? shellSnippets,
+    List<String>? recentDeepLinks,
     Map<String, String>? deviceAliases,
     Map<String, ScrcpyLaunchConfig>? deviceMirrorConfigs,
     ThemeMode? themeMode,
@@ -183,6 +193,9 @@ class AppSettings {
       mouseBindPreset: mouseBindPreset ?? this.mouseBindPreset,
       hasSeenMirrorGuide: hasSeenMirrorGuide ?? this.hasSeenMirrorGuide,
       autoReconnectMirror: autoReconnectMirror ?? this.autoReconnectMirror,
+      autoClearProxyOnExit: autoClearProxyOnExit ?? this.autoClearProxyOnExit,
+      shellSnippets: shellSnippets ?? this.shellSnippets,
+      recentDeepLinks: recentDeepLinks ?? this.recentDeepLinks,
       deviceAliases: deviceAliases ?? this.deviceAliases,
       deviceMirrorConfigs: deviceMirrorConfigs ?? this.deviceMirrorConfigs,
       themeMode: themeMode ?? this.themeMode,
@@ -212,6 +225,9 @@ class AppSettings {
       'mouseBindPreset': mouseBindPreset.id,
       'hasSeenMirrorGuide': hasSeenMirrorGuide,
       'autoReconnectMirror': autoReconnectMirror,
+      'autoClearProxyOnExit': autoClearProxyOnExit,
+      'shellSnippets': shellSnippets.map((e) => e.toJson()).toList(),
+      'recentDeepLinks': recentDeepLinks,
       'deviceAliases': deviceAliases,
       'deviceMirrorConfigs': deviceMirrorConfigs.map(
         (key, value) => MapEntry(key, value.toJson()),
@@ -277,6 +293,32 @@ class AppSettings {
             ? parsedAdbPort
             : null;
 
+    final rawSnippets = json['shellSnippets'];
+    final snippets = <ShellSnippet>[];
+    if (rawSnippets is List) {
+      for (final item in rawSnippets) {
+        if (item is Map<String, dynamic>) {
+          final parsed = ShellSnippet.fromJson(item);
+          if (parsed.id.isNotEmpty &&
+              parsed.name.isNotEmpty &&
+              parsed.command.isNotEmpty) {
+            snippets.add(parsed);
+          }
+        }
+      }
+    }
+
+    final rawLinks = json['recentDeepLinks'];
+    final links = <String>[];
+    if (rawLinks is List) {
+      for (final item in rawLinks) {
+        final s = item?.toString().trim();
+        if (s != null && s.isNotEmpty && !links.contains(s)) {
+          links.add(s);
+        }
+      }
+    }
+
     return AppSettings(
       customAdbPath: cleanStr(json['customAdbPath']),
       customScrcpyPath: cleanStr(json['customScrcpyPath']),
@@ -312,6 +354,11 @@ class AppSettings {
           ScrcpyMouseBindPreset.parse(json['mouseBindPreset']?.toString()),
       hasSeenMirrorGuide: json['hasSeenMirrorGuide'] == true,
       autoReconnectMirror: json['autoReconnectMirror'] == true,
+      autoClearProxyOnExit: json['autoClearProxyOnExit'] is bool
+          ? json['autoClearProxyOnExit'] as bool
+          : true,
+      shellSnippets: List<ShellSnippet>.unmodifiable(snippets),
+      recentDeepLinks: List<String>.unmodifiable(links),
       deviceAliases: Map<String, String>.unmodifiable(aliases),
       deviceMirrorConfigs:
           Map<String, ScrcpyLaunchConfig>.unmodifiable(mirrorConfigs),

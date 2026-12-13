@@ -94,13 +94,13 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
       _cancelToken = null;
     });
 
-    Future<void>.microtask(_probeWritability);
     return const AppUpdateState();
   }
 
   /// Schedules a single silent background check shortly after desktop launch.
   void scheduleStartupCheckIfEnabled() {
     if (_startupCheckTimer != null || state.lastCheckedAt != null) return;
+    unawaited(_probeWritability());
     final settings = ref.read(appSettingsProvider).value ?? const AppSettings();
     if (!settings.autoCheckAppUpdates) return;
 
@@ -273,6 +273,15 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
     );
 
     try {
+      final settings =
+          ref.read(appSettingsProvider).value ?? const AppSettings();
+      if (settings.autoClearProxyOnExit) {
+        try {
+          await ref
+              .read(deviceShortcutsServiceProvider)
+              .clearAllManagedProxies();
+        } catch (_) {}
+      }
       await ref.read(screenRecordingProvider.notifier).stopAllRecordings();
       await ref.read(mirrorSessionsProvider.notifier).stopAllSessions();
       await ref.read(mirrorOverlayBridgeProvider).detachAll();

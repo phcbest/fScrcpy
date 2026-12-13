@@ -16,7 +16,6 @@ import '../../core/scrcpy/scrcpy_launch_config.dart';
 import '../../core/storage/app_settings_store.dart';
 import '../../core/update/app_update_models.dart';
 import '../mirroring/mirror_shortcuts_guide_dialog.dart';
-import 'app_update_notifier.dart';
 import 'runtime_updater_notifier.dart';
 
 enum SettingsSection {

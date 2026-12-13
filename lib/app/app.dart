@@ -164,8 +164,17 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
   }
 
   Future<void> _cleanupBeforeExit() async {
-    // Gracefully finalize active recordings and stop managed scrcpy sessions
-    // without killing adb server.
+    // Gracefully finalize active recordings, clear managed capture proxies (if
+    // enabled), and stop managed scrcpy sessions without killing adb server.
+    try {
+      final settings =
+          ref.read(appSettingsProvider).value ?? const AppSettings();
+      if (settings.autoClearProxyOnExit) {
+        await ref
+            .read(deviceShortcutsServiceProvider)
+            .clearAllManagedProxies();
+      }
+    } catch (_) {}
     try {
       await ref.read(screenRecordingProvider.notifier).stopAllRecordings();
     } catch (_) {}
