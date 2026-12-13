@@ -97,5 +97,6 @@
   - [ ] `Build Windows (arm64)`：`fScrcpy-v<ver>-windows-arm64-portable.zip` + `fScrcpy-v<ver>-windows-arm64-setup.exe`（原生 WoA ARM64 应用）
   - [ ] `Build macOS (arm64)`：`fScrcpy-v<ver>-macos-arm64.dmg`
   - [ ] `Build macOS (x64)`：`fScrcpy-v<ver>-macos-x64.dmg`
+  - [ ] `Build Linux (x64)`：`fScrcpy-v<ver>-linux-x64-portable.tar.gz` + `fScrcpy-v<ver>-linux-x64.deb`
   - [ ] `Publish GitHub Release`：自动附带 `SHA256SUMS.txt` 与 Release Notes
 - [ ] 抽检下载 1 份 Windows 便携包与 1 份安装版，核对 SHA-256 并实机双击启动确认可用。

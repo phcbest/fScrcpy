@@ -5,8 +5,9 @@ Combines:
 1. Human-curated highlights extracted from `CHANGELOG.md` (with automatic
    Conventional Commit grouping fallback if the version section is absent).
 2. A standardized multi-architecture Download Guide table (Windows x64/ARM64
-   Setup & Portable ZIP, macOS Apple Silicon/Intel DMG) plus embedded scrcpy
-   version, Portable Mode tip, macOS Gatekeeper tip, and SHA-256 verification.
+   Setup & Portable ZIP, macOS Apple Silicon/Intel DMG, Linux x64 DEB & Portable
+   TAR.GZ) plus embedded scrcpy version, Portable Mode tip, macOS Gatekeeper tip,
+   Linux install tip, and SHA-256 verification.
 3. A collapsible categorized commit log and GitHub compare link.
 """
 
@@ -188,6 +189,8 @@ def build_release_notes(
             f"| **Windows (WoA)** | ARM64 (Snapdragon / Surface) | `fScrcpy-v{clean_ver}-windows-arm64-portable.zip` | Native Windows ARM64 portable archive / 原生 WoA 便携版 |",
             f"| **macOS** | Apple Silicon (M1–M4) | `fScrcpy-v{clean_ver}-macos-arm64.dmg` | Native `arm64` `.app` + `scrcpy-aarch64` / Apple Silicon 原生镜像 |",
             f"| **macOS** | Intel (x86_64) | `fScrcpy-v{clean_ver}-macos-x64.dmg` | Native `x86_64` `.app` + `scrcpy-x86_64` / Intel Mac 原生镜像 |",
+            f"| **Linux** | x64 (x86_64) | `fScrcpy-v{clean_ver}-linux-x64.deb` | Debian / Ubuntu / Mint native installer (`/opt/fscrcpy`) / Debian 系安装版 |",
+            f"| **Linux** | x64 (x86_64) | `fScrcpy-v{clean_ver}-linux-x64-portable.tar.gz` | Universal portable bundle for any distro (`portable.flag`) / 全发行版通用便携包 |",
             "| **Checksums** | All | `SHA256SUMS.txt` | SHA-256 integrity hashes for all release files / 全量安装包校验值 |",
             "",
             "### 💡 First-Launch Tips / 首次使用提示",
@@ -197,6 +200,7 @@ def build_release_notes(
             "  xattr -cr /Applications/fScrcpy.app",
             "  ```",
             "- **Windows Portable Mode / 便携模式**: Keep `portable.flag` beside `fscrcpy.exe` to store all configs and hot-updated runtimes in `./portable_data/`. Delete `portable.flag` to switch back to `%APPDATA%`.",
+            f"- **Linux Quick Install / Linux 安装提示**: On Ubuntu / Debian / Mint, run `sudo apt install ./fScrcpy-v{clean_ver}-linux-x64.deb`; on Arch / Fedora or other distros, extract `fScrcpy-v{clean_ver}-linux-x64-portable.tar.gz` and launch `./fscrcpy`.",
             "",
         ]
     )

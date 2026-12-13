@@ -126,3 +126,12 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+# Bundle embedded scrcpy runtime next to the executable when present.
+set(EMBEDDED_SCRCPY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/scrcpy/linux")
+if(EXISTS "${EMBEDDED_SCRCPY_DIR}")
+  install(DIRECTORY "${EMBEDDED_SCRCPY_DIR}/"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}/runtime/scrcpy"
+    USE_SOURCE_PERMISSIONS
+    COMPONENT Runtime)
+endif()

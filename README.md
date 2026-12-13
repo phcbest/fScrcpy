@@ -17,7 +17,7 @@
   <a href="https://github.com/phcbest/fScrcpy/actions/workflows/release.yml"><img alt="Release Build" src="https://github.com/phcbest/fScrcpy/actions/workflows/release.yml/badge.svg" /></a>
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47.5-02569B?logo=flutter&logoColor=white" />
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.13+-0175C2?logo=dart&logoColor=white" />
-  <img alt="Platforms" src="https://img.shields.io/badge/Platforms-Windows%20(x64%2FARM64)%20%7C%20macOS%20(Apple%20Silicon%2FIntel)-2563EB" />
+  <img alt="Platforms" src="https://img.shields.io/badge/Platforms-Windows%20(x64%2FARM64)%20%7C%20macOS%20(arm64%2Fx64)%20%7C%20Linux%20(x64)-2563EB" />
   <img alt="Powered by scrcpy" src="https://img.shields.io/badge/Powered%20by-scrcpy%20v5.1-16A34A" />
 </p>
 
@@ -74,6 +74,8 @@ Prebuilt packages with **embedded `scrcpy v5.1` + `adb`** are published automati
 | **Windows (WoA)** | ARM64 (Snapdragon / Surface) | `fScrcpy-v*-windows-arm64-portable.zip` | Native Windows ARM64 portable bundle |
 | **macOS** | Apple Silicon (M1–M4) | `fScrcpy-v*-macos-arm64.dmg` | Native `arm64` `.app` + `scrcpy-aarch64` |
 | **macOS** | Intel (x86_64) | `fScrcpy-v*-macos-x64.dmg` | Native `x86_64` `.app` + `scrcpy-x86_64` |
+| **Linux** | x64 (x86_64) | `fScrcpy-v*-linux-x64.deb` | Debian / Ubuntu / Mint installer (`/opt/fscrcpy` + desktop entry) |
+| **Linux** | x64 (x86_64) | `fScrcpy-v*-linux-x64-portable.tar.gz` | Universal portable bundle (`portable.flag` → `./portable_data/`) |
 
 > **macOS First-Launch Tip**: Because community builds are ad-hoc signed (not Apple-notarized), if macOS warns that `fScrcpy.app` cannot be opened, drag it to `/Applications` and run once: `xattr -cr /Applications/fScrcpy.app`.
 
@@ -281,6 +283,17 @@ bash scripts/package_macos_dmg.sh --arch arm64   # or x64
 ```
 
 Outputs in `dist/`: `fScrcpy-v<ver>-macos-<arch>.dmg` (embeds `scrcpy + adb` inside `Contents/Resources/runtime/scrcpy/` and ad-hoc signs the bundle).
+
+### Linux Release Build (Portable TAR.GZ + Debian `.deb`)
+When `third_party/scrcpy/linux/` is present, `linux/CMakeLists.txt` embeds `scrcpy + adb` into `<bundle>/runtime/scrcpy/`:
+
+```bash
+bash scripts/fetch_scrcpy_linux.sh
+flutter build linux --release
+bash scripts/package_linux.sh --arch x64
+```
+
+Outputs in `dist/`: `fScrcpy-v<ver>-linux-x64-portable.tar.gz` (universal portable bundle with `portable.flag`) and `fScrcpy-v<ver>-linux-x64.deb` (Debian/Ubuntu package with desktop launcher).
 
 ---
 

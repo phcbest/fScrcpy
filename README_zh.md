@@ -17,7 +17,7 @@
   <a href="https://github.com/phcbest/fScrcpy/actions/workflows/release.yml"><img alt="Release Build" src="https://github.com/phcbest/fScrcpy/actions/workflows/release.yml/badge.svg" /></a>
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47.5-02569B?logo=flutter&logoColor=white" />
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.13+-0175C2?logo=dart&logoColor=white" />
-  <img alt="Platforms" src="https://img.shields.io/badge/Platforms-Windows%20(x64%2FARM64)%20%7C%20macOS%20(Apple%20Silicon%2FIntel)-2563EB" />
+  <img alt="Platforms" src="https://img.shields.io/badge/Platforms-Windows%20(x64%2FARM64)%20%7C%20macOS%20(arm64%2Fx64)%20%7C%20Linux%20(x64)-2563EB" />
   <img alt="Powered by scrcpy" src="https://img.shields.io/badge/Powered%20by-scrcpy%20v5.1-16A34A" />
 </p>
 
@@ -74,6 +74,8 @@
 | **Windows (WoA)** | ARM64（骁龙 / Surface） | `fScrcpy-v*-windows-arm64-portable.zip` | 原生 Windows ARM64 绿色便携版 |
 | **macOS** | Apple Silicon（M1–M4） | `fScrcpy-v*-macos-arm64.dmg` | 原生 `arm64` 应用镜像 + `scrcpy-aarch64` |
 | **macOS** | Intel（x86_64） | `fScrcpy-v*-macos-x64.dmg` | 原生 `x86_64` 应用镜像 + `scrcpy-x86_64` |
+| **Linux** | x64（x86_64） | `fScrcpy-v*-linux-x64.deb` | Debian / Ubuntu / Mint 原生安装包（安装至 `/opt/fscrcpy` 含桌面图标） |
+| **Linux** | x64（x86_64） | `fScrcpy-v*-linux-x64-portable.tar.gz` | 全发行版通用便携包（内置 `portable.flag`，解压即用） |
 
 > **macOS 首次打开提示**：开源免费构建未购买 Apple 公证签名，若系统提示「已损坏」或「无法验证开发者」，将 `fScrcpy.app` 拖入 `/Applications` 后在终端执行一次：`xattr -cr /Applications/fScrcpy.app` 即可正常启动。
 
@@ -281,6 +283,17 @@ bash scripts/package_macos_dmg.sh --arch arm64   # 或 x64
 ```
 
 产物输出在 `dist/`：`fScrcpy-v<ver>-macos-<arch>.dmg`（自动嵌入 `scrcpy + adb` 至 `Contents/Resources/runtime/scrcpy/` 并完成 ad-hoc 重签名）。
+
+### Linux 发版打包（通用便携包 TAR.GZ + Debian `.deb` 安装包）
+当 `third_party/scrcpy/linux/` 存在时，`linux/CMakeLists.txt` 会自动将其嵌入输出目录的 `runtime/scrcpy/`：
+
+```bash
+bash scripts/fetch_scrcpy_linux.sh
+flutter build linux --release
+bash scripts/package_linux.sh --arch x64
+```
+
+产物输出在 `dist/`：`fScrcpy-v<ver>-linux-x64-portable.tar.gz`（内置 `portable.flag`，适用于所有主流发行版）和 `fScrcpy-v<ver>-linux-x64.deb`（适用于 Ubuntu / Debian / Mint，自带应用菜单图标）。
 
 ---
 
