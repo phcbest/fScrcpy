@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.0-beta.2] - 2026-12-13
+
+### Highlights / 版本亮点
+
+- **Linux x64 Packaging Support / 新增 Linux 全量打包支持**
+  - Added embedded `scrcpy + adb` runtime bundling in `linux/CMakeLists.txt` and `scripts/package_linux.sh`.
+  - Automatically publishes both native Debian/Ubuntu `.deb` installers (`/opt/fscrcpy` + desktop launcher & icon) and universal `-portable.tar.gz` bundles (`portable.flag`) in CI.
+  - 新增 Linux 端内嵌 `scrcpy + adb` 运行时与自动化打包流水线，同时产出 Debian / Ubuntu 原生 `.deb` 安装包与全发行版通用 `.tar.gz` 便携包。
+- **Windows x64 & ARM64 Installer Fix / 修复 Windows 双架构 EXE 安装包产出**
+  - Fixed Inno Setup relative `/DOutputDir` resolution in `scripts/package_windows.ps1` so both `windows-x64-setup.exe` and native `windows-arm64-setup.exe` are reliably generated and attached to Releases alongside Portable ZIPs.
+  - 修复 Inno Setup 相对输出路径偏差问题，完整产出 Windows x64 与原生 ARM64 的 `.exe` 安装包及免安装便携 ZIP。
+- **Structured Release Notes & Bilingual Showcase / 规范化 Release Notes 与双语展示文档**
+  - Added automated bilingual Release Notes generator with multi-arch download guide, first-launch tips, and collapsible categorized commit logs.
+  - Enriched `README.md` (English UI) and `README_zh.md` (Chinese UI) with clean studio-framed screenshots and download tables.
+  - 新增结构化中英双语 Release Notes 自动生成脚本，并补齐中英文 README 实景精修截图与多端下载矩阵。
+
 ## [1.0.0-beta.1] - 2026-12-13
 
 ### Highlights / 版本亮点
