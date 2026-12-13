@@ -9,15 +9,73 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README_zh.md">简体中文</a>
+  <a href="README.md">English</a> · <a href="README_zh.md">简体中文</a> · <a href="https://github.com/phcbest/fScrcpy/releases">下载发行版</a> · <a href="CHANGELOG.md">更新日志</a>
 </p>
 
 <p align="center">
-  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47+-02569B?logo=flutter&logoColor=white" />
+  <a href="https://github.com/phcbest/fScrcpy/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/phcbest/fScrcpy?include_prereleases&label=Release&color=10B981" /></a>
+  <a href="https://github.com/phcbest/fScrcpy/actions/workflows/release.yml"><img alt="Release Build" src="https://github.com/phcbest/fScrcpy/actions/workflows/release.yml/badge.svg" /></a>
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47.5-02569B?logo=flutter&logoColor=white" />
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.13+-0175C2?logo=dart&logoColor=white" />
-  <img alt="Platforms" src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-2563EB" />
-  <img alt="Powered by scrcpy" src="https://img.shields.io/badge/Powered%20by-scrcpy-16A34A" />
+  <img alt="Platforms" src="https://img.shields.io/badge/Platforms-Windows%20(x64%2FARM64)%20%7C%20macOS%20(Apple%20Silicon%2FIntel)-2563EB" />
+  <img alt="Powered by scrcpy" src="https://img.shields.io/badge/Powered%20by-scrcpy%20v5.1-16A34A" />
 </p>
+
+<p align="center">
+  <img src="docs/screenshots/01_hero_workbench_mirror.jpg" width="96%" alt="fScrcpy 桌面工作台与原生伴生工具栏实景" />
+</p>
+
+<p align="center">
+  <em>fScrcpy 桌面工作台 + 实时高帧独立投屏窗口与 Windows 原生伴生侧边工具栏。</em>
+</p>
+
+---
+
+## 界面预览
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/02_mirror_companion.jpg" alt="高帧投屏与原生伴生侧边工具栏" /><br/>
+      <strong>高帧投屏 &amp; 原生伴生侧边工具栏</strong><br/>
+      <sub>自定义图标、14 项快捷操控、贴顶自动隐藏、闪光截图与原生悬浮 HUD 提示</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/03_wireless_pairing.jpg" alt="Android 11+ 二维码扫码无线配对" /><br/>
+      <strong>Android 11+ 三合一无线配对</strong><br/>
+      <sub>二维码 mDNS 自动发现配对、6 位配对码 TLS 配对与 IP 直连</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/04_shortcuts_controls.jpg" alt="全局鼠标快捷键与键盘映射中心" /><br/>
+      <strong>全局鼠标映射 &amp; 快捷键中心</strong><br/>
+      <sub>基于原生 <code>--mouse-bind</code> 零延迟映射，内置三键中键多任务等预设</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/05_settings_tray_reconnect.jpg" alt="设置中心 — 中英双语、系统托盘与自动重连" /><br/>
+      <strong>设置中心 · 双语 / 系统托盘 / 断线重连</strong><br/>
+      <sub>中英文秒切、最小化常驻系统托盘与 20 秒意外断连自动恢复投屏</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 成品安装包下载
+
+每次发版均通过 GitHub Actions 自动产出 **内嵌官方 `scrcpy v5.1` + `adb`（开箱即用）** 的全架构安装包，前往 [GitHub Releases](https://github.com/phcbest/fScrcpy/releases) 直接下载：
+
+| 平台 | 架构 | 安装包文件 | 说明 |
+| :--- | :--- | :--- | :--- |
+| **Windows** | x64（Intel / AMD） | `fScrcpy-v*-windows-x64-setup.exe` | 常规安装版，含开始菜单与桌面快捷方式（推荐） |
+| **Windows** | x64（Intel / AMD） | `fScrcpy-v*-windows-x64-portable.zip` | **真·便携版**（内置 `portable.flag`，配置与热升级全存 `./portable_data/`，C 盘零残留） |
+| **Windows (WoA)** | ARM64（骁龙 / Surface） | `fScrcpy-v*-windows-arm64-setup.exe` | 原生 Windows ARM64 安装版 |
+| **Windows (WoA)** | ARM64（骁龙 / Surface） | `fScrcpy-v*-windows-arm64-portable.zip` | 原生 Windows ARM64 绿色便携版 |
+| **macOS** | Apple Silicon（M1–M4） | `fScrcpy-v*-macos-arm64.dmg` | 原生 `arm64` 应用镜像 + `scrcpy-aarch64` |
+| **macOS** | Intel（x86_64） | `fScrcpy-v*-macos-x64.dmg` | 原生 `x86_64` 应用镜像 + `scrcpy-x86_64` |
+
+> **macOS 首次打开提示**：开源免费构建未购买 Apple 公证签名，若系统提示「已损坏」或「无法验证开发者」，将 `fScrcpy.app` 拖入 `/Applications` 后在终端执行一次：`xattr -cr /Applications/fScrcpy.app` 即可正常启动。
 
 ---
 
@@ -34,28 +92,32 @@
 ### 实时 ADB 5037 协议引擎
 - **零轮询设备监控**：纯 Dart `Socket` 直连本地 ADB Server（`127.0.0.1:5037`），通过 `host:track-devices-l` 长连接毫秒级感知 USB 插拔与无线设备上下线，支持无感自动拉起 `adb start-server` 与断线指数退避重连。
 - **单次 RTT 批量属性探测**：一次聚合 Shell 请求同时采集厂商、型号、Android 版本/API、CPU ABI、电量/充电状态、分辨率/DPI 与 WLAN IP。
-- **跨通道设备身份归一化**：基于硬件属性 `ro.serialno` 归一化生成持久化 `deviceUid`，同一台手机在 USB 与 Wi-Fi 无线调试之间切换时，设备别名与专属投屏参数自动无缝沿用。
+- **多连接树状聚合与身份归一化**：基于硬件属性 `ro.serialno` 归一化生成持久化 `deviceUid`，同一台手机同时通过 USB、Wi-Fi IP、mDNS TLS 连接时自动折叠聚合展示，支持离线设备右键一键删除。
 
 ### 完整无线调试闭环
 - **Android 11+ 二维码扫码自动配对**：自动生成标准 `WIFI:T:ADB;S:<service>;P:<password>;;` 二维码，后台通过 `adb mdns services` 自动发现配对与连接端口，扫码即连。
 - **6 位配对码配对**：支持输入 IP、配对端口与 6 位配对码完成 TLS 无线配对并自动连接。
 - **IP 直连与 USB 一键切无线**：支持 `host:connect:<addr>` 快速直连，也支持对已插入的 USB 设备一键执行 `adb tcpip 5555` 并自动连接其 WLAN IP。
 
-### 版本感知的 `scrcpy` 投屏编排引擎
-- **强类型配置与设备级预设**：内置「日常开发」「高画质演示」「息屏省电」三套高频预设，所有微调自动绑定到当前 `deviceUid` 持久化保存。
-- **版本能力矩阵**：自动探测 `scrcpy --version`，按实际版本号安全启停特性（音频转发、摄像头、`3.x+` 虚拟屏 `--new-display`、`--start-app` 独立应用窗口等）。
-- **统一 ADB 版本防冲突**：拉起 `scrcpy` 子进程时自动注入当前解析到的 `ADB` 环境变量，避免客户端与服务端版本不一致互相 kill 重启。
-- **stderr 智能诊断与一键修复**：自动识别未授权、MediaCodec 编码器不支持、音频转发失败、`adb reverse` 隧道冲突等常见报错，并提供一键降级/修复重试。
-- **优雅退出清理**：通过桌面窗口关闭拦截，退出前自动终止由 `fScrcpy` 托管启动的 `scrcpy` 进程，**绝不误杀 `adb server`**，不影响 Android Studio 等其他调试会话。
+### 版本感知的 `scrcpy` 投屏编排引擎与 Windows 伴生工具栏
+- **设备级预设与丝滑交互**：内置「日常开发」「高画质演示」「息屏省电」预设，自适应初始尺寸与窗口坐标记忆；运行中修改参数自动出现 **「应用并重启」**（保留当前窗口位置与尺寸）；支持 **意外断连 20 秒自动重连** 与 **多设备一键并排平铺**。
+- **Windows 原生伴生侧边工具栏**：主控制台退后台或最小化托盘仍稳定跟随不消失，支持自定义窗口图标、深浅色同步、悬停中文/英文气泡说明、老式 QQ 风格 **顶部贴边自动隐藏**、熄屏投屏、下拉通知栏、实时录屏计时与原生悬浮 HUD 提示。
+- **统一鼠标快捷键配置**：在设置中心集中切换 `--mouse-bind` 方案（标准 / 三键中键多任务 / 游戏透传），首次投屏提供快捷键交互引导。
+- **能力矩阵与 stderr 一键修复**：自动探测 `scrcpy` 版本能力（音频、摄像头、`3.x+` 虚拟屏与 `--start-app`），统一注入 `ADB` 路径，智能诊断 MediaCodec / 音频 / `adb reverse` 报错并提供一键修复，退出时优雅清理托管投屏且**绝不误杀 `adb server`**。
 
-### 内嵌标准版与原子热升级运行时
-- **发版开箱即用**：官方 `scrcpy` 发行包同时自带 `scrcpy`、`scrcpy-server`、全套依赖动态库以及最新版 `adb`，发版构建时可随包内嵌标准基线，零环境变量折腾。
-- **安全在线热升级**：支持查询 GitHub Releases（可选镜像加速前缀或自托管 `manifest.json`）、流式下载进度与中途取消、对照 `SHA256SUMS.txt` 校验完整性、后台 `Isolate` 解压至独立版本目录（规避 Windows 文件占用锁）、执行 `scrcpy --version` 冒烟自检，通过后原子切换 `active.json`。
-- **离线导入与一键回滚**：支持手动导入本地官方 `.zip` / `.tar.gz` 离线压缩包升级，随时在历史版本间秒级回滚或恢复内嵌标准版。
+### 截图、无窗口录屏与崩溃时光机
+- **极简快门闪光截图**：默认保存至 `Desktop/fScrcpy/`（带格式化时间戳），支持 Windows 原生 `CF_DIB` + 无损 `PNG` 双格式自动写入剪贴板，即拍即 `Ctrl+V` 粘贴。
+- **无窗口高质量录屏**：后台静默录制全平台兼容的 H.264 + AAC MP4/MKV（无额外黑窗弹出），优雅发送 `CTRL_C_EVENT` 写完整视频尾帧，随时秒停不损坏。
+- **崩溃时光机（Crash Time Machine）**：通过 ADB 5037 通道低开销持续记录最近 150 条 Activity 生命周期轨迹；当前前台应用发生 Java/Kotlin 崩溃、Native 信号崩溃或 ANR 时，自动在截图同目录生成 `timemachine_.../` 现场包（含结构化 `report.md`、完整 `dumpsys activity top/activities` 任务栈与 Fragment 信息、`logcat_crash.txt` 与崩溃瞬间 `screenshot.png`）。
+
+### 内嵌标准版、原子热升级与真便携模式
+- **发版开箱即用**：通过 `third_party/scrcpy/runtime-lock.json` 锁定并内嵌官方 `scrcpy + adb` 基线。
+- **安全在线热升级与回滚**：支持 GitHub Releases / 镜像加速 / 自定义 `manifest.json`、流式下载与取消、SHA-256 校验、独立目录解压、冒烟自检、原子切换与随时回滚。
+- **真·便携模式（Portable Mode）**：程序同级存在 `portable.flag` 时，所有配置与热升级运行时均读写在 `<exe同级>/portable_data/`，拷进 U 盘即走，C 盘零残留。
 
 ### 原生感桌面端体验
-- **零闪跳首帧居中**：Windows（原生 Win32 `CreateCentered`，支持多显示器光标所在屏、高 DPI 缩放与排除任务栏工作区 `rcWork`）与 macOS（`MainFlutterWindow`）启动即默认居中。
-- **中英文混排字体栈**：针对 Windows（`Microsoft YaHei UI` + `Cascadia Mono`）、macOS（`PingFang SC` + `SF Mono`）、Linux（`Noto Sans CJK SC` + `JetBrains Mono`）统一字体与等宽回退策略，支持浅色 / 深色 / 跟随系统主题。
+- **冷启动零白屏与居中显窗**：启动前同步预加载用户主题配置 + Win32 原生主题底刷/标题栏联动 + 首帧绘制完成再显窗，彻底告别冷启动闪白。
+- **常驻系统托盘与中英双语设置中心**：支持最小化到系统托盘（隐藏任务栏）、实时切换 **简体中文 / English**、浅色/深色/跟随系统、多套精选主题配色与中英文对齐字体栈。
 
 ---
 
@@ -196,25 +258,29 @@ flutter run -d linux
 
 ## 构建与发版打包
 
-### Windows 发版构建
-当 `third_party/scrcpy/windows/` 存在时，`windows/CMakeLists.txt` 会在构建阶段自动将整套运行时拷贝至输出目录的 `runtime/scrcpy/`：
+版本号统一由根目录 [`VERSION`](VERSION) 管理，通过 `./scripts/sync_version.ps1` 同步。完整的 SemVer 标签规范（`vX.Y.Z`、`-alpha.N`、`-beta.N`、`-rc.N`）与发版自检清单见 [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)。
+
+### Windows 发版打包（便携版 ZIP + Inno Setup 安装包）
+当 `third_party/scrcpy/windows/` 存在时，`windows/CMakeLists.txt` 会自动将其嵌入输出目录的 `runtime/scrcpy/`：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/fetch_scrcpy.ps1 -Version 5.1
+powershell -ExecutionPolicy Bypass -File scripts/fetch_scrcpy.ps1
 flutter build windows --release
+powershell -ExecutionPolicy Bypass -File scripts/package_windows.ps1 -Arch x64
 ```
 
-产物目录位于 `build/windows/x64/runner/Release/`（包含 `fscrcpy.exe` 与紧邻的 `runtime/scrcpy/`）。
+产物输出在 `dist/`：`fScrcpy-v<ver>-windows-<arch>-portable.zip`（含 `portable.flag` 与 VC++ 运行库 DLL）和 `fScrcpy-v<ver>-windows-<arch>-setup.exe`。
 
-### macOS 发版构建
+### macOS 发版打包（Apple Silicon / Intel DMG）
 `macos/Runner/DebugProfile.entitlements` 与 `macos/Runner/Release.entitlements` 已关闭 App Sandbox 并开启网络客户端权限，以支持直连本地 ADB（`127.0.0.1:5037`）与拉起外部进程。
 
 ```bash
-bash scripts/fetch_scrcpy_macos.sh 5.1
+bash scripts/fetch_scrcpy_macos.sh
 flutter build macos --release
+bash scripts/package_macos_dmg.sh --arch arm64   # 或 x64
 ```
 
-制作含内嵌标准版的 `.app` / DMG 时，请在 Xcode 的 Build Phases 中添加 Run Script，将 `third_party/scrcpy/macos/` 拷贝至 `Contents/Resources/runtime/scrcpy/`（完整脚本见 [third_party/scrcpy/README.md](third_party/scrcpy/README.md)）。
+产物输出在 `dist/`：`fScrcpy-v<ver>-macos-<arch>.dmg`（自动嵌入 `scrcpy + adb` 至 `Contents/Resources/runtime/scrcpy/` 并完成 ad-hoc 重签名）。
 
 ---
 

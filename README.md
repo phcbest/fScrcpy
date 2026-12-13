@@ -9,15 +9,73 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README_zh.md">简体中文</a>
+  <a href="README.md">English</a> · <a href="README_zh.md">简体中文</a> · <a href="https://github.com/phcbest/fScrcpy/releases">Releases</a> · <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
-  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47+-02569B?logo=flutter&logoColor=white" />
+  <a href="https://github.com/phcbest/fScrcpy/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/phcbest/fScrcpy?include_prereleases&label=Release&color=10B981" /></a>
+  <a href="https://github.com/phcbest/fScrcpy/actions/workflows/release.yml"><img alt="Release Build" src="https://github.com/phcbest/fScrcpy/actions/workflows/release.yml/badge.svg" /></a>
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47.5-02569B?logo=flutter&logoColor=white" />
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.13+-0175C2?logo=dart&logoColor=white" />
-  <img alt="Platforms" src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-2563EB" />
-  <img alt="Powered by scrcpy" src="https://img.shields.io/badge/Powered%20by-scrcpy-16A34A" />
+  <img alt="Platforms" src="https://img.shields.io/badge/Platforms-Windows%20(x64%2FARM64)%20%7C%20macOS%20(Apple%20Silicon%2FIntel)-2563EB" />
+  <img alt="Powered by scrcpy" src="https://img.shields.io/badge/Powered%20by-scrcpy%20v5.1-16A34A" />
 </p>
+
+<p align="center">
+  <img src="docs/screenshots/en/01_hero_workbench_mirror.jpg" width="96%" alt="fScrcpy Desktop Workbench and Native Mirroring Companion Toolbar" />
+</p>
+
+<p align="center">
+  <em>fScrcpy Desktop Workbench + Live Official scrcpy Mirroring Window with Native Win32 Companion Side Toolbar.</em>
+</p>
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/en/02_mirror_companion.jpg" alt="High-FPS Mirroring & Native Companion Side Toolbar" /><br/>
+      <strong>High-FPS Mirroring &amp; Native Companion Toolbar</strong><br/>
+      <sub>Custom app icon, 14 quick actions, QQ-style top-edge auto-hide &amp; native HUD toasts</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/en/03_wireless_pairing.jpg" alt="Android 11+ Wireless QR Code & mDNS Pairing" /><br/>
+      <strong>Android 11+ Wireless QR / Code / IP Pairing</strong><br/>
+      <sub>Scan QR to auto-pair via mDNS, 6-digit TLS pairing code, or direct TCP/IP connect</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/en/04_shortcuts_controls.jpg" alt="Centralized Mouse Bindings & Keyboard Shortcuts" /><br/>
+      <strong>Global Mouse Bindings &amp; Shortcut Matrix</strong><br/>
+      <sub>Zero-latency scrcpy <code>--mouse-bind</code> presets &amp; keyboard shortcut reference</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/en/05_settings_tray_reconnect.jpg" alt="Settings Center — Bilingual UI, Tray & Auto-Reconnect" /><br/>
+      <strong>Settings Center — Bilingual UI, Tray &amp; Auto-Reconnect</strong><br/>
+      <sub>Instant ZH/EN switching, system tray residency &amp; 20s disconnect auto-recovery</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Download / Prebuilt Packages
+
+Prebuilt packages with **embedded `scrcpy v5.1` + `adb`** are published automatically on [GitHub Releases](https://github.com/phcbest/fScrcpy/releases):
+
+| Platform | Architecture | Package | Notes |
+| :--- | :--- | :--- | :--- |
+| **Windows** | x64 (Intel / AMD) | `fScrcpy-v*-windows-x64-setup.exe` | Standard installer with Start Menu & Desktop shortcuts |
+| **Windows** | x64 (Intel / AMD) | `fScrcpy-v*-windows-x64-portable.zip` | **True Portable** (`portable.flag` → `./portable_data/`, zero `%APPDATA%` writes) |
+| **Windows (WoA)** | ARM64 (Snapdragon / Surface) | `fScrcpy-v*-windows-arm64-setup.exe` | Native Windows ARM64 installer |
+| **Windows (WoA)** | ARM64 (Snapdragon / Surface) | `fScrcpy-v*-windows-arm64-portable.zip` | Native Windows ARM64 portable bundle |
+| **macOS** | Apple Silicon (M1–M4) | `fScrcpy-v*-macos-arm64.dmg` | Native `arm64` `.app` + `scrcpy-aarch64` |
+| **macOS** | Intel (x86_64) | `fScrcpy-v*-macos-x64.dmg` | Native `x86_64` `.app` + `scrcpy-x86_64` |
+
+> **macOS First-Launch Tip**: Because community builds are ad-hoc signed (not Apple-notarized), if macOS warns that `fScrcpy.app` cannot be opened, drag it to `/Applications` and run once: `xattr -cr /Applications/fScrcpy.app`.
 
 ---
 
@@ -34,28 +92,32 @@ Instead of polling `adb devices` in a loop or reimplementing fragile video decod
 ### Real-Time ADB 5037 Engine
 - **Zero-polling device tracking**: Connects directly to the local ADB daemon (`127.0.0.1:5037`) via `host:track-devices-l` with automatic server startup and exponential-backoff reconnection.
 - **Single-RTT hardware inspection**: Collects manufacturer, model, Android version/API, ABI, battery level/charging status, display resolution/DPI, and WLAN IP in one batched shell round-trip.
-- **Cross-transport identity normalization**: Maps each device to its hardware `ro.serialno` (`deviceUid`), so aliases and mirroring presets persist seamlessly when switching between USB and Wi-Fi.
+- **Multi-connection device tree & identity normalization**: Maps each physical phone to its hardware `ro.serialno` (`deviceUid`), collapsing simultaneous USB + Wi-Fi IP + mDNS TLS links under a clean expandable tree with right-click offline cleanup.
 
 ### Complete Wireless Debugging Workflow
 - **Android 11+ QR code auto-pairing**: Generates standard `WIFI:T:ADB;S:<service>;P:<password>;;` QR codes and monitors `adb mdns services` to pair and connect automatically.
 - **6-digit pairing code**: Supports Android 11+ TLS pairing via IP, port, and pairing code.
 - **Direct IP connect & one-click USB-to-Wi-Fi**: Connect directly via `host:connect:<addr>`, or switch a USB-attached phone to `tcpip 5555` and connect over its detected WLAN IP in one click.
 
-### Version-Aware `scrcpy` Orchestrator
-- **Strongly-typed presets**: Built-in presets (*Daily Dev*, *High Quality*, *Low Latency Screen-Off*) plus per-device automatic persistence keyed by `deviceUid`.
-- **Capability matrix**: Automatically probes `scrcpy --version` and enables/guards version-specific features (audio forwarding, camera, `3.x+` virtual display `--new-display`, `--start-app`, gamepad).
-- **Consistent ADB environment**: Injects the resolved `ADB` executable path into child `scrcpy` processes to prevent client/server version mismatch kills.
-- **Stderr error diagnosis & quick-fix**: Detects common failures (unauthorized device, MediaCodec encoder errors, audio failures, `adb reverse` port conflicts) and offers one-click remediation and retry.
-- **Graceful process cleanup**: Terminates managed `scrcpy` sessions on window close without killing the shared `adb server` used by Android Studio or other tools.
+### Version-Aware `scrcpy` Orchestrator & Windows Companion Toolbar
+- **Strongly-typed presets & hot-restart**: Built-in presets (*Daily Dev*, *High Quality*, *Low Latency Screen-Off*) bound to `deviceUid`, smart initial sizing & bounds memory, **Apply & Restart** on config drift (preserving window geometry), optional **20s auto-reconnect** on unexpected disconnect, and **one-click multi-device side-by-side tiling**.
+- **Native Windows companion side toolbar**: Follows each `scrcpy` window even when the main console is minimized to tray (Foreground-Lock safe), with custom app icon, dark/light theme sync, custom hover tooltips, classic QQ-style **top-edge auto-hide**, screen-off mirroring, expand notifications, native floating HUD toasts, and live recording timer.
+- **Centralized mouse & shortcut controls**: Unified `--mouse-bind` presets (Standard / 3-Button Recents-on-Middle / Game Passthrough) in Settings Center with a first-time mirroring controls guide.
+- **Capability matrix & stderr quick-fix**: Probes `scrcpy --version` (`audio`, `camera`, `3.x+` `--new-display` / `--start-app`), injects consistent `ADB` paths, diagnoses MediaCodec / audio / `adb reverse` failures with one-click fixes, and cleans up managed sessions on exit without killing `adb server`.
 
-### Embedded Runtime & Atomic Hot-Updates
-- **Out-of-the-box standard bundle**: Official `scrcpy` release archives include `scrcpy`, `scrcpy-server`, dependent DLLs/libraries, and `adb`, bundled alongside the app during release builds.
-- **Safe in-app hot-updates**: Check GitHub Releases (with optional mirror prefix or custom `manifest.json`), stream download with progress & cancellation, verify SHA-256 against `SHA256SUMS.txt`, extract in a background `Isolate` into an isolated version directory (avoiding Windows file locks), run a `--version` smoke test, and atomically switch `active.json`.
-- **Offline import & instant rollback**: Import local `.zip` / `.tar.gz` official release archives directly, roll back to retained previous versions, or reset to the bundled baseline at any time.
+### Capture, Headless Recording & Crash Time Machine
+- **Lossless screenshot & clipboard copy**: Clean white shutter flash feedback, timestamped saves into `Desktop/fScrcpy` (or custom folder), and automatic clipboard write (native Windows `CF_DIB` + lossless `PNG`).
+- **Silent headless screen recording**: Background H.264 + AAC MP4/MKV recording (`--no-window --no-control`) with graceful `CTRL_C_EVENT` / `SIGINT` trailer finalization so videos play universally without corruption.
+- **Crash Time Machine**: Optional continuous low-overhead Activity lifecycle recorder over pure ADB 5037 TCP; automatically dumps a timestamped forensic bundle (`report.md`, `activity_stack_dump.txt` with Task/Fragment/View state, `logcat_crash.txt`, and crash-moment `screenshot.png`) into the capture folder whenever the foreground app hits a Java/Kotlin crash, Native signal, or ANR.
+
+### Embedded Runtime, Atomic Hot-Updates & True Portable Mode
+- **Out-of-the-box standard bundle**: Ships SHA-256 locked official `scrcpy` + `adb` runtime via `third_party/scrcpy/runtime-lock.json`.
+- **Safe in-app hot-updates & rollback**: Check GitHub Releases (with optional mirror prefix or custom `manifest.json`), stream download with progress & cancellation, verify SHA-256, extract in a background `Isolate`, run `--version` smoke test, atomically switch `active.json`, or roll back at any time.
+- **True Portable Mode**: Placing `portable.flag` beside `fscrcpy.exe` redirects all config and hot-updated runtimes into `<exeDir>/portable_data/`, leaving zero footprint in `%APPDATA%`.
 
 ### Desktop Craftsmanship
-- **Flicker-free centered launch**: Native Win32 (`CreateCentered` with per-monitor DPI & taskbar-aware `rcWork`) and macOS (`MainFlutterWindow`) centered startup.
-- **Aligned CJK/Latin typography**: Platform-specific UI and monospace font stacks (`Microsoft YaHei UI` / `Cascadia Mono` on Windows, `PingFang SC` / `SF Mono` on macOS, `Noto Sans CJK SC` / `JetBrains Mono` on Linux) with Light/Dark/System themes.
+- **Zero-white-flash centered launch**: Preloads user settings before frame 1, syncs Win32 titlebar & `WM_ERASEBKGND` theme brush, and defers window reveal until the first themed frame presents.
+- **Persistent system tray & Settings Center**: Minimize-to-tray support, real-time bilingual UI (**English / 简体中文**), Light/Dark/System themes, curated accent color schemes, and aligned CJK/Latin typography.
 
 ---
 
@@ -196,25 +258,29 @@ flutter run -d linux
 
 ## Building & Release Packaging
 
-### Windows Release Build
+Version numbers are managed from the root [`VERSION`](VERSION) file via `./scripts/sync_version.ps1`. See [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) for SemVer tag conventions (`vX.Y.Z`, `-alpha.N`, `-beta.N`, `-rc.N`) and release verification steps.
+
+### Windows Release Build (Portable ZIP + Inno Setup Installer)
 `windows/CMakeLists.txt` automatically copies `third_party/scrcpy/windows/` into `<build_output>/runtime/scrcpy/` when present:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/fetch_scrcpy.ps1 -Version 5.1
+powershell -ExecutionPolicy Bypass -File scripts/fetch_scrcpy.ps1
 flutter build windows --release
+powershell -ExecutionPolicy Bypass -File scripts/package_windows.ps1 -Arch x64
 ```
 
-Output directory: `build/windows/x64/runner/Release/` (contains `fscrcpy.exe` and `runtime/scrcpy/`).
+Outputs in `dist/`: `fScrcpy-v<ver>-windows-<arch>-portable.zip` (with `portable.flag` and VC++ runtime DLLs) and `fScrcpy-v<ver>-windows-<arch>-setup.exe`.
 
-### macOS Release Build
+### macOS Release Build (Apple Silicon / Intel DMG)
 App Sandbox is disabled in `macos/Runner/DebugProfile.entitlements` and `macos/Runner/Release.entitlements` so the app can connect to local ADB (`127.0.0.1:5037`) and spawn external binaries.
 
 ```bash
-bash scripts/fetch_scrcpy_macos.sh 5.1
+bash scripts/fetch_scrcpy_macos.sh
 flutter build macos --release
+bash scripts/package_macos_dmg.sh --arch arm64   # or x64
 ```
 
-To embed the runtime inside the `.app` bundle for DMG distribution, add a Copy / Run Script Build Phase in Xcode targeting `Contents/Resources/runtime/scrcpy/` (see [third_party/scrcpy/README.md](third_party/scrcpy/README.md)).
+Outputs in `dist/`: `fScrcpy-v<ver>-macos-<arch>.dmg` (embeds `scrcpy + adb` inside `Contents/Resources/runtime/scrcpy/` and ad-hoc signs the bundle).
 
 ---
 
