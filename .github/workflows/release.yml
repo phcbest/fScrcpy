@@ -43,22 +43,9 @@ jobs:
           echo "Resolved release version: v${VERSION} (build ${BUILD_NUM})"
 
   build-windows:
-    name: Build Windows (${{ matrix.arch }})
+    name: Build Windows (x64)
     needs: [resolve-version]
-    runs-on: ${{ matrix.runner }}
-    continue-on-error: ${{ matrix.allow_failure }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            runner: windows-latest
-            run_tests: true
-            allow_failure: false
-          - arch: arm64
-            runner: windows-11-arm
-            run_tests: false
-            allow_failure: true
+    runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -126,12 +113,10 @@ jobs:
         run: flutter pub get
 
       - name: Verify version file sync
-        if: matrix.run_tests
         shell: pwsh
         run: ./scripts/sync_version.ps1 -Check
 
       - name: Run static analysis & unit tests
-        if: matrix.run_tests
         run: |
           dart analyze
           flutter test
@@ -156,16 +141,16 @@ jobs:
         run: |
           ./scripts/package_windows.ps1 `
             -Version "${{ needs.resolve-version.outputs.version }}" `
-            -Arch "${{ matrix.arch }}" `
+            -Arch "x64" `
             -OutputDir "dist"
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: fScrcpy-windows-${{ matrix.arch }}
+          name: fScrcpy-windows-x64
           path: |
-            dist/fScrcpy-v*-windows-${{ matrix.arch }}-portable.zip
-            dist/fScrcpy-v*-windows-${{ matrix.arch }}-setup.exe
+            dist/fScrcpy-v*-windows-x64-portable.zip
+            dist/fScrcpy-v*-windows-x64-setup.exe
           if-no-files-found: error
 
   build-macos:
