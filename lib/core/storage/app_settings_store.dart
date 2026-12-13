@@ -82,6 +82,7 @@ class AppSettings {
     this.hasSeenMirrorGuide = false,
     this.autoReconnectMirror = false,
     this.autoClearProxyOnExit = true,
+    this.appsGridView = false,
     this.shellSnippets = const [],
     this.recentDeepLinks = const [],
     this.deviceAliases = const {},
@@ -111,6 +112,7 @@ class AppSettings {
   final bool hasSeenMirrorGuide;
   final bool autoReconnectMirror;
   final bool autoClearProxyOnExit;
+  final bool appsGridView;
   final List<ShellSnippet> shellSnippets;
   final List<String> recentDeepLinks;
   final Map<String, String> deviceAliases;
@@ -151,6 +153,7 @@ class AppSettings {
     bool? hasSeenMirrorGuide,
     bool? autoReconnectMirror,
     bool? autoClearProxyOnExit,
+    bool? appsGridView,
     List<ShellSnippet>? shellSnippets,
     List<String>? recentDeepLinks,
     Map<String, String>? deviceAliases,
@@ -194,6 +197,7 @@ class AppSettings {
       hasSeenMirrorGuide: hasSeenMirrorGuide ?? this.hasSeenMirrorGuide,
       autoReconnectMirror: autoReconnectMirror ?? this.autoReconnectMirror,
       autoClearProxyOnExit: autoClearProxyOnExit ?? this.autoClearProxyOnExit,
+      appsGridView: appsGridView ?? this.appsGridView,
       shellSnippets: shellSnippets ?? this.shellSnippets,
       recentDeepLinks: recentDeepLinks ?? this.recentDeepLinks,
       deviceAliases: deviceAliases ?? this.deviceAliases,
@@ -226,6 +230,7 @@ class AppSettings {
       'hasSeenMirrorGuide': hasSeenMirrorGuide,
       'autoReconnectMirror': autoReconnectMirror,
       'autoClearProxyOnExit': autoClearProxyOnExit,
+      'appsGridView': appsGridView,
       'shellSnippets': shellSnippets.map((e) => e.toJson()).toList(),
       'recentDeepLinks': recentDeepLinks,
       'deviceAliases': deviceAliases,
@@ -357,6 +362,7 @@ class AppSettings {
       autoClearProxyOnExit: json['autoClearProxyOnExit'] is bool
           ? json['autoClearProxyOnExit'] as bool
           : true,
+      appsGridView: json['appsGridView'] == true,
       shellSnippets: List<ShellSnippet>.unmodifiable(snippets),
       recentDeepLinks: List<String>.unmodifiable(links),
       deviceAliases: Map<String, String>.unmodifiable(aliases),

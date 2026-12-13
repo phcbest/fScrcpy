@@ -5,6 +5,7 @@ import '../core/adb/adb_cli_runner.dart';
 import '../core/adb/adb_server_endpoint.dart';
 import '../core/adb/adb_socket_client.dart';
 import '../core/adb/adb_sync_client.dart';
+import '../core/adb/app_icon_cache_service.dart';
 import '../core/adb/device_apps_service.dart';
 import '../core/adb/device_quick_actions.dart';
 import '../core/adb/device_shortcuts_service.dart';
@@ -107,6 +108,14 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<void> setAutoClearProxyOnExit(bool enabled) async {
     final current = state.asData?.value ?? const AppSettings();
     final updated = current.copyWith(autoClearProxyOnExit: enabled);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setAppsGridView(bool gridView) async {
+    final current = state.asData?.value ?? const AppSettings();
+    if (current.appsGridView == gridView) return;
+    final updated = current.copyWith(appsGridView: gridView);
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
   }
@@ -421,6 +430,10 @@ final deviceAppsServiceProvider = Provider<DeviceAppsService>((ref) {
     ref.watch(adbSocketClientProvider),
     ref.watch(adbCliRunnerProvider),
   );
+});
+
+final appIconCacheServiceProvider = Provider<AppIconCacheService>((ref) {
+  return AppIconCacheService(ref.watch(adbSocketClientProvider));
 });
 
 final adbSyncClientProvider = Provider<AdbSyncClient>((ref) {
