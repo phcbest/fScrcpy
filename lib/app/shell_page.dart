@@ -12,8 +12,11 @@ import '../core/binary/binary_info.dart';
 import '../core/scrcpy/mirror_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
 import '../core/update/app_update_models.dart';
+import '../features/apps/device_apps_tab.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/devices/wireless_connect_dialog.dart';
+import '../features/files/device_files_tab.dart';
+import '../features/logcat/device_logcat_tab.dart';
 import '../features/mirroring/crash_time_machine_notifier.dart';
 import '../features/mirroring/mirror_config_panel.dart';
 import '../features/mirroring/mirror_console_panel.dart';
@@ -21,6 +24,7 @@ import '../features/mirroring/mirror_session_notifier.dart';
 import '../features/mirroring/mirror_shortcuts_guide_dialog.dart';
 import '../features/settings/app_update_notifier.dart';
 import '../features/settings/settings_center_page.dart';
+import '../features/tools/device_shortcuts_tab.dart';
 import 'app_localizations.dart';
 import 'app_typography.dart';
 import 'providers.dart';
@@ -423,29 +427,17 @@ class _ShellPageState extends ConsumerState<ShellPage>
                                                   onInspectSessionLogs:
                                                       _openConsoleForSession,
                                                 ),
-                                                _PlannedFeatureTab(
-                                                  icon: Icons.apps_rounded,
-                                                  title: s.plannedAppsTitle,
-                                                  description:
-                                                      s.plannedAppsDesc,
+                                                DeviceAppsTab(
+                                                  device: selected,
                                                 ),
-                                                _PlannedFeatureTab(
-                                                  icon: Icons.folder_outlined,
-                                                  title: s.plannedFilesTitle,
-                                                  description:
-                                                      s.plannedFilesDesc,
+                                                DeviceFilesTab(
+                                                  device: selected,
                                                 ),
-                                                _PlannedFeatureTab(
-                                                  icon: Icons.article_outlined,
-                                                  title: s.plannedLogcatTitle,
-                                                  description:
-                                                      s.plannedLogcatDesc,
+                                                DeviceLogcatTab(
+                                                  device: selected,
                                                 ),
-                                                _PlannedFeatureTab(
-                                                  icon: Icons.terminal_rounded,
-                                                  title: s.plannedToolsTitle,
-                                                  description:
-                                                      s.plannedToolsDesc,
+                                                DeviceShortcutsTab(
+                                                  device: selected,
                                                 ),
                                               ],
                                             ),
@@ -2155,52 +2147,6 @@ class _EmptyWorkspace extends StatelessWidget {
                       label: Text(s.reconnectAdb),
                     ),
                 ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PlannedFeatureTab extends StatelessWidget {
-  const _PlannedFeatureTab({
-    required this.icon,
-    required this.title,
-    required this.description,
-  });
-
-  final IconData icon;
-  final String title;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 42, color: colorScheme.primary),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
               ),
             ],
           ),

@@ -1,0 +1,1068 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/app_localizations.dart';
+import '../../app/app_typography.dart';
+import '../../app/providers.dart';
+import '../../core/adb/device_shortcuts_service.dart';
+import '../../core/adb/models/adb_device.dart';
+import '../../core/storage/app_settings_store.dart';
+
+/// High-frequency Android developer workbench tab:
+/// - Developer Options quick toggle matrix (Layout bounds, Overdraw, Animation, Night mode)
+/// - Safe HTTP capture proxy with host LAN IP auto-detection & exit auto-cleanup
+/// - DeepLink / VIEW Intent launcher with history
+/// - Custom ADB shell runner & persisted command snippets
+class DeviceShortcutsTab extends ConsumerStatefulWidget {
+  const DeviceShortcutsTab({
+    super.key,
+    required this.device,
+  });
+
+  final ManagedDevice device;
+
+  @override
+  ConsumerState<DeviceShortcutsTab> createState() => _DeviceShortcutsTabState();
+}
+
+class _DeviceShortcutsTabState extends ConsumerState<DeviceShortcutsTab> {
+  final TextEditingController _proxyHostCtrl = TextEditingController();
+  final TextEditingController _proxyPortCtrl =
+      TextEditingController(text: '9000');
+  final TextEditingController _deepLinkCtrl = TextEditingController();
+  final TextEditingController _shellCtrl = TextEditingController();
+
+  DeviceDeveloperState _devState = const DeviceDeveloperState();
+  List<String> _hostIps = const <String>[];
+  bool _loadingState = false;
+  bool _runningShell = false;
+  bool _runningProxy = false;
+  bool _runningDeepLink = false;
+  String _consoleOutput = '';
+  String? _lastError;
+
+  static const List<({String zhName, String enName, String cmd})>
+      _builtInSnippets = [
+    (
+      zhName: '前台 Activity',
+      enName: 'Top Activity',
+      cmd: 'dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -n 3',
+    ),
+    (
+      zhName: '屏幕分辨率 / DPI',
+      enName: 'Display & DPI',
+      cmd: 'wm size && wm density',
+    ),
+    (
+      zhName: 'WLAN IP',
+      enName: 'WLAN IP',
+      cmd: 'ip -f inet addr show wlan0 | grep inet',
+    ),
+    (
+      zhName: '电池状态',
+      enName: 'Battery Info',
+      cmd: 'dumpsys battery',
+    ),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadInitial());
+  }
+
+  @override
+  void didUpdateWidget(covariant DeviceShortcutsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.device.serial != widget.device.serial) {
+      unawaited(_refreshDeveloperState());
+    }
+  }
+
+  @override
+  void dispose() {
+    _proxyHostCtrl.dispose();
+    _proxyPortCtrl.dispose();
+    _deepLinkCtrl.dispose();
+    _shellCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadInitial() async {
+    final ips = await DeviceShortcutsService.detectHostLanIps();
+    if (!mounted) return;
+    setState(() {
+      _hostIps = ips;
+      if (_proxyHostCtrl.text.trim().isEmpty && ips.isNotEmpty) {
+        _proxyHostCtrl.text = ips.first;
+      }
+    });
+    await _refreshDeveloperState();
+  }
+
+  Future<void> _refreshDeveloperState() async {
+    if (!widget.device.state.isReady) return;
+    setState(() {
+      _loadingState = true;
+      _lastError = null;
+    });
+    try {
+      final state = await ref
+          .read(deviceShortcutsServiceProvider)
+          .inspectDeveloperState(widget.device.serial);
+      if (!mounted) return;
+      setState(() {
+        _devState = state;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _lastError = e.toString();
+      });
+    } finally {
+      if (mounted) setState(() => _loadingState = false);
+    }
+  }
+
+  Future<void> _runToggle(
+    Future<void> Function() action, {
+    required DeviceDeveloperState optimistic,
+  }) async {
+    final previous = _devState;
+    setState(() {
+      _devState = optimistic;
+      _lastError = null;
+    });
+    try {
+      await action();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _devState = previous;
+        _lastError = e.toString();
+      });
+      _showSnack(e.toString());
+    }
+  }
+
+  Future<void> _applyProxy() async {
+    final s = AppStrings.of(context);
+    final host = _proxyHostCtrl.text.trim();
+    final port = int.tryParse(_proxyPortCtrl.text.trim());
+    if (host.isEmpty || port == null || port < 1 || port > 65535) {
+      _showSnack(
+        s.isEn
+            ? 'Please enter a valid proxy host and port (1-65535).'
+            : '请输入有效的代理主机 IP 和端口（1 ~ 65535）。',
+      );
+      return;
+    }
+    final endpoint = '$host:$port';
+    setState(() => _runningProxy = true);
+    try {
+      await ref
+          .read(deviceShortcutsServiceProvider)
+          .setHttpProxy(widget.device.serial, endpoint);
+      if (!mounted) return;
+      setState(() {
+        _devState = _devState.copyWith(httpProxy: endpoint);
+      });
+      _showSnack(
+        s.isEn
+            ? 'HTTP proxy applied: $endpoint'
+            : '已为设备设置抓包代理：$endpoint',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack(e.toString());
+    } finally {
+      if (mounted) setState(() => _runningProxy = false);
+    }
+  }
+
+  Future<void> _clearProxy() async {
+    final s = AppStrings.of(context);
+    setState(() => _runningProxy = true);
+    try {
+      await ref
+          .read(deviceShortcutsServiceProvider)
+          .clearHttpProxy(widget.device.serial);
+      if (!mounted) return;
+      setState(() {
+        _devState = _devState.copyWith(clearHttpProxy: true);
+      });
+      _showSnack(
+        s.isEn ? 'HTTP proxy cleared (direct connection)' : '已清除设备抓包代理，恢复直连',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack(e.toString());
+    } finally {
+      if (mounted) setState(() => _runningProxy = false);
+    }
+  }
+
+  Future<void> _launchDeepLink([String? overrideUri]) async {
+    final s = AppStrings.of(context);
+    final uri = (overrideUri ?? _deepLinkCtrl.text).trim();
+    if (uri.isEmpty) return;
+    if (overrideUri != null) {
+      _deepLinkCtrl.text = uri;
+    }
+    setState(() => _runningDeepLink = true);
+    try {
+      final out = await ref
+          .read(deviceShortcutsServiceProvider)
+          .launchDeepLink(widget.device.serial, uri);
+      await ref.read(appSettingsProvider.notifier).recordRecentDeepLink(uri);
+      if (!mounted) return;
+      setState(() {
+        _consoleOutput = '\$ am start -a VIEW -d $uri\n${out.trim()}';
+      });
+      _showSnack(s.isEn ? 'DeepLink dispatched' : '已向设备发送 DeepLink');
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack(e.toString());
+    } finally {
+      if (mounted) setState(() => _runningDeepLink = false);
+    }
+  }
+
+  Future<void> _runShell([String? overrideCmd]) async {
+    final cmd = (overrideCmd ?? _shellCtrl.text).trim();
+    if (cmd.isEmpty) return;
+    if (overrideCmd != null) {
+      _shellCtrl.text = cmd;
+    }
+    setState(() => _runningShell = true);
+    try {
+      final out = await ref
+          .read(deviceShortcutsServiceProvider)
+          .runShellCommand(widget.device.serial, cmd);
+      if (!mounted) return;
+      setState(() {
+        final body = out.trim().isEmpty ? '(no output)' : out.trimRight();
+        _consoleOutput = '\$ adb shell $cmd\n$body';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _consoleOutput = '\$ adb shell $cmd\n[ERROR] $e';
+      });
+    } finally {
+      if (mounted) setState(() => _runningShell = false);
+    }
+  }
+
+  Future<void> _simulateProcessDeath() async {
+    final s = AppStrings.of(context);
+    final pkg = _devState.foregroundPackage;
+    if (pkg == null || pkg.isEmpty) {
+      _showSnack(
+        s.isEn
+            ? 'No foreground package detected. Refresh first.'
+            : '未检测到前台包名，请先点击刷新。',
+      );
+      return;
+    }
+    try {
+      final out = await ref
+          .read(deviceShortcutsServiceProvider)
+          .simulateBackgroundProcessDeath(widget.device.serial, pkg);
+      if (!mounted) return;
+      setState(() {
+        _consoleOutput =
+            '\$ input keyevent HOME && am kill $pkg\n${out.trim().isEmpty ? "Process killed (task preserved). Re-open from Recents to test state restore." : out.trim()}';
+      });
+      _showSnack(
+        s.isEn
+            ? 'Sent $pkg to background & killed process. Reopen from Recents to test restore.'
+            : '已将 $pkg 退至后台并模拟系统回收，切回多任务即可验证状态恢复。',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack(e.toString());
+    }
+  }
+
+  Future<void> _promptSaveSnippet() async {
+    final s = AppStrings.of(context);
+    final nameCtrl = TextEditingController();
+    final cmdCtrl = TextEditingController(text: _shellCtrl.text.trim());
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.isEn ? 'Save Shell Snippet' : '保存自定义命令片段'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: s.isEn ? 'Snippet Name' : '片段名称',
+                  hintText: s.isEn ? 'e.g. Clear App Cache' : '例如：查看当前进程内存',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: cmdCtrl,
+                decoration: InputDecoration(
+                  labelText: s.isEn ? 'ADB Shell Command' : 'ADB Shell 命令',
+                  hintText: 'dumpsys meminfo com.example.app',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(s.save),
+          ),
+        ],
+      ),
+    );
+    final name = nameCtrl.text.trim();
+    final cmd = cmdCtrl.text.trim();
+    nameCtrl.dispose();
+    cmdCtrl.dispose();
+
+    if (saved == true && name.isNotEmpty && cmd.isNotEmpty) {
+      await ref.read(appSettingsProvider.notifier).saveShellSnippet(
+            ShellSnippet(
+              id: 'snip_${DateTime.now().millisecondsSinceEpoch}',
+              name: name,
+              command: cmd,
+            ),
+          );
+    }
+  }
+
+  void _showSnack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 3)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final settings = ref.watch(appSettingsProvider).value ?? const AppSettings();
+    final ready = widget.device.state.isReady;
+
+    if (!ready) {
+      return Center(
+        child: Text(
+          s.isEn
+              ? 'Device is not ready (${widget.device.state.label}).'
+              : '设备当前未就绪（${widget.device.state.label}），连接恢复后可使用快捷工具。',
+          style: TextStyle(color: colorScheme.onSurfaceVariant),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Top foreground component & refresh bar
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: colorScheme.outlineVariant),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.layers_outlined,
+                        size: 16,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        s.isEn ? 'Foreground: ' : '当前前台：',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          _devState.foregroundActivity ??
+                              _devState.foregroundPackage ??
+                              (s.isEn ? 'Unknown' : '未探测'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.mono(context, fontSize: 12),
+                        ),
+                      ),
+                      if (_devState.foregroundActivity != null)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
+                          tooltip: s.isEn ? 'Copy Activity' : '复制 Activity',
+                          icon: const Icon(Icons.copy_rounded, size: 15),
+                          onPressed: () {
+                            Clipboard.setData(
+                              ClipboardData(text: _devState.foregroundActivity!),
+                            );
+                            _showSnack(
+                              s.isEn ? 'Copied to clipboard' : '已复制到剪贴板',
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                onPressed: _loadingState ? null : _refreshDeveloperState,
+                icon: _loadingState
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(s.isEn ? 'Refresh' : '刷新状态'),
+              ),
+            ],
+          ),
+          if (_lastError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _lastError!,
+              style: TextStyle(fontSize: 12, color: colorScheme.error),
+            ),
+          ],
+          const SizedBox(height: 16),
+
+          // Card 1: Developer Options Quick Toggles Matrix
+          _ShortcutCard(
+            icon: Icons.developer_mode_rounded,
+            title: s.isEn ? 'Developer Options Quick Matrix' : '开发者选项秒切矩阵',
+            subtitle: s.isEn
+                ? 'One-click UI debugging & lifecycle testing over ADB 5037.'
+                : '高频 UI 调试与生命周期压测开关，直连 ADB 实时生效。',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilterChip(
+                      avatar: const Icon(Icons.grid_on_rounded, size: 15),
+                      label: Text(s.isEn ? 'Layout Bounds' : '布局边界'),
+                      selected: _devState.layoutBounds,
+                      onSelected: (v) => _runToggle(
+                        () => ref
+                            .read(deviceShortcutsServiceProvider)
+                            .setLayoutBounds(widget.device.serial, v),
+                        optimistic: _devState.copyWith(layoutBounds: v),
+                      ),
+                    ),
+                    FilterChip(
+                      avatar: const Icon(Icons.gradient_rounded, size: 15),
+                      label: Text(s.isEn ? 'GPU Overdraw' : 'GPU 过度绘制'),
+                      selected: _devState.gpuOverdraw,
+                      onSelected: (v) => _runToggle(
+                        () => ref
+                            .read(deviceShortcutsServiceProvider)
+                            .setGpuOverdraw(widget.device.serial, v),
+                        optimistic: _devState.copyWith(gpuOverdraw: v),
+                      ),
+                    ),
+                    FilterChip(
+                      avatar: const Icon(Icons.my_location_rounded, size: 15),
+                      label: Text(s.isEn ? 'Pointer Location' : '指针位置'),
+                      selected: _devState.pointerLocation,
+                      onSelected: (v) => _runToggle(
+                        () => ref
+                            .read(deviceShortcutsServiceProvider)
+                            .setPointerLocation(widget.device.serial, v),
+                        optimistic: _devState.copyWith(pointerLocation: v),
+                      ),
+                    ),
+                    FilterChip(
+                      avatar: const Icon(Icons.touch_app_rounded, size: 15),
+                      label: Text(s.isEn ? 'Show Touches' : '显示触摸点'),
+                      selected: _devState.showTouches,
+                      onSelected: (v) => _runToggle(
+                        () => ref
+                            .read(deviceShortcutsServiceProvider)
+                            .setShowTouches(widget.device.serial, v),
+                        optimistic: _devState.copyWith(showTouches: v),
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(
+                        Icons.restart_alt_rounded,
+                        size: 15,
+                      ),
+                      label: Text(
+                        s.isEn
+                            ? 'Kill Foreground (State Restore Test)'
+                            : '模拟后台杀进程（测状态恢复）',
+                      ),
+                      onPressed: _simulateProcessDeath,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          s.isEn ? 'Dark Mode:' : '深色模式：',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SegmentedButton<String>(
+                          style: const ButtonStyle(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          segments: [
+                            ButtonSegment(
+                              value: 'auto',
+                              label: Text(s.isEn ? 'Auto' : '自动'),
+                            ),
+                            ButtonSegment(
+                              value: 'no',
+                              label: Text(s.isEn ? 'Light' : '浅色'),
+                            ),
+                            ButtonSegment(
+                              value: 'yes',
+                              label: Text(s.isEn ? 'Dark' : '深色'),
+                            ),
+                          ],
+                          selected: <String>{_devState.nightMode},
+                          onSelectionChanged: (sel) {
+                            if (sel.isEmpty) return;
+                            final m = sel.first;
+                            _runToggle(
+                              () => ref
+                                  .read(deviceShortcutsServiceProvider)
+                                  .setNightMode(widget.device.serial, m),
+                              optimistic: _devState.copyWith(nightMode: m),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          s.isEn ? 'Animation:' : '动画倍率：',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        for (final scale in const [0.0, 0.5, 1.0, 2.0, 5.0])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text(
+                                '${scale == scale.roundToDouble() ? scale.toInt() : scale}x',
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                              selected:
+                                  (_devState.animationScale - scale).abs() <
+                                      0.05,
+                              onSelected: (_) => _runToggle(
+                                () => ref
+                                    .read(deviceShortcutsServiceProvider)
+                                    .setAnimationScale(
+                                      widget.device.serial,
+                                      scale,
+                                    ),
+                                optimistic:
+                                    _devState.copyWith(animationScale: scale),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Card 2: Safe HTTP Capture Proxy
+          _ShortcutCard(
+            icon: Icons.security_rounded,
+            title: s.isEn ? 'Safe HTTP Capture Proxy' : '一键安全抓包代理',
+            subtitle: s.isEn
+                ? 'Sets device global HTTP proxy with host LAN IP detection and optional auto-clear on app exit.'
+                : '自动识别本机局域网 IP 与主流抓包工具端口；退出 fScrcpy 时可自动还原，避免手机断网。',
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: _devState.hasHttpProxy
+                    ? colorScheme.primaryContainer
+                    : colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                _devState.hasHttpProxy
+                    ? '${s.isEn ? "Active" : "已开启"}: ${_devState.httpProxy}'
+                    : (s.isEn ? 'Direct' : '直连未代理'),
+                style: AppTypography.mono(
+                  context,
+                  fontSize: 11,
+                  color: _devState.hasHttpProxy
+                      ? colorScheme.onPrimaryContainer
+                      : colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_hostIps.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        s.isEn ? 'Host LAN IP:' : '本机局域网 IP：',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      for (final ip in _hostIps)
+                        ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(
+                            ip,
+                            style: AppTypography.mono(context, fontSize: 11.5),
+                          ),
+                          onPressed: () {
+                            _proxyHostCtrl.text = ip;
+                            setState(() {});
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      s.isEn ? 'Port Presets:' : '工具端口：',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    for (final preset in ProxyToolPreset.defaults)
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          '${preset.name} (${preset.port})',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        onPressed: () {
+                          _proxyPortCtrl.text = '${preset.port}';
+                          setState(() {});
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: _proxyHostCtrl,
+                        decoration: InputDecoration(
+                          labelText: s.isEn ? 'Proxy Host IP' : '代理主机 IP',
+                          hintText: '192.168.1.10',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: _proxyPortCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(5),
+                        ],
+                        decoration: InputDecoration(
+                          labelText: s.isEn ? 'Port' : '端口',
+                          hintText: '9000',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: _runningProxy ? null : _applyProxy,
+                      icon: const Icon(Icons.check_rounded, size: 16),
+                      label: Text(s.isEn ? 'Apply' : '应用代理'),
+                    ),
+                    const SizedBox(width: 6),
+                    OutlinedButton.icon(
+                      onPressed: _runningProxy ? null : _clearProxy,
+                      icon: const Icon(Icons.link_off_rounded, size: 16),
+                      label: Text(s.isEn ? 'Clear' : '清除'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: settings.autoClearProxyOnExit,
+                  title: Text(
+                    s.isEn
+                        ? 'Auto-clear managed device proxies when fScrcpy exits'
+                        : '退出 fScrcpy 时自动清除通过本工具设置的手机代理（推荐）',
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                  onChanged: (v) => ref
+                      .read(appSettingsProvider.notifier)
+                      .setAutoClearProxyOnExit(v),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Card 3: DeepLink / Intent Launcher
+          _ShortcutCard(
+            icon: Icons.rocket_launch_outlined,
+            title: s.isEn ? 'DeepLink / Intent Launcher' : 'DeepLink 路由发射台',
+            subtitle: s.isEn
+                ? 'Dispatch custom scheme or HTTPS App Links directly to the phone.'
+                : '直接向设备发送自定义 Scheme 或 HTTPS App Link 跳转深层页面。',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _deepLinkCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'URI / DeepLink',
+                          hintText: 'myapp://product/detail?id=1001',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onSubmitted: (_) => _launchDeepLink(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonalIcon(
+                      onPressed: _runningDeepLink ? null : _launchDeepLink,
+                      icon: const Icon(Icons.send_rounded, size: 16),
+                      label: Text(s.isEn ? 'Launch' : '拉起页面'),
+                    ),
+                  ],
+                ),
+                if (settings.recentDeepLinks.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final link in settings.recentDeepLinks)
+                        ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          label: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 280),
+                            child: Text(
+                              link,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.mono(context, fontSize: 11.5),
+                            ),
+                          ),
+                          onPressed: () => _launchDeepLink(link),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Card 4: Custom ADB Shell & Saved Snippets
+          _ShortcutCard(
+            icon: Icons.terminal_rounded,
+            title: s.isEn ? 'ADB Shell & Custom Snippets' : '自定义 ADB 命令与片段库',
+            subtitle: s.isEn
+                ? 'Execute shell commands directly over ADB 5037 and save reusable snippets.'
+                : '直接通过 ADB 5037 通道执行常用调试命令，支持将高频命令保存为个人快捷片段。',
+            trailing: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: _promptSaveSnippet,
+              icon: const Icon(Icons.bookmark_add_outlined, size: 15),
+              label: Text(s.isEn ? 'Save Snippet' : '保存为片段'),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final item in _builtInSnippets)
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          s.isEn ? item.enName : item.zhName,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onPressed:
+                            _runningShell ? null : () => _runShell(item.cmd),
+                      ),
+                    for (final snip in settings.shellSnippets)
+                      InputChip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.bolt_rounded, size: 14),
+                        label: Text(
+                          snip.name,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        tooltip: snip.command,
+                        onPressed:
+                            _runningShell ? null : () => _runShell(snip.command),
+                        onDeleted: () => ref
+                            .read(appSettingsProvider.notifier)
+                            .deleteShellSnippet(snip.id),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _shellCtrl,
+                        style: AppTypography.mono(context, fontSize: 12.5),
+                        decoration: InputDecoration(
+                          prefixText: 'adb shell ',
+                          hintText: 'getprop ro.build.version.release',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onSubmitted: (_) => _runShell(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: _runningShell ? null : _runShell,
+                      icon: _runningShell
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: Text(s.isEn ? 'Run' : '执行'),
+                    ),
+                  ],
+                ),
+                if (_consoleOutput.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: colorScheme.outlineVariant),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              s.isEn ? 'Output' : '执行输出',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 26,
+                                minHeight: 26,
+                              ),
+                              tooltip: s.isEn ? 'Copy Output' : '复制输出',
+                              icon: const Icon(Icons.copy_rounded, size: 14),
+                              onPressed: () {
+                                Clipboard.setData(
+                                  ClipboardData(text: _consoleOutput),
+                                );
+                                _showSnack(
+                                  s.isEn ? 'Output copied' : '输出已复制',
+                                );
+                              },
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 26,
+                                minHeight: 26,
+                              ),
+                              tooltip: s.isEn ? 'Clear' : '清空',
+                              icon: const Icon(Icons.clear_all_rounded, size: 15),
+                              onPressed: () =>
+                                  setState(() => _consoleOutput = ''),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 8),
+                        Flexible(
+                          child: SingleChildScrollView(
+                            child: SelectableText(
+                              _consoleOutput,
+                              style: AppTypography.mono(context, fontSize: 12),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShortcutCard extends StatelessWidget {
+  const _ShortcutCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: colorScheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              ?trailing,
+            ],
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+}
