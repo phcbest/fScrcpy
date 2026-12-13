@@ -681,27 +681,29 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     });
   }
 
+  /// Scrolls ONLY this pane's own vertical [_scrollCtrl] so [targetPath] is
+  /// visible. Avoids [Scrollable.ensureVisible], which walks up all ancestor
+  /// Scrollables (including ShellPage's horizontal TabBarView) and causes the
+  /// entire file manager tab to slide horizontally when revealing a right-pane
+  /// item.
   Future<void> _scrollToRevealPath(String targetPath) async {
-    if (!mounted) return;
+    if (!mounted || !_scrollCtrl.hasClients) return;
     final filtered = _computeFilteredSorted();
     final idx = filtered.indexWhere((e) => e.fullPath == targetPath);
     if (idx < 0) return;
 
-    // If the item is already mounted in the viewport, smoothly bring it into view.
-    final existingCtx = _itemKeys[targetPath]?.currentContext;
-    if (existingCtx != null && existingCtx.mounted) {
-      await Scrollable.ensureVisible(
-        existingCtx,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-        alignment: 0.35,
-      );
+    // Fast path: item is already mounted in this pane's viewport.
+    if (await _alignMountedItemVertically(
+      targetPath,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    )) {
       return;
     }
 
-    // Otherwise jump/animate by calculated offset for lazy ListView/GridView,
-    // then refine with ensureVisible once the item mounts.
-    if (!_scrollCtrl.hasClients) return;
+    // Off-screen path: scroll to estimated vertical offset for lazy
+    // ListView/GridView, then refine vertically once the item mounts.
+    if (!mounted || !_scrollCtrl.hasClients) return;
     final pos = _scrollCtrl.position;
     final viewportBox =
         _viewportKey.currentContext?.findRenderObject() as RenderBox?;
@@ -719,26 +721,72 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
 
     final targetOffset = (estimatedTop - viewportH * 0.35)
         .clamp(pos.minScrollExtent, pos.maxScrollExtent);
-    await _scrollCtrl.animateTo(
-      targetOffset,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
-    );
+    if ((targetOffset - pos.pixels).abs() > 1.0) {
+      await _scrollCtrl.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
 
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _itemKeys[targetPath]?.currentContext;
-      if (ctx != null && ctx.mounted) {
-        unawaited(
-          Scrollable.ensureVisible(
-            ctx,
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
-            alignment: 0.35,
-          ),
-        );
-      }
+      if (!mounted) return;
+      unawaited(
+        _alignMountedItemVertically(
+          targetPath,
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+        ),
+      );
     });
+  }
+
+  /// Aligns a mounted item vertically using only [_scrollCtrl].
+  /// Returns `true` if the item is currently mounted (whether or not scrolling
+  /// was needed), or `false` if it is not yet mounted in the viewport.
+  Future<bool> _alignMountedItemVertically(
+    String targetPath, {
+    required Duration duration,
+    required Curve curve,
+  }) async {
+    if (!mounted || !_scrollCtrl.hasClients) return false;
+    final itemCtx = _itemKeys[targetPath]?.currentContext;
+    if (itemCtx == null || !itemCtx.mounted) return false;
+
+    final itemBox = itemCtx.findRenderObject() as RenderBox?;
+    final viewportBox =
+        _viewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (itemBox == null ||
+        !itemBox.hasSize ||
+        viewportBox == null ||
+        !viewportBox.hasSize) {
+      return false;
+    }
+
+    final top = itemBox.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
+    final bottom = top + itemBox.size.height;
+    final viewportH = viewportBox.size.height;
+
+    // Already fully visible inside this pane — avoid unnecessary scroll motion.
+    if (top >= 4 && bottom <= viewportH - 4) {
+      return true;
+    }
+
+    final pos = _scrollCtrl.position;
+    final desiredTop =
+        (viewportH - itemBox.size.height).clamp(0.0, viewportH) * 0.35;
+    final targetOffset = (pos.pixels + (top - desiredTop))
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+
+    if ((targetOffset - pos.pixels).abs() > 1.0) {
+      await _scrollCtrl.animateTo(
+        targetOffset,
+        duration: duration,
+        curve: curve,
+      );
+    }
+    return true;
   }
 
   Future<void> _tryRunAsFallback(

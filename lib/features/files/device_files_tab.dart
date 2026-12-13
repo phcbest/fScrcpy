@@ -1057,19 +1057,13 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                       isGridView: isGridView,
                       showCompactBookmarks: !showSideRail,
                     ),
-                    if (_transferLabel != null) ...[
-                      const SizedBox(height: 8),
-                      _buildTransferCard(
-                        s: s,
-                        colorScheme: colorScheme,
-                        transferFraction: transferFraction,
-                      ),
-                    ],
                     const SizedBox(height: 8),
-                    // Pure MT Dual Android Device Panes (each with independent OS DropZone)
+                    // Pure MT Dual Android Device Panes (floating transfer HUD prevents any vertical jump)
                     Expanded(
-                      child: Row(
+                      child: Stack(
                         children: [
+                          Row(
+                            children: [
                           SizedBox(
                             width: leftWidth,
                             child: DesktopFileDropZone(
@@ -1245,6 +1239,26 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                               ),
                             ),
                           ),
+                            ],
+                          ),
+                          if (_transferLabel != null)
+                            Positioned(
+                              left: 16,
+                              right: 16,
+                              bottom: 18,
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 480,
+                                  ),
+                                  child: _buildTransferCard(
+                                    s: s,
+                                    colorScheme: colorScheme,
+                                    transferFraction: transferFraction,
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -1485,13 +1499,20 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
     required ColorScheme colorScheme,
     required double? transferFraction,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      decoration: BoxDecoration(
-        color: colorScheme.primaryContainer.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
+    return Material(
+      elevation: 8,
+      borderRadius: BorderRadius.circular(16),
+      color: colorScheme.surfaceContainerHigh,
+      shadowColor: Colors.black.withValues(alpha: 0.28),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: colorScheme.primary.withValues(alpha: 0.45),
+          ),
+        ),
+        child: Row(
         children: [
           Container(
             width: 30,
@@ -1561,6 +1582,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
             ),
           ],
         ],
+      ),
       ),
     );
   }

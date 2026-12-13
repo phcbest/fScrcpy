@@ -693,6 +693,8 @@ class _ShellPageState extends ConsumerState<ShellPage>
                                                 Expanded(
                                                   child: TabBarView(
                                                     controller: _tabController,
+                                                    physics:
+                                                        const NeverScrollableScrollPhysics(),
                                                     children: [
                                                       _DeviceOverviewTab(
                                                         device: selected,
