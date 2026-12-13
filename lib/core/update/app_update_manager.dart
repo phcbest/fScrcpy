@@ -12,6 +12,13 @@ import '../binary/runtime_manager.dart';
 import '../network/system_proxy_http_client.dart';
 import 'app_update_models.dart';
 
+/// Top-level helper so the closure passed to [Isolate.run] captures ONLY two
+/// sendable [String] paths and never drags an enclosing method's lexical
+/// context (e.g. `onProgress` -> `Notifier` -> `Timer`) across isolates.
+Future<void> _extractArchiveInIsolate(String srcPath, String dstPath) {
+  return Isolate.run<void>(() => extractFileToDisk(srcPath, dstPath));
+}
+
 /// Install-free in-place application updater for `fScrcpy`.
 ///
 /// Flow:
@@ -333,11 +340,7 @@ class AppUpdateManager {
       final extractDir = Directory(p.join(workDir.path, 'extracted'));
       await extractDir.create(recursive: true);
 
-      final srcPath = archiveFile.path;
-      final dstPath = extractDir.path;
-      await Isolate.run<void>(() async {
-        await extractFileToDisk(srcPath, dstPath);
-      });
+      await _extractArchiveInIsolate(archiveFile.path, extractDir.path);
 
       final exeName = Platform.isWindows ? 'fscrcpy.exe' : 'fscrcpy';
       final extractedExe = await _findFileRecursively(extractDir, exeName);
@@ -437,24 +440,41 @@ class AppUpdateManager {
   }
 
   /// Generates the Windows PowerShell in-place atomic swap + rollback script.
+  ///
+  /// Reads parameters from UTF-8 `update_params.json` in the same folder so
+  /// paths containing spaces or CJK characters never suffer CLI encoding issues.
   static String buildWindowsHandoffScript() {
     return r'''
-param(
-  [Parameter(Mandatory=$true)][int]$OldPid,
-  [Parameter(Mandatory=$true)][string]$InstallDir,
-  [Parameter(Mandatory=$true)][string]$PayloadDir,
-  [Parameter(Mandatory=$true)][string]$WorkDir,
-  [Parameter(Mandatory=$true)][string]$ExeName
-)
-
 $ErrorActionPreference = "Stop"
+
+$logPath = Join-Path ([System.IO.Path]::GetTempPath()) "fscrcpy_last_update.log"
+function Write-UpdateLog([string]$msg) {
+  try {
+    $ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss.fff")
+    "[$ts] $msg" | Out-File -FilePath $logPath -Append -Encoding utf8
+  } catch {}
+}
+
+"=== fScrcpy In-Place Update Handoff ===" | Out-File -FilePath $logPath -Encoding utf8
+
+$paramsFile = Join-Path $PSScriptRoot "update_params.json"
+$cfg = [System.IO.File]::ReadAllText($paramsFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+
+$OldPid = [int]$cfg.oldPid
+$InstallDir = [string]$cfg.installDir
+$PayloadDir = [string]$cfg.payloadDir
+$WorkDir = [string]$cfg.workDir
+$ExeName = [string]$cfg.exeName
+
+Write-UpdateLog "OldPid=$OldPid InstallDir=$InstallDir PayloadDir=$PayloadDir ExeName=$ExeName"
 
 # 1. Wait up to 30 seconds for the running app process to release all DLL/EXE locks.
 for ($i = 0; $i -lt 120; $i++) {
   if (-not (Get-Process -Id $OldPid -ErrorAction SilentlyContinue)) { break }
   Start-Sleep -Milliseconds 250
 }
-Start-Sleep -Milliseconds 400
+Start-Sleep -Milliseconds 450
+Write-UpdateLog "Old process exited; starting atomic swap."
 
 $backupDir = Join-Path $InstallDir ".update_backup"
 $preserve = @("portable.flag", "portable_data", ".update_backup")
@@ -483,7 +503,9 @@ try {
     throw "Updated executable missing after copy: $newExe"
   }
   $swapped = $true
+  Write-UpdateLog "Swap succeeded."
 } catch {
+  Write-UpdateLog "Swap failed: $($_.Exception.Message). Rolling back..."
   # Automatic rollback on any failure so installation is never left broken.
   Get-ChildItem -Path $InstallDir -Force | ForEach-Object {
     if ($preserve -contains $_.Name.ToLowerInvariant()) { return }
@@ -495,6 +517,7 @@ try {
     }
     Remove-Item -Path $backupDir -Recurse -Force -ErrorAction SilentlyContinue
   }
+  Write-UpdateLog "Rollback completed."
 }
 
 if ($swapped -and (Test-Path $backupDir)) {
@@ -503,11 +526,13 @@ if ($swapped -and (Test-Path $backupDir)) {
 
 $launchExe = Join-Path $InstallDir $ExeName
 if (Test-Path $launchExe) {
+  Write-UpdateLog "Launching $launchExe"
   Start-Process -FilePath $launchExe -WorkingDirectory $InstallDir
 }
 
 Start-Sleep -Seconds 2
 Remove-Item -Path $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+Write-UpdateLog "Cleanup done."
 ''';
   }
 
@@ -516,31 +541,51 @@ Remove-Item -Path $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
     if (payloadDir == null) {
       throw const AppUpdateException('Staged payload directory is missing.');
     }
+
+    // Write UTF-8 JSON parameters next to the script so spaces / CJK paths
+    // are read losslessly regardless of Windows ANSI codepage.
+    final paramsFile = File(p.join(staged.workDir, 'update_params.json'));
+    await paramsFile.writeAsString(
+      jsonEncode(<String, Object>{
+        'oldPid': pid,
+        'installDir': staged.installDir,
+        'payloadDir': payloadDir,
+        'workDir': staged.workDir,
+        'exeName': p.basename(staged.executablePath),
+      }),
+      flush: true,
+    );
+
+    // Write PowerShell script with UTF-8 BOM for PowerShell 5.1 compatibility.
     final scriptFile = File(p.join(staged.workDir, 'apply_update.ps1'));
-    await scriptFile.writeAsString(buildWindowsHandoffScript(), flush: true);
+    await scriptFile.writeAsString(
+      '\uFEFF${buildWindowsHandoffScript()}',
+      flush: true,
+    );
+
+    // IMPORTANT: On Windows, Dart `Process.start('powershell.exe', ...,
+    // mode: ProcessStartMode.detached)` passes DETACHED_PROCESS without a
+    // valid console, causing PowerShell 5.1 to abort silently before running
+    // `-File`. Launching through `wscript.exe` (a GUI subsystem host) with a
+    // UTF-16LE BOM script creates a clean hidden console (`0`) for PowerShell
+    // with zero window flash and full Unicode path support.
+    final escapedPs = scriptFile.path.replaceAll('"', '""');
+    final vbsContent =
+        'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile '
+        '-NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden '
+        '-File ""$escapedPs""", 0, False\r\n';
+    final vbsBytes = <int>[0xFF, 0xFE];
+    for (final unit in vbsContent.codeUnits) {
+      vbsBytes.add(unit & 0xFF);
+      vbsBytes.add((unit >> 8) & 0xFF);
+    }
+    final vbsFile = File(p.join(staged.workDir, 'launch_update.vbs'));
+    await vbsFile.writeAsBytes(vbsBytes, flush: true);
 
     await Process.start(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-WindowStyle',
-        'Hidden',
-        '-File',
-        scriptFile.path,
-        '-OldPid',
-        '$pid',
-        '-InstallDir',
-        staged.installDir,
-        '-PayloadDir',
-        payloadDir,
-        '-WorkDir',
-        staged.workDir,
-        '-ExeName',
-        p.basename(staged.executablePath),
-      ],
+      'wscript.exe',
+      ['//B', '//Nologo', vbsFile.path],
+      workingDirectory: staged.workDir,
       mode: ProcessStartMode.detached,
     );
   }

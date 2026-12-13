@@ -185,7 +185,19 @@ void main() {
       final release = await manager.checkLatestRelease(includePrerelease: false);
       expect(release, isNotNull);
 
-      final staged = await manager.downloadAndStageUpdate(release!);
+      // Regression guard: pass an onProgress closure capturing an unsendable
+      // Timer to ensure Isolate.run never drags the enclosing method context.
+      final dummyTimer = Stream<void>.empty().listen((_) {});
+      addTearDown(dummyTimer.cancel);
+      final stages = <AppUpdateStage>[];
+      final staged = await manager.downloadAndStageUpdate(
+        release!,
+        onProgress: (p) {
+          dummyTimer.isPaused;
+          stages.add(p.stage);
+        },
+      );
+      expect(stages, contains(AppUpdateStage.staging));
       expect(staged.applyMode, AppUpdateApplyMode.inPlaceReplace);
       expect(staged.sha256Hash, zipSha256);
       expect(staged.stagedPayloadDir, isNotNull);

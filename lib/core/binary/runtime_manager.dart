@@ -12,6 +12,12 @@ import '../storage/app_data_paths.dart';
 import 'binary_info.dart';
 import 'runtime_models.dart';
 
+/// Top-level helper ensuring [Isolate.run] only captures two sendable [String]
+/// arguments and never drags enclosing method closures (e.g. `onProgress`).
+Future<void> _extractRuntimeArchiveInIsolate(String srcPath, String dstPath) {
+  return Isolate.run<void>(() => extractFileToDisk(srcPath, dstPath));
+}
+
 /// Manages embedded standard scrcpy runtime and atomic online/offline hot-updates.
 ///
 /// Resolution priority (highest to lowest):
@@ -391,11 +397,7 @@ class RuntimeManager {
         ),
       );
 
-      final srcPath = archivePath;
-      final dstPath = stageDir.path;
-      await Isolate.run<void>(() async {
-        await extractFileToDisk(srcPath, dstPath);
-      });
+      await _extractRuntimeArchiveInIsolate(archivePath, stageDir.path);
 
       final scrcpyExeName = Platform.isWindows ? 'scrcpy.exe' : 'scrcpy';
       final scrcpyFile = await _findFileRecursively(stageDir, scrcpyExeName);
