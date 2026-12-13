@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "file_drop_target.h"
 #include "scrcpy_overlay_manager.h"
 #include "win32_window.h"
 
@@ -36,6 +37,10 @@ class FlutterWindow : public Win32Window {
 
   // Native companion toolbar & custom icon bridge for external scrcpy windows.
   std::unique_ptr<ScrcpyOverlayManager> scrcpy_overlay_manager_;
+
+  // Native OLE IDropTarget for OS-level file drag-and-drop into Flutter.
+  FileDropTarget* file_drop_target_ = nullptr;
+  HWND file_drop_hwnd_ = nullptr;
 
   bool window_revealed_ = false;
 };

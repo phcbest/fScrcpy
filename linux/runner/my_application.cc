@@ -10,9 +10,106 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  FlMethodChannel* file_drop_channel;
+  gboolean is_file_dragging;
+  gint last_drag_x;
+  gint last_drag_y;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+static void send_file_drop_event(MyApplication* self,
+                                 const char* method,
+                                 FlValue* paths,
+                                 gboolean include_pos,
+                                 gdouble x,
+                                 gdouble y) {
+  if (self == nullptr || self->file_drop_channel == nullptr) {
+    return;
+  }
+  g_autoptr(FlValue) args = fl_value_new_map();
+  if (paths != nullptr) {
+    fl_value_set_string_take(args, "paths", fl_value_ref(paths));
+  }
+  if (include_pos) {
+    fl_value_set_string_take(args, "x", fl_value_new_float(x));
+    fl_value_set_string_take(args, "y", fl_value_new_float(y));
+  }
+  fl_method_channel_invoke_method(self->file_drop_channel, method, args,
+                                  nullptr, nullptr, nullptr);
+}
+
+static gboolean on_drag_motion(GtkWidget* /*widget*/,
+                               GdkDragContext* context,
+                               gint x,
+                               gint y,
+                               guint time,
+                               gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  gdk_drag_status(context, GDK_ACTION_COPY, time);
+  if (!self->is_file_dragging) {
+    self->is_file_dragging = TRUE;
+    self->last_drag_x = x;
+    self->last_drag_y = y;
+    g_autoptr(FlValue) empty_paths = fl_value_new_list();
+    send_file_drop_event(self, "onDragEntered", empty_paths, TRUE,
+                         static_cast<gdouble>(x), static_cast<gdouble>(y));
+  } else if (ABS(x - self->last_drag_x) >= 2 ||
+             ABS(y - self->last_drag_y) >= 2) {
+    self->last_drag_x = x;
+    self->last_drag_y = y;
+    send_file_drop_event(self, "onDragUpdated", nullptr, TRUE,
+                         static_cast<gdouble>(x), static_cast<gdouble>(y));
+  }
+  return TRUE;
+}
+
+static void on_drag_leave(GtkWidget* /*widget*/,
+                          GdkDragContext* /*context*/,
+                          guint /*time*/,
+                          gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (self->is_file_dragging) {
+    self->is_file_dragging = FALSE;
+    send_file_drop_event(self, "onDragExited", nullptr, FALSE, 0.0, 0.0);
+  }
+}
+
+static void on_drag_data_received(GtkWidget* /*widget*/,
+                                  GdkDragContext* context,
+                                  gint x,
+                                  gint y,
+                                  GtkSelectionData* selection_data,
+                                  guint /*info*/,
+                                  guint time,
+                                  gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  self->is_file_dragging = FALSE;
+  gchar** uris = gtk_selection_data_get_uris(selection_data);
+  if (uris == nullptr) {
+    send_file_drop_event(self, "onDragExited", nullptr, FALSE, 0.0, 0.0);
+    gtk_drag_finish(context, FALSE, FALSE, time);
+    return;
+  }
+
+  g_autoptr(FlValue) paths = fl_value_new_list();
+  for (gchar** p = uris; *p != nullptr; ++p) {
+    g_autofree gchar* filename = g_filename_from_uri(*p, nullptr, nullptr);
+    if (filename != nullptr && filename[0] != '\0') {
+      fl_value_append_take(paths, fl_value_new_string(filename));
+    }
+  }
+  g_strfreev(uris);
+
+  if (fl_value_get_length(paths) > 0) {
+    send_file_drop_event(self, "onDragDropped", paths, TRUE,
+                         static_cast<gdouble>(x), static_cast<gdouble>(y));
+    gtk_drag_finish(context, TRUE, FALSE, time);
+  } else {
+    send_file_drop_event(self, "onDragExited", nullptr, FALSE, 0.0, 0.0);
+    gtk_drag_finish(context, FALSE, FALSE, time);
+  }
+}
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
@@ -75,6 +172,22 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  g_autoptr(FlStandardMethodCodec) drop_codec = fl_standard_method_codec_new();
+  self->file_drop_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "fscrcpy/file_drop", FL_METHOD_CODEC(drop_codec));
+  self->is_file_dragging = FALSE;
+
+  static GtkTargetEntry drop_targets[] = {
+      {const_cast<gchar*>("text/uri-list"), 0, 0},
+  };
+  gtk_drag_dest_set(GTK_WIDGET(view), GTK_DEST_DEFAULT_ALL, drop_targets, 1,
+                    GDK_ACTION_COPY);
+  g_signal_connect(view, "drag-motion", G_CALLBACK(on_drag_motion), self);
+  g_signal_connect(view, "drag-leave", G_CALLBACK(on_drag_leave), self);
+  g_signal_connect(view, "drag-data-received",
+                   G_CALLBACK(on_drag_data_received), self);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -121,6 +234,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->file_drop_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

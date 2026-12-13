@@ -33,7 +33,19 @@ bool FlutterWindow::OnCreate() {
       [this](bool is_dark, COLORREF bg_color) {
         this->RevealMainWindow(is_dark, bg_color);
       });
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
+  SetChildContent(view_hwnd);
+  if (view_hwnd != nullptr) {
+    file_drop_target_ =
+        new FileDropTarget(view_hwnd, flutter_controller_->engine()->messenger());
+    if (SUCCEEDED(::RegisterDragDrop(view_hwnd, file_drop_target_))) {
+      file_drop_hwnd_ = view_hwnd;
+    } else {
+      file_drop_target_->Detach();
+      file_drop_target_->Release();
+      file_drop_target_ = nullptr;
+    }
+  }
 
   // Keep the window hidden until Flutter finishes presenting its first real
   // themed frame (notified via notifyFirstFrameReady). A 1.5s fallback timer
@@ -64,6 +76,15 @@ void FlutterWindow::RevealMainWindow(bool is_dark, COLORREF bg_color) {
 void FlutterWindow::OnDestroy() {
   if (GetHandle() != nullptr) {
     ::KillTimer(GetHandle(), kRevealFallbackTimerId);
+  }
+  if (file_drop_target_ != nullptr) {
+    file_drop_target_->Detach();
+    if (file_drop_hwnd_ != nullptr) {
+      ::RevokeDragDrop(file_drop_hwnd_);
+      file_drop_hwnd_ = nullptr;
+    }
+    file_drop_target_->Release();
+    file_drop_target_ = nullptr;
   }
   scrcpy_overlay_manager_.reset();
 
