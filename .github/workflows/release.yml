@@ -180,7 +180,7 @@ jobs:
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: fScrcpy-windows-${{ matrix.arch }}
+          name: fScrcpy-v${{ needs.resolve-version.outputs.version }}-windows-${{ matrix.arch }}
           path: |
             dist/fScrcpy-v*-windows-${{ matrix.arch }}-portable.zip
             dist/fScrcpy-v*-windows-${{ matrix.arch }}-setup.exe
@@ -239,7 +239,7 @@ jobs:
       - name: Upload macOS DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fScrcpy-macos-${{ matrix.arch }}
+          name: fScrcpy-v${{ needs.resolve-version.outputs.version }}-macos-${{ matrix.arch }}
           path: dist/fScrcpy-v*-macos-${{ matrix.arch }}.dmg
           if-no-files-found: error
 
