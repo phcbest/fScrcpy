@@ -92,7 +92,8 @@
   git push origin v1.0.0-beta.1
   ```
 - [ ] 在 GitHub Actions 确认 **Desktop Release Build** 流水线全绿通过：
-  - [ ] `Build Windows (x64)`：`fScrcpy-v<ver>-windows-x64-portable.zip` + `fScrcpy-v<ver>-windows-x64-setup.exe`（`x64compatible`，兼容 Windows 11 ARM64 Prism 运行）
+  - [ ] `Build Windows (x64)`：`fScrcpy-v<ver>-windows-x64-portable.zip` + `fScrcpy-v<ver>-windows-x64-setup.exe`
+  - [ ] `Build Windows (arm64)`：`fScrcpy-v<ver>-windows-arm64-portable.zip` + `fScrcpy-v<ver>-windows-arm64-setup.exe`（原生 WoA ARM64 应用）
   - [ ] `Build macOS (arm64)`：`fScrcpy-v<ver>-macos-arm64.dmg`
   - [ ] `Build macOS (x64)`：`fScrcpy-v<ver>-macos-x64.dmg`
   - [ ] `Publish GitHub Release`：自动附带 `SHA256SUMS.txt` 与 Release Notes
