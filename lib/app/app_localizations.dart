@@ -35,11 +35,11 @@ class AppStrings {
   String get notFound => isEn ? 'Not found' : '未找到';
   String get notReady => isEn ? 'Not ready' : '未就绪';
 
-  // Enum labels
+  // Enum labels (describe where the executable is located clearly)
   String binarySourceLabel(BinarySource source) => switch (source) {
         BinarySource.custom => isEn ? 'Custom Path' : '自定义路径',
-        BinarySource.managed => isEn ? 'Hot-Updated' : '在线热升级版',
-        BinarySource.bundled => isEn ? 'Bundled' : '内嵌标准版',
+        BinarySource.managed => isEn ? 'App Data Dir' : '应用数据目录',
+        BinarySource.bundled => isEn ? 'Built-in' : '应用内置目录',
         BinarySource.systemPath => isEn ? 'System PATH' : '系统 PATH',
         BinarySource.missing => isEn ? 'Missing' : '未配置',
       };
@@ -521,10 +521,10 @@ class AppStrings {
 
   // Settings Center: Runtime & Updates
   String get runtimeUpdateTitle =>
-      isEn ? 'scrcpy Online Hot-Update & Offline Import' : 'scrcpy 运行时在线热升级 / 离线导入';
+      isEn ? 'scrcpy Runtime Update & Offline Import' : 'scrcpy 内核更新 / 离线导入';
   String get runtimeUpdateDesc => isEn
-      ? 'Resolution order: Custom Path > Hot-Updated > Bundled Standard > System PATH. Updates extract into isolated version directories with smoke tests and instant rollback.'
-      : '优先级：自定义路径 > 在线热升级版 > 发版内嵌标准版 > 系统 PATH。升级采用独立版本目录解压与冒烟自检，支持秒级回滚。';
+      ? 'Lookup order: Custom Path > App Data Dir > Built-in > System PATH. Downloaded versions are isolated in the app data directory for safe rollback.'
+      : '查找优先级：自定义路径 > 应用数据目录 > 应用内置目录 > 系统 PATH。在线下载或离线导入的内核会存放在独立数据目录中，支持随时切换与回滚。';
   String get mirrorPrefixLabel =>
       isEn ? 'GitHub Mirror Prefix (optional)' : 'GitHub 镜像加速前缀（可选）';
   String get mirrorPrefixHint =>
@@ -546,13 +546,14 @@ class AppStrings {
   String get reinstallBtn => isEn ? 'Reinstall' : '重新安装';
   String get installedVersionsTitle =>
       isEn ? 'Installed Isolated Versions (Rollback Ready)' : '已安装的隔离版本（支持回滚）';
-  String get resetToBundledBtn => isEn ? 'Restore Bundled' : '恢复内嵌标准版';
-  String get resetToPathBtn => isEn ? 'Restore System PATH' : '恢复系统 PATH';
+  String get resetToBundledBtn => isEn ? 'Use Built-in' : '切换回内置目录';
+  String get resetToPathBtn => isEn ? 'Use System PATH' : '切换回系统 PATH';
   String usingBundledHint(String dir) => isEn
-      ? 'Currently using bundled standard runtime ($dir).'
-      : '当前使用随包内嵌标准版 ($dir)。';
-  String get noManagedVersionsHint =>
-      isEn ? 'No hot-updated runtime versions installed yet.' : '暂无通过升级模块安装的隔离版本。';
+      ? 'Currently using built-in runtime ($dir).'
+      : '当前使用应用内置目录 ($dir)。';
+  String get noManagedVersionsHint => isEn
+      ? 'No additional scrcpy versions downloaded to the app data directory yet.'
+      : '应用数据目录中暂未下载其他版本的 scrcpy 内核。';
   String get activeTag => isEn ? 'Active' : '当前激活';
   String get switchToVersionBtn => isEn ? 'Activate' : '切换此版本';
   String get originOffline => isEn ? 'Offline' : '离线导入';

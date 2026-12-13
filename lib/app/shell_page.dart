@@ -907,7 +907,7 @@ class _DeviceSidebarState extends State<_DeviceSidebar> {
               subtitle: Text(
                 env == null
                     ? s.detecting
-                    : 'scrcpy ${env.scrcpy.isAvailable ? "v${env.scrcpy.version} (${s.binarySourceLabel(env.scrcpy.source)})" : s.notInstalled}',
+                    : 'scrcpy ${env.scrcpy.isAvailable ? "v${env.scrcpy.version}" : s.notInstalled}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11),
@@ -2537,21 +2537,29 @@ class _BottomStatusBar extends StatelessWidget {
             Expanded(
               child: Align(
                 alignment: Alignment.centerRight,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(4),
-                  onTap: onOpenSettings,
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    child: Text(
-                      env == null
-                          ? s.detecting
-                          : 'adb: ${env.adb.version ?? s.notFound}   |   scrcpy: ${env.scrcpy.version ?? s.notInstalled} (${s.binarySourceLabel(env.scrcpy.source)})',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: colorScheme.onSurfaceVariant,
+                child: Tooltip(
+                  message: env == null
+                      ? s.detecting
+                      : 'adb (${s.binarySourceLabel(env.adb.source)}): ${env.adb.path ?? s.notFound}\n'
+                          'scrcpy (${s.binarySourceLabel(env.scrcpy.source)}): ${env.scrcpy.path ?? s.notInstalled}',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: onOpenSettings,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        env == null
+                            ? s.detecting
+                            : 'adb: ${env.adb.version ?? s.notFound}   |   scrcpy: ${env.scrcpy.version ?? s.notInstalled}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),

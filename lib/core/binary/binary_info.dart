@@ -8,8 +8,8 @@ enum BinarySource {
 
   String get label => switch (this) {
         BinarySource.custom => '自定义路径',
-        BinarySource.managed => '在线热升级版',
-        BinarySource.bundled => '内嵌标准版',
+        BinarySource.managed => '应用数据目录',
+        BinarySource.bundled => '应用内置目录',
         BinarySource.systemPath => '系统 PATH',
         BinarySource.missing => '未配置',
       };

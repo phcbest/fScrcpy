@@ -1533,8 +1533,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
         _SettingsGroupCard(
           title: s.isEn ? 'Executable Path Overrides' : '自定义可执行文件路径',
           description: s.isEn
-              ? 'Leave blank to use Managed Hot-Update -> Bundled Standard -> System PATH automatically.'
-              : '留空则自动按优先级使用：在线热升级版 > 内嵌标准版 > 系统 PATH。',
+              ? 'Leave blank to resolve automatically: App Data Dir -> Built-in -> System PATH.'
+              : '留空则自动按优先级查找：应用数据目录 > 应用内置目录 > 系统 PATH。',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

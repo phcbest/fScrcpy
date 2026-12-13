@@ -188,7 +188,7 @@ class RuntimeUpdaterNotifier extends Notifier<RuntimeUpdaterState> {
       state = state.copyWith(
         progress: const RuntimeUpdateProgress(
           stage: RuntimeUpdateStage.completed,
-          message: '已恢复使用内嵌标准版 / 系统 PATH 运行时',
+          message: '已切换回应用内置目录 / 系统 PATH 运行时',
         ),
         clearErrorMessage: true,
       );
