@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import '../app_version.dart';
 import '../binary/runtime_manager.dart';
+import '../network/system_proxy_http_client.dart';
 import 'app_update_models.dart';
 
 /// Install-free in-place application updater for `fScrcpy`.
@@ -492,6 +493,7 @@ try {
     Get-ChildItem -Path $backupDir -Force | ForEach-Object {
       Move-Item -Path $_.FullName -Destination (Join-Path $InstallDir $_.Name) -Force -ErrorAction SilentlyContinue
     }
+    Remove-Item -Path $backupDir -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
 
@@ -804,7 +806,9 @@ rm -rf "$WORK_DIR"
   }
 
   Future<String> _getString(String url) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    final client = await SystemProxyHttpClient.create(
+      connectionTimeout: const Duration(seconds: 15),
+    );
     try {
       final request = await client.getUrl(Uri.parse(url));
       request.headers.set(HttpHeaders.userAgentHeader, 'fScrcpy-AppUpdater');
@@ -831,7 +835,9 @@ rm -rf "$WORK_DIR"
     AppUpdateCancelToken? cancelToken,
     void Function(int received, int total)? onProgress,
   }) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    final client = await SystemProxyHttpClient.create(
+      connectionTimeout: const Duration(seconds: 20),
+    );
     IOSink? sink;
     try {
       final request = await client.getUrl(Uri.parse(url));

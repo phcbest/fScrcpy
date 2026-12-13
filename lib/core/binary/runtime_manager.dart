@@ -7,6 +7,7 @@ import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../network/system_proxy_http_client.dart';
 import '../storage/app_data_paths.dart';
 import 'binary_info.dart';
 import 'runtime_models.dart';
@@ -661,8 +662,9 @@ class RuntimeManager {
   }
 
   Future<String> _getString(String url) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
+    final client = await SystemProxyHttpClient.create(
+      connectionTimeout: const Duration(seconds: 15),
+    );
     try {
       final request = await client
           .getUrl(Uri.parse(url))
@@ -698,8 +700,9 @@ class RuntimeManager {
     RuntimeCancelToken? cancelToken,
     void Function(int received, int total)? onProgress,
   }) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
+    final client = await SystemProxyHttpClient.create(
+      connectionTimeout: const Duration(seconds: 20),
+    );
     IOSink? sink;
     try {
       final request = await client
