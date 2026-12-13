@@ -80,9 +80,12 @@ class AppSettings {
     this.crashTimeMachineForegroundOnly = true,
     this.mouseBindPreset = ScrcpyMouseBindPreset.standard,
     this.hasSeenMirrorGuide = false,
+    this.hasSeenFilesGuide = false,
     this.autoReconnectMirror = false,
     this.autoClearProxyOnExit = true,
     this.appsGridView = false,
+    this.filesGridView = false,
+    this.filesRailWidth = 64.0,
     this.shellSnippets = const [],
     this.recentDeepLinks = const [],
     this.deviceAliases = const {},
@@ -110,9 +113,12 @@ class AppSettings {
   final bool crashTimeMachineForegroundOnly;
   final ScrcpyMouseBindPreset mouseBindPreset;
   final bool hasSeenMirrorGuide;
+  final bool hasSeenFilesGuide;
   final bool autoReconnectMirror;
   final bool autoClearProxyOnExit;
   final bool appsGridView;
+  final bool filesGridView;
+  final double filesRailWidth;
   final List<ShellSnippet> shellSnippets;
   final List<String> recentDeepLinks;
   final Map<String, String> deviceAliases;
@@ -151,9 +157,12 @@ class AppSettings {
     bool? crashTimeMachineForegroundOnly,
     ScrcpyMouseBindPreset? mouseBindPreset,
     bool? hasSeenMirrorGuide,
+    bool? hasSeenFilesGuide,
     bool? autoReconnectMirror,
     bool? autoClearProxyOnExit,
     bool? appsGridView,
+    bool? filesGridView,
+    double? filesRailWidth,
     List<ShellSnippet>? shellSnippets,
     List<String>? recentDeepLinks,
     Map<String, String>? deviceAliases,
@@ -195,9 +204,12 @@ class AppSettings {
           crashTimeMachineForegroundOnly ?? this.crashTimeMachineForegroundOnly,
       mouseBindPreset: mouseBindPreset ?? this.mouseBindPreset,
       hasSeenMirrorGuide: hasSeenMirrorGuide ?? this.hasSeenMirrorGuide,
+      hasSeenFilesGuide: hasSeenFilesGuide ?? this.hasSeenFilesGuide,
       autoReconnectMirror: autoReconnectMirror ?? this.autoReconnectMirror,
       autoClearProxyOnExit: autoClearProxyOnExit ?? this.autoClearProxyOnExit,
       appsGridView: appsGridView ?? this.appsGridView,
+      filesGridView: filesGridView ?? this.filesGridView,
+      filesRailWidth: filesRailWidth ?? this.filesRailWidth,
       shellSnippets: shellSnippets ?? this.shellSnippets,
       recentDeepLinks: recentDeepLinks ?? this.recentDeepLinks,
       deviceAliases: deviceAliases ?? this.deviceAliases,
@@ -228,9 +240,12 @@ class AppSettings {
       'crashTimeMachineForegroundOnly': crashTimeMachineForegroundOnly,
       'mouseBindPreset': mouseBindPreset.id,
       'hasSeenMirrorGuide': hasSeenMirrorGuide,
+      'hasSeenFilesGuide': hasSeenFilesGuide,
       'autoReconnectMirror': autoReconnectMirror,
       'autoClearProxyOnExit': autoClearProxyOnExit,
       'appsGridView': appsGridView,
+      'filesGridView': filesGridView,
+      'filesRailWidth': filesRailWidth,
       'shellSnippets': shellSnippets.map((e) => e.toJson()).toList(),
       'recentDeepLinks': recentDeepLinks,
       'deviceAliases': deviceAliases,
@@ -358,11 +373,16 @@ class AppSettings {
       mouseBindPreset:
           ScrcpyMouseBindPreset.parse(json['mouseBindPreset']?.toString()),
       hasSeenMirrorGuide: json['hasSeenMirrorGuide'] == true,
+      hasSeenFilesGuide: json['hasSeenFilesGuide'] == true,
       autoReconnectMirror: json['autoReconnectMirror'] == true,
       autoClearProxyOnExit: json['autoClearProxyOnExit'] is bool
           ? json['autoClearProxyOnExit'] as bool
           : true,
       appsGridView: json['appsGridView'] == true,
+      filesGridView: json['filesGridView'] == true,
+      filesRailWidth: json['filesRailWidth'] is num
+          ? (json['filesRailWidth'] as num).toDouble().clamp(64.0, 240.0)
+          : 64.0,
       shellSnippets: List<ShellSnippet>.unmodifiable(snippets),
       recentDeepLinks: List<String>.unmodifiable(links),
       deviceAliases: Map<String, String>.unmodifiable(aliases),

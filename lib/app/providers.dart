@@ -120,6 +120,23 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     await ref.read(appSettingsStoreProvider).save(updated);
   }
 
+  Future<void> setFilesGridView(bool gridView) async {
+    final current = state.asData?.value ?? const AppSettings();
+    if (current.filesGridView == gridView) return;
+    final updated = current.copyWith(filesGridView: gridView);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setFilesRailWidth(double width) async {
+    final clamped = width.clamp(64.0, 240.0);
+    final current = state.asData?.value ?? const AppSettings();
+    if ((current.filesRailWidth - clamped).abs() < 0.5) return;
+    final updated = current.copyWith(filesRailWidth: clamped);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
   Future<void> saveShellSnippet(ShellSnippet snippet) async {
     final current = state.asData?.value ?? const AppSettings();
     final next = <ShellSnippet>[
@@ -283,6 +300,14 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     final current = state.value ?? const AppSettings();
     if (current.hasSeenMirrorGuide) return;
     final updated = current.copyWith(hasSeenMirrorGuide: true);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> markFilesGuideSeen() async {
+    final current = state.value ?? const AppSettings();
+    if (current.hasSeenFilesGuide) return;
+    final updated = current.copyWith(hasSeenFilesGuide: true);
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
   }
