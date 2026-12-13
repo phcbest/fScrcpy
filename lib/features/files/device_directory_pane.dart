@@ -380,6 +380,21 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
 
   List<AdbSyncEntry> _entries = const <AdbSyncEntry>[];
   bool _loading = false;
+  // Directory-switch loading feedback: stale list is frozen immediately and
+  // dimmed + progress card shown only if listing exceeds a short threshold
+  // (avoids flashing spinners on fast folders).
+  bool _switchingDir = false;
+  bool _slowLoading = false;
+  String? _listedDir;
+  int _loadedCount = 0;
+  int _lastProgressUiMs = 0;
+  Timer? _slowLoadingTimer;
+  static const Duration _slowLoadingDelay = Duration(milliseconds: 140);
+  final Map<String, double> _dirScrollOffsets = <String, double>{};
+  // Memoized filter/sort result (avoid O(n log n) re-sort on every rebuild).
+  List<AdbSyncEntry>? _filteredCache;
+  List<AdbSyncEntry>? _filteredCacheSource;
+  String? _filteredCacheKey;
   bool _showHidden = false;
   DeviceFileSortMode _sortMode = DeviceFileSortMode.name;
   bool _sortAscending = true;
@@ -456,6 +471,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
   void dispose() {
     _cancelMarquee();
     _highlightTimer?.cancel();
+    _slowLoadingTimer?.cancel();
     widget.controller._detach(_navigateTo);
     _pathFocusNode.removeListener(_onPathFocusChanged);
     _pathFocusNode.dispose();
@@ -566,8 +582,24 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
       _highlightTimer?.cancel();
       _highlightedPaths.clear();
     }
+    if (isDirSwitch && _scrollCtrl.hasClients) {
+      _dirScrollOffsets[_currentDir] = _scrollCtrl.offset;
+      if (_dirScrollOffsets.length > 64) {
+        _dirScrollOffsets.remove(_dirScrollOffsets.keys.first);
+      }
+    }
+    _slowLoadingTimer?.cancel();
+    _slowLoadingTimer = Timer(_slowLoadingDelay, () {
+      if (mounted && _loading && _currentDir == clean && !_slowLoading) {
+        setState(() => _slowLoading = true);
+      }
+    });
+    final wasSwitchingDir = _loading && _switchingDir;
     setState(() {
       _loading = true;
+      _switchingDir = isDirSwitch || wasSwitchingDir;
+      _slowLoading = false;
+      _loadedCount = 0;
       _error = null;
       _runAsPackage = null;
       _fallbackExternalPkg = null;
@@ -586,22 +618,26 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     _pushControllerSnapshot();
 
     try {
-      final list = await ref
-          .read(adbSyncClientProvider)
-          .listDirectory(widget.device.serial, clean);
+      final list = await ref.read(adbSyncClientProvider).listDirectory(
+        widget.device.serial,
+        clean,
+        onProgress: (count) => _onListProgress(clean, count),
+      );
       if (!mounted || _currentDir != clean) return;
       if (list.isEmpty && internalInfo != null) {
-        await _tryRunAsFallback(internalInfo, clean);
+        await _tryRunAsFallback(internalInfo, clean, isDirSwitch: isDirSwitch);
         return;
       }
+      if (isDirSwitch) _prepareScrollForNewDir(clean);
       setState(() => _entries = list);
       _pushControllerSnapshot();
     } catch (e) {
       if (internalInfo != null) {
-        await _tryRunAsFallback(internalInfo, clean);
+        await _tryRunAsFallback(internalInfo, clean, isDirSwitch: isDirSwitch);
         return;
       }
       if (!mounted || _currentDir != clean) return;
+      if (isDirSwitch) _prepareScrollForNewDir(clean);
       setState(() {
         _entries = const <AdbSyncEntry>[];
         _error = e.toString();
@@ -609,34 +645,84 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
       _pushControllerSnapshot();
     } finally {
       if (mounted && _currentDir == clean) {
-        setState(() => _loading = false);
+        _slowLoadingTimer?.cancel();
+        setState(() {
+          _loading = false;
+          _listedDir = clean;
+          _switchingDir = false;
+          _slowLoading = false;
+        });
       }
     }
   }
 
+  void _onListProgress(String dir, int count) {
+    if (!mounted || _currentDir != dir || !_loading) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (nowMs - _lastProgressUiMs < 100) return;
+    _lastProgressUiMs = nowMs;
+    if (!_slowLoading) {
+      // Keep count fresh without triggering rebuilds before the card shows.
+      _loadedCount = count;
+      return;
+    }
+    setState(() => _loadedCount = count);
+  }
+
+  /// Resets the list to the top (or restores the last remembered offset when
+  /// returning to a previously visited folder) right before new entries render,
+  /// so the new folder never inherits the old folder's scroll position.
+  void _prepareScrollForNewDir(String dir) {
+    if (!_scrollCtrl.hasClients) return;
+    final saved = _dirScrollOffsets[dir] ?? 0.0;
+    if (_scrollCtrl.offset != 0.0) _scrollCtrl.jumpTo(0.0);
+    if (saved <= 0.0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _currentDir != dir || !_scrollCtrl.hasClients) return;
+      final pos = _scrollCtrl.position;
+      _scrollCtrl.jumpTo(saved.clamp(pos.minScrollExtent, pos.maxScrollExtent));
+    });
+  }
+
+  /// Returns the filtered + sorted view of [_entries]. Memoized by source list
+  /// identity and filter/sort parameters, so hover/selection/progress rebuilds
+  /// of very large folders don't re-sort thousands of entries each frame.
   List<AdbSyncEntry> _computeFilteredSorted() {
     final query = _searchCtrl.text.trim().toLowerCase();
-    final filtered = _entries.where((e) {
-      if (!_showHidden && e.isHidden) return false;
-      if (query.isNotEmpty && !e.name.toLowerCase().contains(query)) {
-        return false;
-      }
-      return true;
-    }).toList();
+    final key = '$_showHidden|${_sortMode.index}|$_sortAscending|$query';
+    final cached = _filteredCache;
+    if (cached != null &&
+        identical(_filteredCacheSource, _entries) &&
+        _filteredCacheKey == key) {
+      return cached;
+    }
 
-    filtered.sort((a, b) {
-      final aDir = a.isDirectory || a.isSymlink;
-      final bDir = b.isDirectory || b.isSymlink;
-      if (aDir != bDir) return aDir ? -1 : 1;
+    final rows = <({AdbSyncEntry entry, String lower, bool isDir})>[];
+    for (final e in _entries) {
+      if (!_showHidden && e.isHidden) continue;
+      final lower = e.name.toLowerCase();
+      if (query.isNotEmpty && !lower.contains(query)) continue;
+      rows.add((entry: e, lower: lower, isDir: e.isDirectory || e.isSymlink));
+    }
+
+    rows.sort((a, b) {
+      if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
       final cmp = switch (_sortMode) {
-        DeviceFileSortMode.name =>
-          a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-        DeviceFileSortMode.size => a.size.compareTo(b.size),
-        DeviceFileSortMode.modified => a.modifiedAt.compareTo(b.modifiedAt),
+        DeviceFileSortMode.name => a.lower.compareTo(b.lower),
+        DeviceFileSortMode.size => a.entry.size.compareTo(b.entry.size),
+        DeviceFileSortMode.modified =>
+          a.entry.modifiedAt.compareTo(b.entry.modifiedAt),
       };
       return _sortAscending ? cmp : -cmp;
     });
-    return filtered;
+
+    final result = List<AdbSyncEntry>.unmodifiable(
+      rows.map((r) => r.entry),
+    );
+    _filteredCache = result;
+    _filteredCacheSource = _entries;
+    _filteredCacheKey = key;
+    return result;
   }
 
   Future<void> _refreshAndHighlight(Iterable<String> newlyAddedPaths) async {
@@ -789,10 +875,115 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     return true;
   }
 
+  static String _formatCount(int n) {
+    final raw = n.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < raw.length; i++) {
+      if (i > 0 && (raw.length - i) % 3 == 0) buf.write(',');
+      buf.write(raw[i]);
+    }
+    return buf.toString();
+  }
+
+  Widget _buildDirLoadingCard({
+    required AppStrings s,
+    required ColorScheme cs,
+  }) {
+    final name = _currentDir == '/' ? '/' : p.posix.basename(_currentDir);
+    final countText = _loadedCount > 0
+        ? (s.isEn
+            ? 'Read ${_formatCount(_loadedCount)} items...'
+            : '已读取 ${_formatCount(_loadedCount)} 项...')
+        : (s.isEn ? 'Reading folder contents...' : '正在读取目录内容...');
+    final showLargeHint = _loadedCount >= 1000;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.scale(scale: 0.96 + 0.04 * t, child: child),
+      ),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 300),
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.fromLTRB(16, 14, 18, 14),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: cs.outlineVariant.withValues(alpha: 0.5),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.14),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.4),
+            ),
+            const SizedBox(width: 14),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.isEn ? 'Opening "$name"' : '正在打开「$name」',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    countText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: cs.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (showLargeHint) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      s.isEn
+                          ? 'Large folder. You can go back or switch anytime.'
+                          : '文件较多，可随时返回或切换其它目录',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: cs.onSurfaceVariant.withValues(alpha: 0.75),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _tryRunAsFallback(
     ({String packageName, String relativePath}) internalInfo,
-    String clean,
-  ) async {
+    String clean, {
+    bool isDirSwitch = false,
+  }) async {
     try {
       final runAsList = await _listViaRunAs(
         internalInfo.packageName,
@@ -800,6 +991,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
         clean,
       );
       if (!mounted || _currentDir != clean) return;
+      if (isDirSwitch) _prepareScrollForNewDir(clean);
       setState(() {
         _entries = runAsList;
         _runAsPackage = internalInfo.packageName;
@@ -807,6 +999,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
       _pushControllerSnapshot();
     } catch (runAsErr) {
       if (!mounted || _currentDir != clean) return;
+      if (isDirSwitch) _prepareScrollForNewDir(clean);
       final s = AppStrings.of(context);
       final errText = runAsErr.toString();
       setState(() {
@@ -1595,27 +1788,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     final query = _searchCtrl.text.trim().toLowerCase();
-
-    final filtered = _entries.where((e) {
-      if (!_showHidden && e.isHidden) return false;
-      if (query.isNotEmpty && !e.name.toLowerCase().contains(query)) {
-        return false;
-      }
-      return true;
-    }).toList();
-
-    filtered.sort((a, b) {
-      final aDir = a.isDirectory || a.isSymlink;
-      final bDir = b.isDirectory || b.isSymlink;
-      if (aDir != bDir) return aDir ? -1 : 1;
-      final cmp = switch (_sortMode) {
-        DeviceFileSortMode.name =>
-          a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-        DeviceFileSortMode.size => a.size.compareTo(b.size),
-        DeviceFileSortMode.modified => a.modifiedAt.compareTo(b.modifiedAt),
-      };
-      return _sortAscending ? cmp : -cmp;
-    });
+    final filtered = _computeFilteredSorted();
 
     final selectedEntries = filtered
         .where((e) => _selectedPaths.contains(e.fullPath))
@@ -2381,11 +2554,28 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                   final incomingPayload = candidateData.isNotEmpty
                       ? candidateData.first
                       : null;
+                  // Stale list of the previous folder is frozen immediately
+                  // (no clicks into outdated items) and dimmed only once the
+                  // listing turns out to be slow, so fast folders never flash.
+                  final firstListingOfDir = _listedDir != _currentDir;
+                  final freezeStale = _loading && _switchingDir;
+                  final dimStale = freezeStale && _slowLoading;
+                  final showLoadingCard = _loading &&
+                      _slowLoading &&
+                      (_switchingDir || firstListingOfDir);
                   return Stack(
                     children: [
-                      _loading && _entries.isEmpty
-                          ? const Center(child: CircularProgressIndicator())
-                          : filtered.isEmpty
+                      IgnorePointer(
+                        ignoring: freezeStale,
+                        child: AnimatedOpacity(
+                          opacity: dimStale ? 0.3 : 1.0,
+                          duration: const Duration(milliseconds: 160),
+                          curve: Curves.easeOut,
+                          child: _loading &&
+                                  _entries.isEmpty &&
+                                  firstListingOfDir
+                              ? const SizedBox.expand()
+                              : filtered.isEmpty
                               ? Center(
                                   child: Padding(
                                     padding: const EdgeInsets.all(20),
@@ -2491,6 +2681,30 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                     ),
                                   ),
                                 ),
+                        ),
+                      ),
+                      // Indeterminate top progress strip (refresh or switch)
+                      if (_loading && _slowLoading)
+                        const Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: IgnorePointer(
+                            child: LinearProgressIndicator(
+                              minHeight: 2,
+                              backgroundColor: Colors.transparent,
+                            ),
+                          ),
+                        ),
+                      // Folder-opening progress card with live item counter
+                      if (showLoadingCard)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: Center(
+                              child: _buildDirLoadingCard(s: s, cs: cs),
+                            ),
+                          ),
+                        ),
                       // Dual-Zone Visual Overlay (IgnorePointer so single DragTarget never flickers)
                       if (incomingPayload != null)
                         Positioned.fill(

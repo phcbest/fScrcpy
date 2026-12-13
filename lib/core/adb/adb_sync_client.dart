@@ -168,10 +168,15 @@ class AdbSyncClient {
   }
 
   /// Lists directory entries (`LIST` -> `DENT*` -> `DONE`) on [serial].
+  ///
+  /// [onProgress] (optional) is invoked periodically with the number of
+  /// entries received so far, allowing callers to surface live feedback for
+  /// very large directories.
   Future<List<AdbSyncEntry>> listDirectory(
     String serial,
-    String remoteDir,
-  ) async {
+    String remoteDir, {
+    void Function(int receivedCount)? onProgress,
+  }) async {
     final normalizedDir = remoteDir.trim().isEmpty ? '/' : remoteDir.trim();
     final conn = await _openSyncConnection(serial);
     try {
@@ -224,7 +229,11 @@ class AdbSyncClient {
             modifiedAt: DateTime.fromMillisecondsSinceEpoch(mtimeSec * 1000),
           ),
         );
+        if (onProgress != null && (entries.length & 0x3F) == 0) {
+          onProgress(entries.length);
+        }
       }
+      onProgress?.call(entries.length);
       await _sendQuitQuietly(conn);
       return entries;
     } finally {
