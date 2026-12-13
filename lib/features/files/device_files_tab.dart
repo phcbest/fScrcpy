@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +11,10 @@ import '../../app/app_localizations.dart';
 import '../../app/app_typography.dart';
 import '../../app/providers.dart';
 import '../../core/adb/adb_sync_client.dart';
+import '../../core/adb/device_shortcuts_service.dart';
+import '../../core/adb/dropped_transfer_classifier.dart';
 import '../../core/adb/models/adb_device.dart';
+import '../../core/platform/desktop_file_drop_service.dart';
 
 enum _FileSortMode { name, size, modified }
 
@@ -21,25 +25,41 @@ class DeviceFilesTab extends ConsumerStatefulWidget {
   const DeviceFilesTab({
     super.key,
     required this.device,
+    this.fileDropService,
+    this.requestedDirectory,
+    this.navigationRequestId = 0,
+    this.isActiveTab = true,
   });
 
   final ManagedDevice device;
+  final DesktopFileDropService? fileDropService;
+  final String? requestedDirectory;
+  final int navigationRequestId;
+  final bool isActiveTab;
 
   @override
   ConsumerState<DeviceFilesTab> createState() => _DeviceFilesTabState();
 }
 
-class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
+class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
+    with AutomaticKeepAliveClientMixin<DeviceFilesTab> {
   final TextEditingController _pathCtrl =
       TextEditingController(text: '/sdcard');
   final TextEditingController _searchCtrl = TextEditingController();
+
+  @override
+  bool get wantKeepAlive => true;
 
   String _currentDir = '/sdcard';
   List<AdbSyncEntry> _entries = const <AdbSyncEntry>[];
   bool _loading = false;
   bool _showHidden = false;
+  bool _isDragHovering = false;
+  TransferHoverSummary? _hoverSummary;
   _FileSortMode _sortMode = _FileSortMode.name;
   String? _error;
+  String? _runAsPackage;
+  String? _fallbackExternalPkg;
 
   // Active transfer state
   String? _transferLabel;
@@ -59,7 +79,10 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
   @override
   void initState() {
     super.initState();
-    unawaited(_navigateTo('/sdcard'));
+    final initialDir = (widget.requestedDirectory?.trim().isNotEmpty ?? false)
+        ? widget.requestedDirectory!.trim()
+        : '/sdcard';
+    unawaited(_navigateTo(initialDir));
   }
 
   @override
@@ -67,7 +90,13 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.device.serial != widget.device.serial) {
       _cancelToken?.cancel();
-      unawaited(_navigateTo('/sdcard'));
+      final target = (widget.requestedDirectory?.trim().isNotEmpty ?? false)
+          ? widget.requestedDirectory!.trim()
+          : '/sdcard';
+      unawaited(_navigateTo(target));
+    } else if (widget.navigationRequestId != oldWidget.navigationRequestId &&
+        (widget.requestedDirectory?.trim().isNotEmpty ?? false)) {
+      unawaited(_navigateTo(widget.requestedDirectory!.trim()));
     }
   }
 
@@ -79,12 +108,86 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
     super.dispose();
   }
 
+  static ({String packageName, String relativePath})? _parseInternalAppDataPath(
+    String remotePath,
+  ) {
+    final normalized = remotePath.replaceAll(RegExp(r'/+'), '/');
+    final match = RegExp(r'^/data/(?:data|user/0)/([^/]+)(?:/(.*))?$')
+        .firstMatch(normalized);
+    if (match == null) return null;
+    final pkg = match.group(1)!.trim();
+    if (pkg.isEmpty) return null;
+    final rel = (match.group(2) ?? '').trim();
+    return (packageName: pkg, relativePath: rel.isEmpty ? '.' : rel);
+  }
+
+  Future<List<AdbSyncEntry>> _listViaRunAs(
+    String packageName,
+    String relativePath,
+    String fullDir,
+  ) async {
+    final adb = ref.read(adbSocketClientProvider);
+    final qPkg = DeviceShortcutsService.shellSingleQuote(packageName);
+    final qRel = DeviceShortcutsService.shellSingleQuote(relativePath);
+    final raw = await adb.shell(
+      widget.device.serial,
+      'run-as $qPkg ls -la $qRel 2>&1',
+      timeout: const Duration(seconds: 10),
+    );
+    final trimmed = raw.trim();
+    if (trimmed.contains('is not debuggable') ||
+        trimmed.contains('unknown package') ||
+        trimmed.contains('Permission denied') ||
+        trimmed.contains('No such file or directory')) {
+      throw StateError(trimmed);
+    }
+
+    final entries = <AdbSyncEntry>[];
+    final lineRe = RegExp(
+      r'^([dl\-cbps])([rwxstST\-]{9})\+?\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s+(.+)$',
+    );
+    for (final rawLine in raw.split(RegExp(r'\r?\n'))) {
+      final line = rawLine.trim();
+      if (line.isEmpty || line.startsWith('total ')) continue;
+      final m = lineRe.firstMatch(line);
+      if (m == null) continue;
+      final typeChar = m.group(1)!;
+      final size = int.tryParse(m.group(3)!) ?? 0;
+      final dateStr = '${m.group(4)!} ${m.group(5)!}';
+      var name = m.group(6)!.trim();
+      if (typeChar == 'l' && name.contains(' -> ')) {
+        name = name.split(' -> ').first.trim();
+      }
+      if (name == '.' || name == '..' || name.isEmpty) continue;
+      final mode = switch (typeChar) {
+        'd' => 0x41ED, // S_IFDIR | 0755
+        'l' => 0xA1FF, // S_IFLNK | 0777
+        _ => 0x81A4, // S_IFREG | 0644
+      };
+      final dt = DateTime.tryParse(dateStr) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      entries.add(
+        AdbSyncEntry(
+          name: name,
+          fullPath: AdbSyncClient.joinRemotePath(fullDir, name),
+          mode: mode,
+          size: size,
+          modifiedAt: dt,
+        ),
+      );
+    }
+    return entries;
+  }
+
   Future<void> _navigateTo(String remoteDir) async {
     if (!widget.device.state.isReady) return;
     final clean = remoteDir.trim().isEmpty ? '/' : remoteDir.trim();
+    final internalInfo = _parseInternalAppDataPath(clean);
     setState(() {
       _loading = true;
       _error = null;
+      _runAsPackage = null;
+      _fallbackExternalPkg = null;
       _currentDir = clean;
       _pathCtrl.text = clean;
     });
@@ -93,10 +196,70 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
           .read(adbSyncClientProvider)
           .listDirectory(widget.device.serial, clean);
       if (!mounted) return;
+      if (list.isEmpty && internalInfo != null) {
+        // Non-root devices often return an empty sync LIST on /data/data/<pkg>;
+        // try `run-as` transparently for debuggable builds.
+        try {
+          final runAsList = await _listViaRunAs(
+            internalInfo.packageName,
+            internalInfo.relativePath,
+            clean,
+          );
+          if (!mounted) return;
+          setState(() {
+            _entries = runAsList;
+            _runAsPackage = internalInfo.packageName;
+          });
+          return;
+        } catch (runAsErr) {
+          if (!mounted) return;
+          final s = AppStrings.of(context);
+          final errText = runAsErr.toString();
+          setState(() {
+            _entries = const <AdbSyncEntry>[];
+            _fallbackExternalPkg = internalInfo.packageName;
+            _error = errText.contains('is not debuggable')
+                ? (s.isEn
+                    ? 'Android blocks internal storage ($clean) for release apps on non-rooted devices. Only Debug builds (run-as) or rooted devices can inspect /data/data.'
+                    : '非 Root 设备的正式版应用受 Android 沙盒保护，无法直接访问内部目录 $clean（仅 Debug 包支持 run-as 或需 Root 设备）。')
+                : errText;
+          });
+          return;
+        }
+      }
       setState(() {
         _entries = list;
       });
     } catch (e) {
+      if (internalInfo != null) {
+        try {
+          final runAsList = await _listViaRunAs(
+            internalInfo.packageName,
+            internalInfo.relativePath,
+            clean,
+          );
+          if (!mounted) return;
+          setState(() {
+            _entries = runAsList;
+            _runAsPackage = internalInfo.packageName;
+          });
+          return;
+        } catch (runAsErr) {
+          if (!mounted) return;
+          final s = AppStrings.of(context);
+          final errText = runAsErr.toString();
+          setState(() {
+            _entries = const <AdbSyncEntry>[];
+            _fallbackExternalPkg = internalInfo.packageName;
+            _error = errText.contains('is not debuggable')
+                ? (s.isEn
+                    ? 'Android blocks internal storage ($clean) for release apps on non-rooted devices. Only Debug builds (run-as) or rooted devices can inspect /data/data.'
+                    : '非 Root 设备的正式版应用受 Android 沙盒保护，无法直接访问内部目录 $clean（仅 Debug 包支持 run-as 或需 Root 设备）。')
+                : errText;
+          });
+          return;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _entries = const <AdbSyncEntry>[];
@@ -108,29 +271,82 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
   }
 
   Future<void> _uploadFiles() async {
-    final s = AppStrings.of(context);
     if (_cancelToken != null) return;
     final files = await openFiles();
     if (files.isEmpty || !mounted) return;
+    await _uploadLocalPaths(files.map((f) => f.path).toList(growable: false));
+  }
+
+  void _onDragStateChanged(bool hovering, List<String> previewPaths) {
+    if (!mounted) return;
+    setState(() {
+      _isDragHovering = hovering;
+      _hoverSummary = hovering
+          ? DroppedTransferClassifier.inspectHoverPaths(previewPaths)
+          : null;
+    });
+  }
+
+  Future<void> _handleDroppedPaths(List<String> rawPaths) async {
+    final s = AppStrings.of(context);
+    if (!widget.device.state.isReady) return;
+    if (_cancelToken != null) {
+      _showSnack(
+        s.isEn
+            ? 'A file transfer is already in progress. Please wait.'
+            : '当前正在传输文件，请等待当前传输完成后再拖入。',
+      );
+      return;
+    }
+
+    final resolved =
+        await DroppedTransferClassifier.resolveForFileUpload(rawPaths);
+    if (!mounted) return;
+
+    if (resolved.filePaths.isEmpty) {
+      _showSnack(
+        s.isEn
+            ? 'Folder upload is not supported directly yet. Please drop files.'
+            : '暂不支持直接拖拽文件夹上传，请拖入文件。',
+      );
+      return;
+    }
+
+    await _uploadLocalPaths(
+      resolved.filePaths,
+      skippedDirs: resolved.skippedDirectories.length,
+    );
+  }
+
+  Future<void> _uploadLocalPaths(
+    List<String> localPaths, {
+    int skippedDirs = 0,
+  }) async {
+    final s = AppStrings.of(context);
+    if (_cancelToken != null || localPaths.isEmpty) return;
 
     final token = AdbSyncCancelToken();
     _cancelToken = token;
     var uploadedCount = 0;
 
     try {
-      for (final file in files) {
+      for (var i = 0; i < localPaths.length; i++) {
         if (token.isCancelled) break;
-        final name = p.basename(file.path);
+        final localPath = localPaths[i];
+        final name = p.basename(localPath);
         final remotePath = AdbSyncClient.joinRemotePath(_currentDir, name);
         setState(() {
-          _transferLabel =
-              s.isEn ? 'Uploading $name...' : '正在上传 $name...';
+          _transferLabel = localPaths.length > 1
+              ? (s.isEn
+                  ? 'Uploading (${i + 1}/${localPaths.length}) $name...'
+                  : '正在上传 (${i + 1}/${localPaths.length}) $name...')
+              : (s.isEn ? 'Uploading $name...' : '正在上传 $name...');
           _transferredBytes = 0;
           _totalBytes = 0;
         });
         await ref.read(adbSyncClientProvider).pushFile(
               serial: widget.device.serial,
-              localPath: file.path,
+              localPath: localPath,
               remotePath: remotePath,
               cancelToken: token,
               onProgress: (rx, total) {
@@ -145,10 +361,15 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
       }
       if (!mounted) return;
       if (uploadedCount > 0) {
+        final skippedNote = skippedDirs > 0
+            ? (s.isEn
+                ? ' (skipped $skippedDirs folder(s))'
+                : '（已跳过 $skippedDirs 个文件夹）')
+            : '';
         _showSnack(
           s.isEn
-              ? 'Uploaded $uploadedCount file(s) to $_currentDir'
-              : '已上传 $uploadedCount 个文件到 $_currentDir',
+              ? 'Uploaded $uploadedCount file(s) to $_currentDir$skippedNote'
+              : '已上传 $uploadedCount 个文件到 $_currentDir$skippedNote',
         );
         await _navigateTo(_currentDir);
       }
@@ -188,19 +409,36 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
     });
 
     try {
-      final bytes = await ref.read(adbSyncClientProvider).pullFile(
-            serial: widget.device.serial,
-            remotePath: entry.fullPath,
-            localPath: loc.path,
-            cancelToken: token,
-            onProgress: (rx, total) {
-              if (!mounted) return;
-              setState(() {
-                _transferredBytes = rx;
-                _totalBytes = total > 0 ? total : entry.size;
-              });
-            },
-          );
+      final int bytes;
+      final internalInfo =
+          _runAsPackage != null ? _parseInternalAppDataPath(entry.fullPath) : null;
+      if (internalInfo != null) {
+        final qPkg =
+            DeviceShortcutsService.shellSingleQuote(internalInfo.packageName);
+        final qRel =
+            DeviceShortcutsService.shellSingleQuote(internalInfo.relativePath);
+        final raw = await ref.read(adbSocketClientProvider).execRaw(
+              widget.device.serial,
+              'run-as $qPkg cat $qRel',
+              timeout: const Duration(minutes: 2),
+            );
+        await File(loc.path).writeAsBytes(raw, flush: true);
+        bytes = raw.length;
+      } else {
+        bytes = await ref.read(adbSyncClientProvider).pullFile(
+              serial: widget.device.serial,
+              remotePath: entry.fullPath,
+              localPath: loc.path,
+              cancelToken: token,
+              onProgress: (rx, total) {
+                if (!mounted) return;
+                setState(() {
+                  _transferredBytes = rx;
+                  _totalBytes = total > 0 ? total : entry.size;
+                });
+              },
+            );
+      }
       if (!mounted) return;
       _showSnack(
         s.isEn
@@ -380,6 +618,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     if (!widget.device.state.isReady) {
@@ -418,64 +657,78 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
         ? (_transferredBytes / _totalBytes).clamp(0.0, 1.0)
         : null;
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return DesktopFileDropZone(
+      service: widget.fileDropService,
+      enabled: widget.device.state.isReady && widget.isActiveTab,
+      onDragStateChanged: _onDragStateChanged,
+      onFilesDropped: (paths) => unawaited(_handleDroppedPaths(paths)),
+      child: Stack(
+        children: [
+          Column(
             children: [
-              // Quick bookmarks
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final bm in _bookmarks)
-                    ChoiceChip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(
-                        bm.label,
-                        style: AppTypography.mono(context, fontSize: 11.5),
-                      ),
-                      selected: _currentDir == bm.path,
-                      onSelected: (_) => _navigateTo(bm.path),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              // Path & main actions row
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: s.isEn ? 'Parent Directory' : '上级目录',
-                    onPressed: _currentDir == '/'
-                        ? null
-                        : () => _navigateTo(
-                              AdbSyncClient.parentRemotePath(_currentDir),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Quick bookmarks
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final bm in _bookmarks)
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              bm.label,
+                              style: AppTypography.mono(context, fontSize: 11.5),
                             ),
-                    icon: const Icon(Icons.arrow_upward_rounded, size: 19),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _pathCtrl,
-                      style: AppTypography.mono(context, fontSize: 12.5),
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(
-                          Icons.folder_open_rounded,
-                          size: 17,
-                        ),
-                        border: const OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      onSubmitted: _navigateTo,
+                            selected: _currentDir == bm.path,
+                            onSelected: (_) => _navigateTo(bm.path),
+                          ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    onPressed: _cancelToken != null ? null : _uploadFiles,
-                    icon: const Icon(Icons.upload_file_rounded, size: 17),
-                    label: Text(s.isEn ? 'Upload' : '上传文件'),
-                  ),
+                    const SizedBox(height: 10),
+                    // Path & main actions row
+                    Row(
+                      children: [
+                        IconButton(
+                          tooltip: s.isEn ? 'Parent Directory' : '上级目录',
+                          onPressed: _currentDir == '/'
+                              ? null
+                              : () => _navigateTo(
+                                    AdbSyncClient.parentRemotePath(_currentDir),
+                                  ),
+                          icon: const Icon(Icons.arrow_upward_rounded, size: 19),
+                        ),
+                        Expanded(
+                          child: TextField(
+                            controller: _pathCtrl,
+                            style: AppTypography.mono(context, fontSize: 12.5),
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(
+                                Icons.folder_open_rounded,
+                                size: 17,
+                              ),
+                              border: const OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            onSubmitted: _navigateTo,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Tooltip(
+                          message: s.isEn
+                              ? 'Pick or drag & drop files here to upload to $_currentDir'
+                              : '点击选择或直接拖拽文件到此页面上传至 $_currentDir',
+                          child: FilledButton.icon(
+                            onPressed:
+                                _cancelToken != null ? null : _uploadFiles,
+                            icon:
+                                const Icon(Icons.upload_file_rounded, size: 17),
+                            label: Text(s.isEn ? 'Upload' : '上传文件'),
+                          ),
+                        ),
                   const SizedBox(width: 6),
                   OutlinedButton.icon(
                     onPressed: _promptNewFolder,
@@ -494,32 +747,86 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
               // Filter & sort row
               Row(
                 children: [
-                  SizedBox(
-                    width: 240,
-                    child: TextField(
-                      controller: _searchCtrl,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.search_rounded, size: 16),
-                        hintText: s.isEn
-                            ? 'Filter (${filtered.length})...'
-                            : '过滤当前目录（${filtered.length}）...',
-                        border: const OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      onChanged: (_) => setState(() {}),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: 120,
+                              maxWidth: 240,
+                            ),
+                            child: TextField(
+                              controller: _searchCtrl,
+                              decoration: InputDecoration(
+                                prefixIcon:
+                                    const Icon(Icons.search_rounded, size: 16),
+                                hintText: s.isEn
+                                    ? 'Filter (${filtered.length})...'
+                                    : '过滤当前目录（${filtered.length}）...',
+                                border: const OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        FilterChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(
+                            s.isEn ? 'Hidden files' : '显示隐藏文件',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          selected: _showHidden,
+                          onSelected: (v) => setState(() => _showHidden = v),
+                        ),
+                        if (_runAsPackage != null) ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Tooltip(
+                              message: 'run-as $_runAsPackage',
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.bug_report_outlined,
+                                      size: 13,
+                                      color: colorScheme.onSecondaryContainer,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        'run-as $_runAsPackage',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.mono(
+                                          context,
+                                          fontSize: 11,
+                                          color:
+                                              colorScheme.onSecondaryContainer,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   const SizedBox(width: 10),
-                  FilterChip(
-                    visualDensity: VisualDensity.compact,
-                    label: Text(
-                      s.isEn ? 'Hidden files' : '显示隐藏文件',
-                      style: const TextStyle(fontSize: 11.5),
-                    ),
-                    selected: _showHidden,
-                    onSelected: (v) => setState(() => _showHidden = v),
-                  ),
-                  const Spacer(),
                   SegmentedButton<_FileSortMode>(
                     style: const ButtonStyle(
                       visualDensity: VisualDensity.compact,
@@ -592,9 +899,30 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
               ],
               if (_error != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _error!,
-                  style: TextStyle(fontSize: 12, color: colorScheme.error),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _error!,
+                        style: TextStyle(fontSize: 12, color: colorScheme.error),
+                      ),
+                    ),
+                    if (_fallbackExternalPkg != null) ...[
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _navigateTo(
+                          '/sdcard/Android/data/$_fallbackExternalPkg',
+                        ),
+                        icon: const Icon(Icons.sd_storage_outlined, size: 15),
+                        label: Text(
+                          s.isEn ? 'Open External Dir' : '查看外部目录',
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ],
@@ -732,8 +1060,160 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab> {
                         );
                       },
                     ),
+              ),
+            ],
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 140),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                child: _isDragHovering
+                    ? _FilesDragOverlay(
+                        key: const ValueKey('files-drag-overlay'),
+                        targetDir: _currentDir,
+                        summary: _hoverSummary,
+                        isTransferring: _cancelToken != null,
+                      )
+                    : const SizedBox.shrink(
+                        key: ValueKey('files-drag-empty'),
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilesDragOverlay extends StatelessWidget {
+  const _FilesDragOverlay({
+    super.key,
+    required this.targetDir,
+    required this.summary,
+    required this.isTransferring,
+  });
+
+  final String targetDir;
+  final TransferHoverSummary? summary;
+  final bool isTransferring;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final canAccept = !isTransferring && (summary?.canAcceptForFilesTab ?? true);
+
+    final Color accent;
+    final IconData icon;
+    final String title;
+    final String subtitle;
+
+    if (isTransferring) {
+      accent = cs.tertiary;
+      icon = Icons.hourglass_top_rounded;
+      title = s.isEn ? 'Transfer in progress' : '正在传输文件，请稍候';
+      subtitle = s.isEn
+          ? 'Please wait until the current upload or download finishes.'
+          : '请等待当前传输完成后再拖入新的文件。';
+    } else if (!canAccept) {
+      accent = cs.error;
+      icon = Icons.folder_off_outlined;
+      title = s.isEn ? 'Folders are not supported directly' : '暂不支持直接拖入文件夹';
+      subtitle = s.isEn
+          ? 'Please drop one or more files to upload into $targetDir.'
+          : '请拖入单个或多个文件，将高速上传到 $targetDir。';
+    } else {
+      accent = cs.primary;
+      icon = Icons.cloud_upload_outlined;
+      final sum = summary;
+      if (sum == null || sum.isUnknownBeforeDrop) {
+        title = s.isEn ? 'Drop files to upload' : '松手上传文件到当前目录';
+        subtitle = s.isEn
+            ? 'Destination: $targetDir (via pure ADB sync)'
+            : '目标目录：$targetDir（纯 ADB sync 高速通道）';
+      } else if (sum.totalFiles == 1) {
+        final name = sum.firstRegularFileName ?? sum.firstApkName ?? '';
+        title = s.isEn ? 'Drop to upload $name' : '松手上传 $name';
+        subtitle = s.isEn
+            ? 'Destination: $targetDir'
+            : '目标目录：$targetDir';
+      } else {
+        title = s.isEn
+            ? 'Drop to upload ${sum.totalFiles} files'
+            : '松手上传 ${sum.totalFiles} 个文件';
+        subtitle = sum.directoryCount > 0
+            ? (s.isEn
+                ? 'Destination: $targetDir (${sum.directoryCount} folder(s) will be skipped)'
+                : '目标目录：$targetDir（将自动跳过 ${sum.directoryCount} 个文件夹）')
+            : (s.isEn
+                ? 'Destination: $targetDir'
+                : '目标目录：$targetDir');
+      }
+    }
+
+    return Container(
+      margin: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cs.surface.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent, width: 2),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 22),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHigh.withValues(alpha: 0.96),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: accent.withValues(alpha: 0.45)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.14),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, size: 28, color: accent),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  subtitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ],
+      ),
     );
   }
 }
