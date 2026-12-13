@@ -61,6 +61,9 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
   $OutputDir = Join-Path $repoRoot "dist"
 }
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
+# Always resolve OutputDir to an absolute path because Inno Setup resolves
+# relative OutputDir values relative to the .iss script directory.
+$OutputDir = (Resolve-Path -Path $OutputDir).Path
 
 # Verify executable and embedded scrcpy + adb runtime
 $appExe = Join-Path $BuildDir "fscrcpy.exe"
@@ -184,6 +187,9 @@ try {
       throw "ISCC.exe failed with exit code $LASTEXITCODE"
     }
     $setupExePath = Join-Path $OutputDir "$setupBaseName.exe"
+    if (-not (Test-Path $setupExePath)) {
+      throw "Expected Windows EXE Installer was not generated at: $setupExePath"
+    }
     Write-Host "Created Windows EXE Installer: $setupExePath"
   }
 } finally {
