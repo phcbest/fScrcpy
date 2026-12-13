@@ -124,6 +124,14 @@ class DeviceRegistryNotifier extends Notifier<DeviceRegistryState> {
       }
     });
 
+    // Restart tracker immediately when user changes ADB Server host or port.
+    ref.listen(configuredAdbEndpointProvider, (previous, next) {
+      if (previous != next) {
+        ref.read(adbSocketClientProvider).resetEndpointFallback();
+        _startTracking();
+      }
+    });
+
     Future<void>.microtask(_startTracking);
     return const DeviceRegistryState();
   }

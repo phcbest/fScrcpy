@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/adb/adb_server_endpoint.dart';
 import '../core/adb/adb_socket_client.dart';
 import '../core/adb/models/adb_device.dart';
 import '../core/binary/binary_info.dart';
 import '../core/scrcpy/mirror_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
+import '../core/update/app_update_models.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/devices/wireless_connect_dialog.dart';
 import '../features/mirroring/crash_time_machine_notifier.dart';
@@ -17,6 +19,7 @@ import '../features/mirroring/mirror_config_panel.dart';
 import '../features/mirroring/mirror_console_panel.dart';
 import '../features/mirroring/mirror_session_notifier.dart';
 import '../features/mirroring/mirror_shortcuts_guide_dialog.dart';
+import '../features/settings/app_update_notifier.dart';
 import '../features/settings/settings_center_page.dart';
 import 'app_localizations.dart';
 import 'app_typography.dart';
@@ -246,6 +249,8 @@ class _ShellPageState extends ConsumerState<ShellPage>
       }
     });
 
+    final activeEndpoint = ref.watch(activeAdbEndpointProvider);
+    final appUpdate = ref.watch(appUpdateProvider);
     final activeSerials = <String>{
       for (final s in sessionsMap.values)
         if (s.isActive) s.deviceSerial,
@@ -269,6 +274,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
                 _DeviceSidebar(
                   registry: registry,
                   env: envAsync.value,
+                  adbEndpoint: activeEndpoint,
                   activeMirrorSerials: activeSerials,
                   settingsSelected: _showSettingsCenter,
                   onSelectDevice: (serial) {
@@ -303,6 +309,24 @@ class _ShellPageState extends ConsumerState<ShellPage>
 
                       return Column(
                         children: [
+                          if (appUpdate.shouldShowBanner)
+                            _AppUpdateBanner(
+                              updateState: appUpdate,
+                              onDownload: () => ref
+                                  .read(appUpdateProvider.notifier)
+                                  .downloadAndStageUpdate(),
+                              onApply: () => ref
+                                  .read(appUpdateProvider.notifier)
+                                  .applyStagedUpdateAndRestart(),
+                              onCancel: () => ref
+                                  .read(appUpdateProvider.notifier)
+                                  .cancelDownload(),
+                              onOpenDetails: () =>
+                                  _openSettings(SettingsSection.general),
+                              onDismiss: () => ref
+                                  .read(appUpdateProvider.notifier)
+                                  .dismissBanner(),
+                            ),
                           Expanded(
                             child: _showSettingsCenter
                                 ? SettingsCenterPage(
@@ -454,10 +478,12 @@ class _ShellPageState extends ConsumerState<ShellPage>
           _BottomStatusBar(
             registry: registry,
             envAsync: envAsync,
+            adbEndpoint: activeEndpoint,
             sessions: sessionsMap.values.toList(growable: false),
             timeMachine: timeMachine,
             consoleExpanded: _consoleExpanded,
             onOpenSettings: () => _openSettings(SettingsSection.runtime),
+            onOpenAdbServerSettings: () => _openSettings(SettingsSection.paths),
             onToggleConsole: _toggleConsole,
             onTileWindows: () => unawaited(
               ref.read(mirrorSessionsProvider.notifier).tileActiveWindows(),
@@ -519,6 +545,7 @@ class _DeviceSidebar extends StatefulWidget {
   const _DeviceSidebar({
     required this.registry,
     required this.env,
+    required this.adbEndpoint,
     required this.activeMirrorSerials,
     required this.settingsSelected,
     required this.onSelectDevice,
@@ -532,6 +559,7 @@ class _DeviceSidebar extends StatefulWidget {
 
   final DeviceRegistryState registry;
   final EnvironmentStatus? env;
+  final AdbServerEndpoint adbEndpoint;
   final Set<String> activeMirrorSerials;
   final bool settingsSelected;
   final ValueChanged<String> onSelectDevice;
@@ -724,7 +752,7 @@ class _DeviceSidebarState extends State<_DeviceSidebar> {
                   const Spacer(),
                   Tooltip(
                     message: trackerConnected
-                        ? s.adbBadgeConnectedTip
+                        ? s.adbBadgeConnectedTipAt(widget.adbEndpoint.address)
                         : (registry.errorMessage ?? s.adbBadgeConnectingTip),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(999),
@@ -2182,14 +2210,172 @@ class _PlannedFeatureTab extends StatelessWidget {
   }
 }
 
+class _AppUpdateBanner extends StatelessWidget {
+  const _AppUpdateBanner({
+    required this.updateState,
+    required this.onDownload,
+    required this.onApply,
+    required this.onCancel,
+    required this.onOpenDetails,
+    required this.onDismiss,
+  });
+
+  final AppUpdateState updateState;
+  final VoidCallback onDownload;
+  final VoidCallback onApply;
+  final VoidCallback onCancel;
+  final VoidCallback onOpenDetails;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final release = updateState.availableRelease;
+    final staged = updateState.stagedUpdate;
+    final progress = updateState.progress;
+    if (release == null) return const SizedBox.shrink();
+
+    final pct = progress.fraction != null
+        ? '${(progress.fraction! * 100).toStringAsFixed(0)}%'
+        : '';
+
+    final statusText = switch (progress.stage) {
+      AppUpdateStage.downloading => s.isEn
+          ? 'Downloading fScrcpy v${release.version}... $pct'
+          : '正在后台下载 fScrcpy v${release.version}... $pct',
+      AppUpdateStage.verifying => s.isEn
+          ? 'Verifying SHA-256 for v${release.version}...'
+          : '正在校验 v${release.version} SHA-256 完整性...',
+      AppUpdateStage.staging => s.isEn
+          ? 'Staging install-free update v${release.version}...'
+          : '正在解压暂存 v${release.version} 免安装包...',
+      AppUpdateStage.readyToApply => s.isEn
+          ? 'fScrcpy v${release.version} is ready — restart to swap in-place.'
+          : 'fScrcpy v${release.version} 已就绪，点击即可免安装原地更新并重启。',
+      AppUpdateStage.applying => s.isEn
+          ? 'Restarting to apply v${release.version}...'
+          : '正在重启并替换至 v${release.version}...',
+      _ => s.isEn
+          ? 'fScrcpy v${release.version}${release.isPrerelease ? " (Beta)" : ""} is available (install-free update).'
+          : '发现新版本 fScrcpy v${release.version}${release.isPrerelease ? "（预览版）" : ""}（支持免安装原地更新）',
+    };
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: colorScheme.primaryContainer.withValues(alpha: 0.45),
+        border: Border(
+          bottom: BorderSide(color: colorScheme.primary.withValues(alpha: 0.3)),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            updateState.isReadyToApply
+                ? Icons.restart_alt_rounded
+                : Icons.system_update_rounded,
+            size: 16,
+            color: colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  statusText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                if (updateState.isBusy) ...[
+                  const SizedBox(height: 4),
+                  LinearProgressIndicator(
+                    minHeight: 2.5,
+                    value: progress.fraction,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          if (progress.stage == AppUpdateStage.downloading)
+            TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: onCancel,
+              child: Text(s.cancelDownloadBtn, style: const TextStyle(fontSize: 12)),
+            )
+          else if (updateState.isReadyToApply && staged != null)
+            FilledButton(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              ),
+              onPressed: updateState.isBusy ? null : onApply,
+              child: Text(
+                staged.applyMode == AppUpdateApplyMode.manualPackage
+                    ? (s.isEn ? 'Open Package' : '打开安装包')
+                    : (s.isEn ? 'Restart & Update' : '立即重启更新'),
+                style: const TextStyle(fontSize: 12),
+              ),
+            )
+          else if (!updateState.isBusy)
+            FilledButton.tonal(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              ),
+              onPressed: onDownload,
+              child: Text(
+                s.isEn ? 'Download' : '后台下载',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          const SizedBox(width: 4),
+          TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            onPressed: onOpenDetails,
+            child: Text(
+              s.isEn ? 'Details' : '详情',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+            tooltip: s.isEn ? 'Dismiss' : '暂不提示',
+            icon: const Icon(Icons.close_rounded, size: 15),
+            onPressed: onDismiss,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _BottomStatusBar extends StatelessWidget {
   const _BottomStatusBar({
     required this.registry,
     required this.envAsync,
+    required this.adbEndpoint,
     required this.sessions,
     required this.timeMachine,
     required this.consoleExpanded,
     required this.onOpenSettings,
+    required this.onOpenAdbServerSettings,
     required this.onToggleConsole,
     required this.onTileWindows,
     required this.onTimeMachineTap,
@@ -2197,10 +2383,12 @@ class _BottomStatusBar extends StatelessWidget {
 
   final DeviceRegistryState registry;
   final AsyncValue<EnvironmentStatus> envAsync;
+  final AdbServerEndpoint adbEndpoint;
   final List<MirrorSessionRecord> sessions;
   final CrashTimeMachineState timeMachine;
   final bool consoleExpanded;
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenAdbServerSettings;
   final VoidCallback onToggleConsole;
   final VoidCallback onTileWindows;
   final VoidCallback onTimeMachineTap;
@@ -2213,11 +2401,12 @@ class _BottomStatusBar extends StatelessWidget {
     final activeCount = sessions.where((s) => s.isActive).length;
     final hasFailed = sessions.any((s) => s.state == MirrorSessionState.failed);
 
+    final endpointLabel = adbEndpoint.displayLabel;
     final trackerLabel = switch (registry.trackerStatus) {
-      AdbTrackerStatus.connected => s.adbConnected,
-      AdbTrackerStatus.connecting => s.adbConnecting,
-      AdbTrackerStatus.reconnecting => s.adbReconnecting,
-      AdbTrackerStatus.disconnected => s.adbDisconnected,
+      AdbTrackerStatus.connected => s.adbConnectedAt(endpointLabel),
+      AdbTrackerStatus.connecting => s.adbConnectingAt(endpointLabel),
+      AdbTrackerStatus.reconnecting => s.adbReconnectingAt(endpointLabel),
+      AdbTrackerStatus.disconnected => s.adbDisconnectedAt(endpointLabel),
     };
 
     final consoleAccent = activeCount > 0
@@ -2238,10 +2427,31 @@ class _BottomStatusBar extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Text(
-              trackerLabel,
-              style:
-                  TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+            Tooltip(
+              message: s.adbStatusTooltip(adbEndpoint),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(4),
+                onTap: onOpenAdbServerSettings,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    trackerLabel,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: adbEndpoint.source == AdbEndpointSource.fallback
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                      fontWeight:
+                          adbEndpoint.source == AdbEndpointSource.fallback
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                    ),
+                  ),
+                ),
+              ),
             ),
             const SizedBox(width: 14),
             Text(

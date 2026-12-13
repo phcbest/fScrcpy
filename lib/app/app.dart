@@ -53,6 +53,10 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
           .read(mirrorOverlayBridgeProvider)
           .trayExitRequests
           .listen((_) => unawaited(_handleTrayExit()));
+      Future<void>.microtask(() {
+        if (!mounted) return;
+        ref.read(appUpdateProvider.notifier).scheduleStartupCheckIfEnabled();
+      });
     }
   }
 

@@ -271,6 +271,7 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
       startedAt: DateTime.now(),
     );
 
+    final endpoint = ref.read(activeAdbEndpointProvider);
     try {
       if (Platform.isWindows) {
         final pid = await ref
@@ -281,15 +282,16 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
               args: args,
               workingDir: p.isAbsolute(workingDir) ? workingDir : '',
               adbPath: adbPath,
+              adbServerHost: endpoint.host,
+              adbServerPort: endpoint.port,
             );
         if (pid == null) {
           throw StateError('无法启动 Windows 原生录屏进程');
         }
       } else {
-        final procEnv = Map<String, String>.of(Platform.environment);
-        if (adbPath != null && adbPath.isNotEmpty) {
-          procEnv['ADB'] = adbPath;
-        }
+        final procEnv = endpoint.buildProcessEnvironment(
+          adbExecutablePath: adbPath,
+        );
         final process = await Process.start(
           scrcpyPath,
           args,

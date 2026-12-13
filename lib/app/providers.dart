@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/adb/adb_cli_runner.dart';
+import '../core/adb/adb_server_endpoint.dart';
 import '../core/adb/adb_socket_client.dart';
 import '../core/adb/device_quick_actions.dart';
 import '../core/binary/binary_info.dart';
@@ -12,10 +13,12 @@ import '../core/scrcpy/mirror_overlay_bridge.dart';
 import '../core/scrcpy/scrcpy_cli_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
 import '../core/storage/app_settings_store.dart';
+import '../core/update/app_update_manager.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/mirroring/crash_time_machine_notifier.dart';
 import '../features/mirroring/mirror_session_notifier.dart';
 import '../features/mirroring/screen_recording_notifier.dart';
+import '../features/settings/app_update_notifier.dart';
 import '../features/settings/runtime_updater_notifier.dart';
 
 final appSettingsStoreProvider = Provider<AppSettingsStore>((ref) {
@@ -28,6 +31,10 @@ final initialAppSettingsProvider = Provider<AppSettings?>((ref) => null);
 
 final runtimeManagerProvider = Provider<RuntimeManager>((ref) {
   return const RuntimeManager();
+});
+
+final appUpdateManagerProvider = Provider<AppUpdateManager>((ref) {
+  return const AppUpdateManager();
 });
 
 final binaryManagerProvider = Provider<BinaryManager>((ref) {
@@ -55,6 +62,40 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
       clearCustomAdbPath: trimmedAdb == null || trimmedAdb.isEmpty,
       customScrcpyPath: trimmedScrcpy,
       clearCustomScrcpyPath: trimmedScrcpy == null || trimmedScrcpy.isEmpty,
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setAdbServerConfig({
+    String? host,
+    int? port,
+    bool? autoFallbackPort,
+  }) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final trimmedHost = host?.trim();
+    final validPort = port != null && port >= 1 && port <= 65535 ? port : null;
+
+    final updated = current.copyWith(
+      adbServerHost: trimmedHost,
+      clearAdbServerHost: trimmedHost == null || trimmedHost.isEmpty,
+      adbServerPort: validPort,
+      clearAdbServerPort: validPort == null,
+      autoFallbackAdbPort: autoFallbackPort ?? current.autoFallbackAdbPort,
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setAppUpdatePreferences({
+    bool? autoCheckAppUpdates,
+    bool? includePrereleaseUpdates,
+  }) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final updated = current.copyWith(
+      autoCheckAppUpdates: autoCheckAppUpdates ?? current.autoCheckAppUpdates,
+      includePrereleaseUpdates:
+          includePrereleaseUpdates ?? current.includePrereleaseUpdates,
     );
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
@@ -258,12 +299,58 @@ String? _resolveAdbExecutable(Ref ref) {
   return 'adb';
 }
 
+final configuredAdbEndpointProvider = Provider<AdbServerEndpoint>((ref) {
+  final settings = ref.watch(appSettingsProvider).value ?? const AppSettings();
+  return AdbServerEndpoint.resolve(
+    customHost: settings.adbServerHost,
+    customPort: settings.adbServerPort,
+  );
+});
+
+class ActiveAdbEndpointNotifier extends Notifier<AdbServerEndpoint> {
+  @override
+  AdbServerEndpoint build() {
+    return ref.watch(configuredAdbEndpointProvider);
+  }
+
+  void reportResolvedEndpoint(AdbServerEndpoint endpoint) {
+    if (state != endpoint) {
+      state = endpoint;
+    }
+  }
+}
+
+final activeAdbEndpointProvider =
+    NotifierProvider<ActiveAdbEndpointNotifier, AdbServerEndpoint>(
+  ActiveAdbEndpointNotifier.new,
+);
+
 final adbSocketClientProvider = Provider<AdbSocketClient>((ref) {
-  return AdbSocketClient(adbPathProvider: () => _resolveAdbExecutable(ref));
+  var disposed = false;
+  ref.onDispose(() {
+    disposed = true;
+  });
+  return AdbSocketClient(
+    adbPathProvider: () => _resolveAdbExecutable(ref),
+    endpointProvider: () => ref.read(configuredAdbEndpointProvider),
+    autoFallbackPortProvider: () =>
+        ref.read(appSettingsProvider).value?.autoFallbackAdbPort ?? true,
+    onActiveEndpointChanged: (endpoint) {
+      Future<void>.microtask(() {
+        if (disposed) return;
+        ref
+            .read(activeAdbEndpointProvider.notifier)
+            .reportResolvedEndpoint(endpoint);
+      });
+    },
+  );
 });
 
 final adbCliRunnerProvider = Provider<AdbCliRunner>((ref) {
-  return AdbCliRunner(adbPathProvider: () => _resolveAdbExecutable(ref));
+  return AdbCliRunner(
+    adbPathProvider: () => _resolveAdbExecutable(ref),
+    endpointProvider: () => ref.read(activeAdbEndpointProvider),
+  );
 });
 
 final deviceQuickActionsProvider = Provider<DeviceQuickActionsService>((ref) {
@@ -292,6 +379,7 @@ final mirrorDriverProvider = Provider<MirrorSessionDriver>((ref) {
       return null;
     },
     adbPathProvider: () => _resolveAdbExecutable(ref),
+    adbEndpointProvider: () => ref.read(activeAdbEndpointProvider),
   );
 });
 
@@ -318,4 +406,9 @@ final crashTimeMachineProvider =
 final runtimeUpdaterProvider =
     NotifierProvider<RuntimeUpdaterNotifier, RuntimeUpdaterState>(
   RuntimeUpdaterNotifier.new,
+);
+
+final appUpdateProvider =
+    NotifierProvider<AppUpdateNotifier, AppUpdateState>(
+  AppUpdateNotifier.new,
 );

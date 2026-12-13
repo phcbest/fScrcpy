@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/adb/adb_server_endpoint.dart';
 import '../core/adb/models/adb_device.dart';
 import '../core/binary/binary_info.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
@@ -69,8 +70,10 @@ class AppStrings {
   String get tabTools => isEn ? 'Shortcuts' : '快捷命令';
 
   // Sidebar & Device Header
-  String get adbBadgeConnectedTip =>
-      isEn ? 'Connected directly to ADB Server (5037)' : '已直连 ADB Server (5037)';
+  String adbBadgeConnectedTipAt(String endpoint) => isEn
+      ? 'Connected directly to ADB Server ($endpoint)'
+      : '已直连 ADB Server ($endpoint)';
+  String get adbBadgeConnectedTip => adbBadgeConnectedTipAt('127.0.0.1:5037');
   String get adbBadgeConnectingTip =>
       isEn ? 'Connecting to ADB Server...' : '正在连接 ADB Server...';
   String get adbReconnectShort => isEn ? 'Retry' : '重连';
@@ -374,16 +377,34 @@ class AppStrings {
       isEn ? 'e.g. 192.168.1.25:41589' : '例如 192.168.1.25:41589';
   String get runPairBtn => isEn ? 'Pair Device' : '执行配对';
   String get directIpDesc => isEn
-      ? 'Connect directly via ADB 5037 protocol (defaults to port 5555 when omitted).'
-      : '通过 ADB 5037 协议直接连接已开启无线调试或 tcpip 的设备（省略端口默认 5555）。';
+      ? 'Connect directly via ADB Server protocol (defaults to port 5555 when omitted).'
+      : '通过 ADB Server 协议直接连接已开启无线调试或 tcpip 的设备（省略端口默认 5555）。';
   String get deviceAddrLabel => isEn ? 'Device Address' : '设备地址';
   String get connectNowBtn => isEn ? 'Connect' : '立即连接';
 
   // Bottom status bar
-  String get adbConnected => isEn ? 'ADB 5037 Connected' : 'ADB 5037 已连接';
-  String get adbConnecting => isEn ? 'Connecting ADB 5037...' : '正在连接 ADB 5037...';
-  String get adbReconnecting => isEn ? 'Reconnecting ADB 5037...' : 'ADB 5037 重连中...';
-  String get adbDisconnected => isEn ? 'ADB 5037 Disconnected' : 'ADB 5037 未连接';
+  String adbConnectedAt(String endpoint) =>
+      isEn ? 'ADB $endpoint Connected' : 'ADB $endpoint 已连接';
+  String adbConnectingAt(String endpoint) =>
+      isEn ? 'Connecting ADB $endpoint...' : '正在连接 ADB $endpoint...';
+  String adbReconnectingAt(String endpoint) =>
+      isEn ? 'Reconnecting ADB $endpoint...' : 'ADB $endpoint 重连中...';
+  String adbDisconnectedAt(String endpoint) =>
+      isEn ? 'ADB $endpoint Disconnected' : 'ADB $endpoint 未连接';
+  String adbEndpointSourceLabel(AdbEndpointSource source) => switch (source) {
+        AdbEndpointSource.defaultPort => isEn ? 'Default' : '默认',
+        AdbEndpointSource.environment =>
+          isEn ? 'Env (ANDROID_ADB_SERVER_PORT)' : '环境变量',
+        AdbEndpointSource.custom => isEn ? 'Custom' : '自定义',
+        AdbEndpointSource.fallback => isEn ? 'Auto-Fallback' : '冲突自动切换',
+      };
+  String adbStatusTooltip(AdbServerEndpoint endpoint) => isEn
+      ? 'ADB Server: ${endpoint.address} (${adbEndpointSourceLabel(endpoint.source)}) · Click to configure'
+      : 'ADB Server: ${endpoint.address}（${adbEndpointSourceLabel(endpoint.source)}）· 点击配置端口';
+  String get adbConnected => adbConnectedAt('5037');
+  String get adbConnecting => adbConnectingAt('5037');
+  String get adbReconnecting => adbReconnectingAt('5037');
+  String get adbDisconnected => adbDisconnectedAt('5037');
   String get onlineDevices => isEn ? 'Online' : '在线设备';
   String get mirrorLogs => isEn ? 'Mirror Logs' : '投屏日志';
   String get activeSessionsLabel => isEn ? 'Active Mirrors' : '活跃投屏';
@@ -421,7 +442,7 @@ class AppStrings {
   String get navShortcuts => isEn ? 'Shortcuts & Controls' : '快捷键与操作';
   String get navAppearance => isEn ? 'Appearance & Color' : '外观与配色';
   String get navRuntime => isEn ? 'Runtime & Updates' : '运行时与热升级';
-  String get navPaths => isEn ? 'Custom Paths' : '自定义路径';
+  String get navPaths => isEn ? 'ADB & Paths' : 'ADB 与路径';
 
   // Settings Center: Shortcuts & Controls
   String get shortcutsMouseSettingsTitle =>
@@ -566,8 +587,8 @@ class AppStrings {
   String get timeMachineTitle =>
       isEn ? 'Crash Time Machine' : '崩溃时光机（自动黑匣子）';
   String get timeMachineDesc => isEn
-      ? 'Continuously records Activity lifecycle trails over ADB 5037. Whenever the active Android application crashes or hits ANR, automatically saves a full report (stack trace, Activity timeline, Task/Fragment dump, logcat & screenshot) into the same capture folder.'
-      : '通过 ADB 5037 通道低开销持续记录 Activity 生命周期轨迹；当应用崩溃或 ANR 时，自动将完整异常堆栈、详细 Activity 流转记录、Task/Fragment 任务栈现场、Logcat 及崩溃瞬间截图打包保存到截图同目录下。';
+      ? 'Continuously records Activity lifecycle trails over ADB Server TCP. Whenever the active Android application crashes or hits ANR, automatically saves a full report (stack trace, Activity timeline, Task/Fragment dump, logcat & screenshot) into the same capture folder.'
+      : '通过 ADB Server 通道低开销持续记录 Activity 生命周期轨迹；当应用崩溃或 ANR 时，自动将完整异常堆栈、详细 Activity 流转记录、Task/Fragment 任务栈现场、Logcat 及崩溃瞬间截图打包保存到截图同目录下。';
   String get timeMachineEnableTitle => isEn
       ? 'Enable automatic crash recording'
       : '开启崩溃时光机（应用崩溃时自动留档）';

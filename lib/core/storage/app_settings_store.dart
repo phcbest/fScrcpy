@@ -64,6 +64,11 @@ class AppSettings {
   const AppSettings({
     this.customAdbPath,
     this.customScrcpyPath,
+    this.adbServerHost,
+    this.adbServerPort,
+    this.autoFallbackAdbPort = true,
+    this.autoCheckAppUpdates = true,
+    this.includePrereleaseUpdates = false,
     this.runtimeMirrorPrefix,
     this.runtimeCustomManifestUrl,
     this.captureSaveDir,
@@ -85,6 +90,11 @@ class AppSettings {
 
   final String? customAdbPath;
   final String? customScrcpyPath;
+  final String? adbServerHost;
+  final int? adbServerPort;
+  final bool autoFallbackAdbPort;
+  final bool autoCheckAppUpdates;
+  final bool includePrereleaseUpdates;
   final String? runtimeMirrorPrefix;
   final String? runtimeCustomManifestUrl;
   final String? captureSaveDir;
@@ -112,6 +122,13 @@ class AppSettings {
     bool clearCustomAdbPath = false,
     String? customScrcpyPath,
     bool clearCustomScrcpyPath = false,
+    String? adbServerHost,
+    bool clearAdbServerHost = false,
+    int? adbServerPort,
+    bool clearAdbServerPort = false,
+    bool? autoFallbackAdbPort,
+    bool? autoCheckAppUpdates,
+    bool? includePrereleaseUpdates,
     String? runtimeMirrorPrefix,
     bool clearRuntimeMirrorPrefix = false,
     String? runtimeCustomManifestUrl,
@@ -139,6 +156,14 @@ class AppSettings {
       customScrcpyPath: clearCustomScrcpyPath
           ? null
           : (customScrcpyPath ?? this.customScrcpyPath),
+      adbServerHost:
+          clearAdbServerHost ? null : (adbServerHost ?? this.adbServerHost),
+      adbServerPort:
+          clearAdbServerPort ? null : (adbServerPort ?? this.adbServerPort),
+      autoFallbackAdbPort: autoFallbackAdbPort ?? this.autoFallbackAdbPort,
+      autoCheckAppUpdates: autoCheckAppUpdates ?? this.autoCheckAppUpdates,
+      includePrereleaseUpdates:
+          includePrereleaseUpdates ?? this.includePrereleaseUpdates,
       runtimeMirrorPrefix: clearRuntimeMirrorPrefix
           ? null
           : (runtimeMirrorPrefix ?? this.runtimeMirrorPrefix),
@@ -171,6 +196,11 @@ class AppSettings {
     return <String, dynamic>{
       'customAdbPath': customAdbPath,
       'customScrcpyPath': customScrcpyPath,
+      'adbServerHost': adbServerHost,
+      'adbServerPort': adbServerPort,
+      'autoFallbackAdbPort': autoFallbackAdbPort,
+      'autoCheckAppUpdates': autoCheckAppUpdates,
+      'includePrereleaseUpdates': includePrereleaseUpdates,
       'runtimeMirrorPrefix': runtimeMirrorPrefix,
       'runtimeCustomManifestUrl': runtimeCustomManifestUrl,
       'captureSaveDir': captureSaveDir,
@@ -238,9 +268,29 @@ class AppSettings {
     final rawRecordFormat = json['recordFormat']?.toString().toLowerCase();
     final recordFormat = rawRecordFormat == 'mkv' ? 'mkv' : 'mp4';
 
+    final rawAdbPort = json['adbServerPort'];
+    final parsedAdbPort = rawAdbPort is int
+        ? rawAdbPort
+        : int.tryParse(rawAdbPort?.toString().trim() ?? '');
+    final validAdbPort =
+        parsedAdbPort != null && parsedAdbPort >= 1 && parsedAdbPort <= 65535
+            ? parsedAdbPort
+            : null;
+
     return AppSettings(
       customAdbPath: cleanStr(json['customAdbPath']),
       customScrcpyPath: cleanStr(json['customScrcpyPath']),
+      adbServerHost: cleanStr(json['adbServerHost']),
+      adbServerPort: validAdbPort,
+      autoFallbackAdbPort: json['autoFallbackAdbPort'] is bool
+          ? json['autoFallbackAdbPort'] as bool
+          : true,
+      autoCheckAppUpdates: json['autoCheckAppUpdates'] is bool
+          ? json['autoCheckAppUpdates'] as bool
+          : true,
+      includePrereleaseUpdates: json['includePrereleaseUpdates'] is bool
+          ? json['includePrereleaseUpdates'] as bool
+          : false,
       runtimeMirrorPrefix: cleanStr(json['runtimeMirrorPrefix']),
       runtimeCustomManifestUrl: cleanStr(json['runtimeCustomManifestUrl']),
       captureSaveDir: cleanStr(json['captureSaveDir']),

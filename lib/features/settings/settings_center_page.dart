@@ -1,10 +1,12 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_localizations.dart';
 import '../../app/app_typography.dart';
 import '../../app/providers.dart';
+import '../../core/adb/adb_server_endpoint.dart';
 import '../../core/adb/device_quick_actions.dart';
 import '../../core/app_version.dart';
 import '../../core/binary/binary_info.dart';
@@ -12,7 +14,9 @@ import '../../core/binary/runtime_manager.dart';
 import '../../core/binary/runtime_models.dart';
 import '../../core/scrcpy/scrcpy_launch_config.dart';
 import '../../core/storage/app_settings_store.dart';
+import '../../core/update/app_update_models.dart';
 import '../mirroring/mirror_shortcuts_guide_dialog.dart';
+import 'app_update_notifier.dart';
 import 'runtime_updater_notifier.dart';
 
 enum SettingsSection {
@@ -43,10 +47,14 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
   late SettingsSection _section;
   late final TextEditingController _adbController;
   late final TextEditingController _scrcpyController;
+  late final TextEditingController _adbHostController;
+  late final TextEditingController _adbPortController;
   late final TextEditingController _mirrorController;
   late final TextEditingController _manifestController;
   late final TextEditingController _captureDirController;
   bool _savingPaths = false;
+  bool _savingAdbServer = false;
+  bool _testingAdbServer = false;
 
   @override
   void initState() {
@@ -56,6 +64,11 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
     _adbController = TextEditingController(text: settings?.customAdbPath ?? '');
     _scrcpyController =
         TextEditingController(text: settings?.customScrcpyPath ?? '');
+    _adbHostController =
+        TextEditingController(text: settings?.adbServerHost ?? '');
+    _adbPortController = TextEditingController(
+      text: settings?.adbServerPort?.toString() ?? '',
+    );
     _mirrorController =
         TextEditingController(text: settings?.runtimeMirrorPrefix ?? '');
     _manifestController =
@@ -76,6 +89,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
   void dispose() {
     _adbController.dispose();
     _scrcpyController.dispose();
+    _adbHostController.dispose();
+    _adbPortController.dispose();
     _mirrorController.dispose();
     _manifestController.dispose();
     _captureDirController.dispose();
@@ -126,6 +141,116 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
       await ref.read(environmentStatusProvider.notifier).refresh();
     } finally {
       if (mounted) setState(() => _savingPaths = false);
+    }
+  }
+
+  Future<void> _saveAdbServerConfig() async {
+    final s = AppStrings.of(context);
+    final rawPort = _adbPortController.text.trim();
+    int? parsedPort;
+    if (rawPort.isNotEmpty) {
+      parsedPort = AdbServerEndpoint.parsePort(rawPort);
+      if (parsedPort == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.isEn
+                  ? 'Invalid port number. Please enter an integer between 1 and 65535.'
+                  : '端口号无效，请输入 1 ~ 65535 之间的整数。',
+            ),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+        return;
+      }
+    }
+
+    setState(() => _savingAdbServer = true);
+    try {
+      await ref.read(appSettingsProvider.notifier).setAdbServerConfig(
+            host: _adbHostController.text,
+            port: parsedPort,
+          );
+      ref.read(adbSocketClientProvider).resetEndpointFallback();
+      ref.read(deviceRegistryProvider.notifier).reconnectTracker();
+      if (!mounted) return;
+      final endpoint = ref.read(configuredAdbEndpointProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.isEn
+                ? 'ADB Server endpoint saved (${endpoint.address}), reconnecting...'
+                : 'ADB Server 端口配置已保存（${endpoint.address}），正在重新连接...',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _savingAdbServer = false);
+    }
+  }
+
+  Future<void> _resetAdbServerConfig() async {
+    _adbHostController.clear();
+    _adbPortController.clear();
+    setState(() {});
+    await _saveAdbServerConfig();
+  }
+
+  Future<void> _testAdbServerEndpoint() async {
+    final s = AppStrings.of(context);
+    final rawPort = _adbPortController.text.trim();
+    int? parsedPort;
+    if (rawPort.isNotEmpty) {
+      parsedPort = AdbServerEndpoint.parsePort(rawPort);
+      if (parsedPort == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.isEn
+                  ? 'Invalid port number (1-65535).'
+                  : '端口号无效（请输入 1 ~ 65535）。',
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    final probeTarget = AdbServerEndpoint.resolve(
+      customHost: _adbHostController.text,
+      customPort: parsedPort,
+    );
+
+    setState(() => _testingAdbServer = true);
+    try {
+      final version = await ref
+          .read(adbSocketClientProvider)
+          .probeServerVersion(probeTarget, autoStartServer: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.isEn
+                ? 'Connected to ADB Server at ${probeTarget.address} (protocol v$version)'
+                : '连接成功：${probeTarget.address}（ADB 协议版本 v$version）',
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.isEn
+                ? 'Cannot reach ADB Server at ${probeTarget.address}: $e'
+                : '无法连接 ${probeTarget.address}：$e',
+          ),
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _testingAdbServer = false);
     }
   }
 
@@ -332,7 +457,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                               .read(runtimeUpdaterProvider.notifier)
                               .resetToBundled(),
                         ),
-                      SettingsSection.paths => _buildPathsSection(context, s),
+                      SettingsSection.paths =>
+                        _buildPathsSection(context, s, settings),
                     },
                   ),
                 ),
@@ -423,8 +549,282 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
             onChanged: (v) => notifier.setAutoReconnectMirror(v),
           ),
         ),
+        const SizedBox(height: 16),
+        _buildAppUpdateCard(context, s, settings),
       ],
     );
+  }
+
+  Widget _buildAppUpdateCard(
+    BuildContext context,
+    AppStrings s,
+    AppSettings settings,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final notifier = ref.read(appSettingsProvider.notifier);
+    final updateState = ref.watch(appUpdateProvider);
+    final updateNotifier = ref.read(appUpdateProvider.notifier);
+    final release = updateState.availableRelease;
+    final staged = updateState.stagedUpdate;
+    final progress = updateState.progress;
+
+    final inPlaceSupported = updateState.canApplyInPlace ?? true;
+    final modeBadge = inPlaceSupported
+        ? (s.isEn ? 'Install-Free In-Place Swap' : '免安装原地热替换')
+        : (s.isEn ? 'Read-Only Dir Fallback' : '只读目录降级模式');
+
+    return _SettingsGroupCard(
+      title: s.isEn ? 'App Auto-Update (Install-Free)' : '应用免安装自动更新',
+      description: s.isEn
+          ? 'Downloads the verified portable release archive with SHA-256 check, swaps files in-place on restart (preserving portable.flag & portable_data/), and rolls back automatically on error.'
+          : '自动下载对应架构免安装包并强校验 SHA-256，重启时自动备份旧版并原地热替换（完整保留 portable.flag 与 portable_data/），异常自动回滚；复用运行时设置中的 GitHub 镜像前缀。',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: colorScheme.secondaryContainer.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  s.isEn
+                      ? 'Current: ${AppVersion.display} · $modeBadge'
+                      : '当前版本：${AppVersion.display} · $modeBadge',
+                  style: AppTypography.mono(
+                    context,
+                    fontSize: 12,
+                    color: colorScheme.onSecondaryContainer,
+                  ),
+                ),
+              ),
+              if (progress.stage == AppUpdateStage.upToDate)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 16,
+                      color: Colors.green,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      s.isEn ? 'Already up to date' : '已是最新版本',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.green,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: settings.autoCheckAppUpdates,
+            title: Text(
+              s.isEn
+                  ? 'Check for updates automatically on startup'
+                  : '启动时在后台静默检查更新',
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            onChanged: (v) => notifier.setAppUpdatePreferences(
+              autoCheckAppUpdates: v,
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: settings.includePrereleaseUpdates,
+            title: Text(
+              s.isEn
+                  ? 'Include Beta / Pre-release builds'
+                  : '接收 Beta / 预览版更新推送',
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            subtitle: Text(
+              s.isEn
+                  ? 'Receive early access to -beta and -rc tags published on GitHub Releases.'
+                  : '开启后可自动检测 GitHub Releases 中的 -beta / -rc 预发布测试版。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            onChanged: (v) => notifier.setAppUpdatePreferences(
+              includePrereleaseUpdates: v,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: updateState.isBusy
+                    ? null
+                    : () => updateNotifier.checkForUpdates(silent: false),
+                icon: progress.stage == AppUpdateStage.checking
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(s.isEn ? 'Check for Updates' : '检查更新'),
+              ),
+              if (progress.stage == AppUpdateStage.downloading)
+                TextButton.icon(
+                  onPressed: updateNotifier.cancelDownload,
+                  icon: const Icon(Icons.cancel_outlined, size: 18),
+                  label: Text(s.cancelDownloadBtn),
+                ),
+            ],
+          ),
+          if (updateState.isBusy &&
+              progress.stage != AppUpdateStage.checking) ...[
+            const SizedBox(height: 12),
+            LinearProgressIndicator(value: progress.fraction),
+            const SizedBox(height: 4),
+            Text(
+              _formatAppUpdateProgress(s, progress),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+          if (updateState.errorMessage != null) ...[
+            const SizedBox(height: 8),
+            SelectableText(
+              updateState.errorMessage!,
+              style: TextStyle(fontSize: 12, color: colorScheme.error),
+            ),
+          ],
+          if (release != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: colorScheme.primary.withValues(alpha: 0.4),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.isEn
+                                  ? 'New version available: v${release.version}${release.isPrerelease ? " (Pre-release)" : ""}'
+                                  : '发现新版本：v${release.version}${release.isPrerelease ? "（预览版）" : ""}',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${release.primaryAsset.name}${release.primaryAsset.sizeBytes != null ? " · ${(release.primaryAsset.sizeBytes! / (1024 * 1024)).toStringAsFixed(1)} MB" : ""}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (updateState.isReadyToApply && staged != null)
+                        FilledButton.icon(
+                          onPressed: updateState.isBusy
+                              ? null
+                              : updateNotifier.applyStagedUpdateAndRestart,
+                          icon: Icon(
+                            staged.applyMode == AppUpdateApplyMode.manualPackage
+                                ? Icons.folder_open_rounded
+                                : Icons.restart_alt_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            staged.applyMode == AppUpdateApplyMode.manualPackage
+                                ? (s.isEn ? 'Open Package' : '打开安装包')
+                                : (s.isEn
+                                    ? 'Restart & Update'
+                                    : '立即重启并更新'),
+                          ),
+                        )
+                      else
+                        FilledButton.icon(
+                          onPressed: updateState.isBusy
+                              ? null
+                              : updateNotifier.downloadAndStageUpdate,
+                          icon: const Icon(Icons.download_rounded, size: 18),
+                          label: Text(
+                            s.isEn ? 'Download Update' : '下载免安装包',
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (release.htmlUrl.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 28),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () =>
+                          updateNotifier.openReleaseUrl(release.htmlUrl),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                      label: Text(
+                        s.isEn ? 'View Release Notes on GitHub' : '在 GitHub 查看更新日志',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static String _formatAppUpdateProgress(
+    AppStrings s,
+    AppUpdateProgress progress,
+  ) {
+    if (progress.stage == AppUpdateStage.downloading &&
+        progress.totalBytes > 0) {
+      final rxMb = (progress.receivedBytes / (1024 * 1024)).toStringAsFixed(1);
+      final totalMb = (progress.totalBytes / (1024 * 1024)).toStringAsFixed(1);
+      final pct = ((progress.fraction ?? 0) * 100).toStringAsFixed(0);
+      return s.isEn
+          ? 'Downloading... $rxMb / $totalMb MB ($pct%)'
+          : '正在下载免安装包... $rxMb / $totalMb MB ($pct%)';
+    }
+    return switch (progress.stage) {
+      AppUpdateStage.verifying =>
+        s.isEn ? 'Verifying SHA-256 checksum...' : '正在校验 SHA-256 完整性...',
+      AppUpdateStage.staging => s.isEn
+          ? 'Extracting into isolated staging directory...'
+          : '正在解压至隔离暂存目录...',
+      AppUpdateStage.applying => s.isEn
+          ? 'Handing off to updater & restarting...'
+          : '正在交接原地替换脚本并重启...',
+      _ => progress.message,
+    };
   }
 
   Widget _buildCaptureSection(
@@ -966,92 +1366,259 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
     );
   }
 
-  Widget _buildPathsSection(BuildContext context, AppStrings s) {
-    return _SettingsGroupCard(
-      title: s.isEn ? 'Executable Path Overrides' : '自定义可执行文件路径',
-      description: s.isEn
-          ? 'Leave blank to use Managed Hot-Update -> Bundled Standard -> System PATH automatically.'
-          : '留空则自动按优先级使用：在线热升级版 > 内嵌标准版 > 系统 PATH。',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+  Widget _buildPathsSection(
+    BuildContext context,
+    AppStrings s,
+    AppSettings settings,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final activeEndpoint = ref.watch(activeAdbEndpointProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SettingsGroupCard(
+          title: s.isEn ? 'ADB Server Host & Port' : 'ADB Server 端口与地址',
+          description: s.isEn
+              ? 'Leave blank to inherit ANDROID_ADB_SERVER_PORT (or default 127.0.0.1:5037). Automatically propagated to adb CLI, scrcpy mirroring, and screen recording.'
+              : '留空将自动继承环境变量 ANDROID_ADB_SERVER_PORT（否则默认 127.0.0.1:5037）。保存后同步透传至工作台、无线配对、scrcpy 投屏与录屏子进程。',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _adbController,
-                  decoration: InputDecoration(
-                    labelText: s.isEn ? 'Custom adb path' : '自定义 adb 路径',
-                    hintText: r'C:\platform-tools\adb.exe',
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                    suffixIcon: _adbController.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: s.isEn ? 'Clear' : '清空',
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _adbController.clear();
-                              setState(() {});
-                            },
-                          ),
-                  ),
-                  onChanged: (_) => setState(() {}),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: colorScheme.secondaryContainer.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.hub_outlined,
+                      size: 15,
+                      color: colorScheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      s.isEn
+                          ? 'Active endpoint: ${activeEndpoint.address} (${s.adbEndpointSourceLabel(activeEndpoint.source)})'
+                          : '当前生效端点：${activeEndpoint.address}（${s.adbEndpointSourceLabel(activeEndpoint.source)}）',
+                      style: AppTypography.mono(
+                        context,
+                        fontSize: 12,
+                        color: colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                onPressed: () => _pickExecutable(_adbController),
-                child: Text(s.isEn ? 'Browse...' : '浏览...'),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _adbHostController,
+                      decoration: InputDecoration(
+                        labelText: s.isEn
+                            ? 'ADB Server Host (optional)'
+                            : 'ADB Server 主机地址（可选）',
+                        hintText: AdbServerEndpoint.defaultHost,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: _adbPortController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(5),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: s.isEn
+                            ? 'ADB Server Port (1-65535)'
+                            : 'ADB Server 端口（1-65535）',
+                        hintText: '${AdbServerEndpoint.defaultPort}',
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: settings.autoFallbackAdbPort,
+                title: Text(
+                  s.isEn
+                      ? 'Auto-switch to a free port if local port is occupied'
+                      : '本地端口被非 ADB 进程占用时自动切换备用端口',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                subtitle: Text(
+                  s.isEn
+                      ? 'Reuses healthy ADB servers (like Android Studio) automatically; only switches to 5038+ when a non-ADB process squats on the port.'
+                      : '遇到 Android Studio 等正常 ADB Server 会自动复用不抢占；仅在端口被非 ADB 进程占死时才自动切往 5038+ 启动干净实例。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                onChanged: (enabled) {
+                  ref
+                      .read(appSettingsProvider.notifier)
+                      .setAdbServerConfig(
+                        host: settings.adbServerHost,
+                        port: settings.adbServerPort,
+                        autoFallbackPort: enabled,
+                      );
+                },
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _savingAdbServer ? null : _saveAdbServerConfig,
+                    icon: _savingAdbServer
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined, size: 18),
+                    label: Text(
+                      s.isEn ? 'Save & Reconnect' : '保存并重连',
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed:
+                        _testingAdbServer ? null : _testAdbServerEndpoint,
+                    icon: _testingAdbServer
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.network_check_rounded, size: 18),
+                    label: Text(
+                      s.isEn ? 'Test Connection' : '测试连接',
+                    ),
+                  ),
+                  if (_adbHostController.text.isNotEmpty ||
+                      _adbPortController.text.isNotEmpty)
+                    TextButton(
+                      onPressed:
+                          _savingAdbServer ? null : _resetAdbServerConfig,
+                      child: Text(
+                        s.isEn ? 'Reset Default (5037)' : '恢复默认 (5037)',
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
+        ),
+        const SizedBox(height: 16),
+        _SettingsGroupCard(
+          title: s.isEn ? 'Executable Path Overrides' : '自定义可执行文件路径',
+          description: s.isEn
+              ? 'Leave blank to use Managed Hot-Update -> Bundled Standard -> System PATH automatically.'
+              : '留空则自动按优先级使用：在线热升级版 > 内嵌标准版 > 系统 PATH。',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _scrcpyController,
-                  decoration: InputDecoration(
-                    labelText: s.isEn ? 'Custom scrcpy path' : '自定义 scrcpy 路径',
-                    hintText: r'D:\tools\scrcpy-win64\scrcpy.exe',
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                    suffixIcon: _scrcpyController.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: s.isEn ? 'Clear' : '清空',
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _scrcpyController.clear();
-                              setState(() {});
-                            },
-                          ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _adbController,
+                      decoration: InputDecoration(
+                        labelText: s.isEn ? 'Custom adb path' : '自定义 adb 路径',
+                        hintText: r'C:\platform-tools\adb.exe',
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                        suffixIcon: _adbController.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: s.isEn ? 'Clear' : '清空',
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () {
+                                  _adbController.clear();
+                                  setState(() {});
+                                },
+                              ),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
                   ),
-                  onChanged: (_) => setState(() {}),
-                ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () => _pickExecutable(_adbController),
+                    child: Text(s.isEn ? 'Browse...' : '浏览...'),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                onPressed: () => _pickExecutable(_scrcpyController),
-                child: Text(s.isEn ? 'Browse...' : '浏览...'),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _scrcpyController,
+                      decoration: InputDecoration(
+                        labelText:
+                            s.isEn ? 'Custom scrcpy path' : '自定义 scrcpy 路径',
+                        hintText: r'D:\tools\scrcpy-win64\scrcpy.exe',
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                        suffixIcon: _scrcpyController.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: s.isEn ? 'Clear' : '清空',
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () {
+                                  _scrcpyController.clear();
+                                  setState(() {});
+                                },
+                              ),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () => _pickExecutable(_scrcpyController),
+                    child: Text(s.isEn ? 'Browse...' : '浏览...'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _savingPaths ? null : _saveCustomPaths,
+                icon: _savingPaths
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.save_outlined, size: 18),
+                label: Text(s.isEn ? 'Save & Re-probe' : '保存路径并重新检测'),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: _savingPaths ? null : _saveCustomPaths,
-            icon: _savingPaths
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.save_outlined, size: 18),
-            label: Text(s.isEn ? 'Save & Re-probe' : '保存路径并重新检测'),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
