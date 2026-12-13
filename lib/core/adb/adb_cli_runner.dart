@@ -56,6 +56,30 @@ class AdbCliRunner {
     return parseMdnsServices(result.stdout?.toString() ?? '');
   }
 
+  /// Installs a single `.apk` (`adb install -r -d`) or Split APKs
+  /// (`adb install-multiple -r -d`) onto [serial].
+  Future<String> installApks(String serial, List<String> apkPaths) async {
+    final paths =
+        apkPaths.map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+    if (paths.isEmpty) {
+      throw ArgumentError('At least one APK file path is required.');
+    }
+    final args = paths.length == 1
+        ? ['-s', serial, 'install', '-r', '-d', paths.first]
+        : ['-s', serial, 'install-multiple', '-r', '-d', ...paths];
+    final result = await _run(
+      args,
+      timeout: const Duration(minutes: 3),
+    );
+    final out = _combined(result);
+    if (result.exitCode != 0 || out.contains('Failure [')) {
+      throw StateError(
+        out.isNotEmpty ? out : 'APK install failed (exit ${result.exitCode})',
+      );
+    }
+    return out.isNotEmpty ? out : 'Success';
+  }
+
   static List<AdbMdnsService> parseMdnsServices(String output) {
     final services = <AdbMdnsService>[];
     for (final rawLine in output.split(RegExp(r'\r?\n'))) {

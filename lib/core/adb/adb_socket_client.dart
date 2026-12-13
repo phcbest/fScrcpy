@@ -87,6 +87,26 @@ class AdbSocketConnection {
     await readStatus(timeout: timeout);
   }
 
+  /// Writes raw binary bytes to the underlying ADB socket (used by `sync:`).
+  Future<void> writeRaw(
+    List<int> bytes, {
+    bool flush = false,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    if (_isClosed) {
+      throw const AdbException('Cannot write on a closed ADB socket.');
+    }
+    _socket.add(bytes);
+    if (flush) {
+      await _socket.flush().timeout(
+        timeout,
+        onTimeout: () => throw const AdbTimeoutException(
+          'Timed out flushing raw ADB sync payload.',
+        ),
+      );
+    }
+  }
+
   Future<void> readStatus({
     Duration timeout = const Duration(seconds: 10),
   }) async {
