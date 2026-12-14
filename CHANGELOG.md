@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-14
+
+### Highlights / 版本亮点
+
+- **Crisper Out-of-the-Box Mirroring Quality / 首屏默认画质全面提升**
+  - Upgraded the default `Daily Dev` preset from `1280 px · 8 Mbps` to **`1920 px · 12 Mbps · 60 FPS · H.264`** (and `Battery Saver` to `1280 px · 4 Mbps`) for sharply legible text and crisp first-launch visuals on high-DPI desktop displays while keeping low latency.
+  - 将默认「日常开发」预设从 `1280 px · 8 Mbps` 升级为 **`1920 px · 12 Mbps · 60 FPS · H.264`**（「息屏省电」同步升级至 `1280 px · 4 Mbps`），显著改善桌面高分屏下的首屏文字清晰度。
+- **Unified Global Mirroring Profile with Per-Device Window Bounds / 全局统一投屏配置 + 窗口位置按设备独立记忆**
+  - Switched mirroring parameters (resolution, bitrate, FPS, codec, audio, screen-off, toolbar, virtual display, etc.) to a single shared global profile so switching or plugging in new devices requires zero reconfiguration.
+  - Decoupled remembered window coordinates and size (`deviceWindowBounds`) per device UID so multi-device mirroring windows never overlap or overwrite each other's geometry.
+  - Built-in smooth migration from `v1.0.0`: untouched legacy `1280/8M` defaults automatically upgrade to `1920/12M`, previously customized settings are preserved as the global profile, and all remembered window bounds carry over seamlessly.
+  - 投屏参数切换为全设备共享的全局配置，切换或接入新设备无需重复调参；窗口坐标与尺寸继续按设备 UID 独立记忆，多机同投不重叠；老版本 `v1.0.0` 配置自动平滑迁移。
+- **Mirroring Stability Polish / 投屏细节加固**
+  - Aligned `fallbackToH264` quick-fix resolution (`1280 px`) with dropdown presets and added defensive dropdown fallback handling to prevent assertion errors on legacy/custom values.
+  - 修正 H.264 一键降级修复分辨率与下拉选项对齐，补充自定义参数下拉兜底防护。
+
 ## [1.0.0] - 2026-12-14
 
 ### Highlights / 版本亮点
