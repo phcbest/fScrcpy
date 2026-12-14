@@ -407,6 +407,12 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                 : '点各栏顶部的「同步」可将对侧栏快速切到同一目录，点全局栏「交换左右栏」可一键对调。',
           ),
           _GuideTip(
+            Icons.account_tree_outlined,
+            s.isEn
+                ? 'Click any breadcrumb segment to jump up, or click the ">" separator next to it to drop down sibling/subfolders.'
+                : '点地址栏里的任意路径段可快速返回上级，点旁边的「>」箭头可下拉切换同级或下级文件夹。',
+          ),
+          _GuideTip(
             Icons.drag_indicator_rounded,
             s.isEn
                 ? 'Drag the left rail edge to expand/collapse icons, or drag the center handle to resize Left/Right panes.'

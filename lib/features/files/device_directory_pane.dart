@@ -386,6 +386,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
   bool _switchingDir = false;
   bool _slowLoading = false;
   String? _listedDir;
+  // Breadcrumb chevron dropdown: directory whose subfolders are being fetched.
+  String? _crumbMenuLoadingDir;
   int _loadedCount = 0;
   int _lastProgressUiMs = 0;
   Timer? _slowLoadingTimer;
@@ -1072,6 +1074,184 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
       result.add((label: part, path: acc));
     }
     return result;
+  }
+
+  /// Explorer-style breadcrumb separator: clicking it drops down the
+  /// subfolders of [parentDir] for quick sibling / child switching.
+  Widget _buildCrumbChevron({
+    required ColorScheme cs,
+    required String parentDir,
+    required String? activeChildPath,
+  }) {
+    final loading = _crumbMenuLoadingDir == parentDir;
+    return Builder(
+      builder: (anchorCtx) => InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: loading
+            ? null
+            : () => unawaited(
+                  _showCrumbFolderMenu(
+                    anchorCtx,
+                    parentDir: parentDir,
+                    activeChildPath: activeChildPath,
+                  ),
+                ),
+        child: SizedBox(
+          width: 18,
+          height: 24,
+          child: Center(
+            child: loading
+                ? const SizedBox(
+                    width: 10,
+                    height: 10,
+                    child: CircularProgressIndicator(strokeWidth: 1.5),
+                  )
+                : Icon(
+                    Icons.chevron_right_rounded,
+                    size: 15,
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.75),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCrumbFolderMenu(
+    BuildContext anchorCtx, {
+    required String parentDir,
+    required String? activeChildPath,
+  }) async {
+    if (_crumbMenuLoadingDir != null) return;
+    final s = AppStrings.of(context);
+    final cs = Theme.of(context).colorScheme;
+
+    List<AdbSyncEntry> source;
+    if (parentDir == _currentDir && !_loading) {
+      // Current folder already listed: no extra ADB round-trip needed.
+      source = _entries;
+    } else {
+      setState(() => _crumbMenuLoadingDir = parentDir);
+      try {
+        source = await ref
+            .read(adbSyncClientProvider)
+            .listDirectory(widget.device.serial, parentDir);
+      } catch (e) {
+        if (mounted) {
+          _showSnack(
+            s.isEn
+                ? 'Cannot list $parentDir: $e'
+                : '无法读取 $parentDir：$e',
+          );
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _crumbMenuLoadingDir = null);
+      }
+    }
+    if (!mounted || !anchorCtx.mounted) return;
+
+    final overlayBox =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final anchorBox = anchorCtx.findRenderObject() as RenderBox?;
+    if (overlayBox == null || anchorBox == null || !anchorBox.hasSize) return;
+
+    final folders = source
+        .where(
+          (e) => (e.isDirectory || e.isSymlink) && (_showHidden || !e.isHidden),
+        )
+        .toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    const maxItems = 400;
+    final shown = folders.length > maxItems
+        ? folders.sublist(0, maxItems)
+        : folders;
+
+    final anchorTopLeft = anchorBox.localToGlobal(
+      Offset(0, anchorBox.size.height + 4),
+      ancestor: overlayBox,
+    );
+    final position = RelativeRect.fromRect(
+      Rect.fromLTWH(anchorTopLeft.dx, anchorTopLeft.dy, anchorBox.size.width, 0),
+      Offset.zero & overlayBox.size,
+    );
+    final hasActive =
+        activeChildPath != null && shown.any((e) => e.fullPath == activeChildPath);
+
+    final picked = await showMenu<String>(
+      context: context,
+      position: position,
+      initialValue: hasActive ? activeChildPath : null,
+      constraints: const BoxConstraints(
+        minWidth: 200,
+        maxWidth: 320,
+        maxHeight: 420,
+      ),
+      items: <PopupMenuEntry<String>>[
+        if (shown.isEmpty)
+          PopupMenuItem<String>(
+            enabled: false,
+            height: 34,
+            child: Text(
+              s.isEn ? 'No subfolders' : '没有子文件夹',
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+          ),
+        for (final folder in shown)
+          PopupMenuItem<String>(
+            value: folder.fullPath,
+            height: 34,
+            child: Row(
+              children: [
+                Icon(
+                  folder.isSymlink
+                      ? Icons.shortcut_rounded
+                      : (folder.fullPath == activeChildPath
+                          ? Icons.folder_open_rounded
+                          : Icons.folder_rounded),
+                  size: 16,
+                  color: folder.fullPath == activeChildPath
+                      ? cs.primary
+                      : cs.onSurfaceVariant,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    folder.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: folder.fullPath == activeChildPath
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: folder.fullPath == activeChildPath
+                          ? cs.primary
+                          : null,
+                    ),
+                  ),
+                ),
+                if (folder.fullPath == activeChildPath)
+                  Icon(Icons.check_rounded, size: 15, color: cs.primary),
+              ],
+            ),
+          ),
+        if (folders.length > maxItems)
+          PopupMenuItem<String>(
+            enabled: false,
+            height: 30,
+            child: Text(
+              s.isEn
+                  ? '+${folders.length - maxItems} more (open folder to browse)'
+                  : '还有 ${folders.length - maxItems} 个（请进入目录浏览）',
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
+          ),
+      ],
+    );
+    if (picked == null || !mounted || picked == _currentDir) return;
+    widget.onActivated();
+    unawaited(_navigateTo(picked));
   }
 
   bool get _isToggleModifierPressed {
@@ -2097,56 +2277,98 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                               : Row(
                                   children: [
                                     Expanded(
-                                      child: SingleChildScrollView(
-                                        scrollDirection: Axis.horizontal,
-                                        reverse: true,
-                                        child: Row(
-                                          children: [
-                                            for (var i = 0;
-                                                i < crumbs.length;
-                                                i++) ...[
-                                              if (i > 0)
-                                                Icon(
-                                                  Icons.chevron_right_rounded,
-                                                  size: 14,
-                                                  color: cs.onSurfaceVariant
-                                                      .withValues(alpha: 0.7),
-                                                ),
-                                              InkWell(
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                                onTap: i == crumbs.length - 1
-                                                    ? null
-                                                    : () => unawaited(
-                                                          _navigateTo(
+                                      child: Tooltip(
+                                        message: _currentDir,
+                                        waitDuration: const Duration(
+                                          milliseconds: 350,
+                                        ),
+                                        preferBelow: true,
+                                        textStyle: AppTypography.mono(
+                                          context,
+                                          fontSize: 11.5,
+                                          color: cs.onInverseSurface,
+                                        ),
+                                        child: LayoutBuilder(
+                                          builder: (context, crumbBox) =>
+                                              SingleChildScrollView(
+                                            scrollDirection: Axis.horizontal,
+                                            // reverse keeps the current folder
+                                            // visible when the path overflows;
+                                            // the minWidth box keeps short paths
+                                            // left-aligned (natural reading order).
+                                            reverse: true,
+                                            child: ConstrainedBox(
+                                              constraints: BoxConstraints(
+                                                minWidth: crumbBox.maxWidth,
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  for (var i = 0;
+                                                      i < crumbs.length;
+                                                      i++) ...[
+                                                    if (i > 0)
+                                                      _buildCrumbChevron(
+                                                        cs: cs,
+                                                        parentDir:
+                                                            crumbs[i - 1].path,
+                                                        activeChildPath:
                                                             crumbs[i].path,
+                                                      ),
+                                                    InkWell(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        12,
+                                                      ),
+                                                      onTap: i ==
+                                                              crumbs.length - 1
+                                                          ? null
+                                                          : () => unawaited(
+                                                                _navigateTo(
+                                                                  crumbs[i]
+                                                                      .path,
+                                                                ),
+                                                              ),
+                                                      child: Padding(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 4,
+                                                          vertical: 3,
+                                                        ),
+                                                        child: Text(
+                                                          crumbs[i].label,
+                                                          style:
+                                                              AppTypography.mono(
+                                                            context,
+                                                            fontSize: 11.5,
+                                                            fontWeight: i ==
+                                                                    crumbs.length -
+                                                                        1
+                                                                ? FontWeight
+                                                                    .w700
+                                                                : FontWeight
+                                                                    .w500,
+                                                            color: i ==
+                                                                    crumbs.length -
+                                                                        1
+                                                                ? cs.onSurface
+                                                                : cs.onSurfaceVariant,
                                                           ),
                                                         ),
-                                                child: Padding(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    horizontal: 4,
-                                                    vertical: 3,
-                                                  ),
-                                                  child: Text(
-                                                    crumbs[i].label,
-                                                    style: AppTypography.mono(
-                                                      context,
-                                                      fontSize: 11.5,
-                                                      fontWeight:
-                                                          i == crumbs.length - 1
-                                                              ? FontWeight.w700
-                                                              : FontWeight.w500,
-                                                      color:
-                                                          i == crumbs.length - 1
-                                                              ? cs.onSurface
-                                                              : cs.onSurfaceVariant,
+                                                      ),
                                                     ),
+                                                  ],
+                                                  // Trailing chevron: drill down
+                                                  // into current folder's children.
+                                                  _buildCrumbChevron(
+                                                    cs: cs,
+                                                    parentDir: crumbs.last.path,
+                                                    activeChildPath: null,
                                                   ),
-                                                ),
+                                                ],
                                               ),
-                                            ],
-                                          ],
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
