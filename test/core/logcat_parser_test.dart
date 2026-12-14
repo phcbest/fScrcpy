@@ -53,5 +53,57 @@ void main() {
       // Invalid regex while typing must return empty cleanly without throwing.
       expect(buf.filter(query: '[unclosed(', useRegex: true), isEmpty);
     });
+
+    test('supports live resizing, monotonic seq, and O(batch) incremental filtering', () {
+      final buf = LogcatRingBuffer(maxCapacity: 5);
+      final visible = IndexedRingBuffer<LogcatEntry>(maxCapacity: 5);
+      final matcher = LogcatFilterMatcher(minLevel: LogcatLevel.warn);
+
+      final batch1 = buf.addRawLines(const [
+        '12-13 10:00:00.001  100  100 I TagA: info1',
+        '12-13 10:00:00.002  100  100 W TagA: warn1',
+        '12-13 10:00:00.003  100  100 E TagA: err1',
+        '12-13 10:00:00.004  100  100 D TagA: dbg1',
+        '12-13 10:00:00.005  100  100 W TagA: warn2',
+      ]);
+      for (final e in batch1) {
+        if (matcher.matches(e)) visible.addLast(e);
+      }
+      expect(buf.length, 5);
+      expect(buf.firstSeq, 1);
+      expect(visible.map((e) => e.message).toList(), ['warn1', 'err1', 'warn2']);
+
+      // Shrink capacity from 5 -> 3: keeps newest 3 entries (seq 3, 4, 5).
+      final evicted = buf.setMaxCapacity(3);
+      expect(evicted, 2);
+      expect(buf.length, 3);
+      expect(buf.firstSeq, 3);
+      while (visible.isNotEmpty && visible.first.seq < buf.firstSeq) {
+        visible.removeFirst();
+      }
+      expect(visible.map((e) => e.message).toList(), ['err1', 'warn2']);
+
+      // Expand capacity back to 10 without losing retained entries.
+      expect(buf.setMaxCapacity(10), 0);
+      expect(buf.maxCapacity, 10);
+      expect(buf.length, 3);
+      expect(buf[0].message, 'err1');
+      expect(buf[2].message, 'warn2');
+    });
+  });
+
+  group('IndexedRingBuffer', () {
+    test('grows lazily, wraps around accurately, and indexes in O(1)', () {
+      final ring = IndexedRingBuffer<int>(maxCapacity: 600);
+      for (var i = 0; i < 1000; i++) {
+        ring.addLast(i);
+      }
+      expect(ring.length, 600);
+      expect(ring.first, 400);
+      expect(ring.last, 999);
+      expect(ring[0], 400);
+      expect(ring[299], 699);
+      expect(ring[599], 999);
+    });
   });
 }

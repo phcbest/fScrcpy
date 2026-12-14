@@ -137,6 +137,15 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     await ref.read(appSettingsStoreProvider).save(updated);
   }
 
+  Future<void> setLogcatMaxLines(int maxLines) async {
+    final clamped = maxLines.clamp(5000, 500000);
+    final current = state.asData?.value ?? const AppSettings();
+    if (current.logcatMaxLines == clamped) return;
+    final updated = current.copyWith(logcatMaxLines: clamped);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
   Future<void> saveShellSnippet(ShellSnippet snippet) async {
     final current = state.asData?.value ?? const AppSettings();
     final next = <ShellSnippet>[

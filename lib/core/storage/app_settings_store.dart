@@ -86,6 +86,7 @@ class AppSettings {
     this.appsGridView = false,
     this.filesGridView = false,
     this.filesRailWidth = 64.0,
+    this.logcatMaxLines = 50000,
     this.shellSnippets = const [],
     this.recentDeepLinks = const [],
     this.deviceAliases = const {},
@@ -119,6 +120,7 @@ class AppSettings {
   final bool appsGridView;
   final bool filesGridView;
   final double filesRailWidth;
+  final int logcatMaxLines;
   final List<ShellSnippet> shellSnippets;
   final List<String> recentDeepLinks;
   final Map<String, String> deviceAliases;
@@ -163,6 +165,7 @@ class AppSettings {
     bool? appsGridView,
     bool? filesGridView,
     double? filesRailWidth,
+    int? logcatMaxLines,
     List<ShellSnippet>? shellSnippets,
     List<String>? recentDeepLinks,
     Map<String, String>? deviceAliases,
@@ -210,6 +213,7 @@ class AppSettings {
       appsGridView: appsGridView ?? this.appsGridView,
       filesGridView: filesGridView ?? this.filesGridView,
       filesRailWidth: filesRailWidth ?? this.filesRailWidth,
+      logcatMaxLines: logcatMaxLines ?? this.logcatMaxLines,
       shellSnippets: shellSnippets ?? this.shellSnippets,
       recentDeepLinks: recentDeepLinks ?? this.recentDeepLinks,
       deviceAliases: deviceAliases ?? this.deviceAliases,
@@ -246,6 +250,7 @@ class AppSettings {
       'appsGridView': appsGridView,
       'filesGridView': filesGridView,
       'filesRailWidth': filesRailWidth,
+      'logcatMaxLines': logcatMaxLines,
       'shellSnippets': shellSnippets.map((e) => e.toJson()).toList(),
       'recentDeepLinks': recentDeepLinks,
       'deviceAliases': deviceAliases,
@@ -383,6 +388,9 @@ class AppSettings {
       filesRailWidth: json['filesRailWidth'] is num
           ? (json['filesRailWidth'] as num).toDouble().clamp(64.0, 240.0)
           : 64.0,
+      logcatMaxLines: json['logcatMaxLines'] is num
+          ? (json['logcatMaxLines'] as num).toInt().clamp(5000, 500000)
+          : 50000,
       shellSnippets: List<ShellSnippet>.unmodifiable(snippets),
       recentDeepLinks: List<String>.unmodifiable(links),
       deviceAliases: Map<String, String>.unmodifiable(aliases),
