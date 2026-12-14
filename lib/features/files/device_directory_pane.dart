@@ -1271,7 +1271,145 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
   }
 
   bool get _isTextInputFocused =>
-      _pathFocusNode.hasFocus || _searchFocusNode.hasFocus;
+      _pathFocusNode.hasFocus ||
+      _searchFocusNode.hasFocus ||
+      FocusManager.instance.primaryFocus?.context?.widget is EditableText;
+
+  KeyEventResult _handlePaneKeyEvent(
+    KeyEvent event,
+    List<AdbSyncEntry> filtered,
+    List<AdbSyncEntry> selectedEntries,
+  ) {
+    // Let text inputs (path bar, search box, etc.) receive native OS editing
+    // shortcuts (Ctrl+A / Ctrl+C / Ctrl+X / Ctrl+V / Backspace / Delete) by
+    // returning KeyEventResult.ignored instead of swallowing them.
+    if (_isTextInputFocused) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape &&
+          _editingPath) {
+        setState(() {
+          _editingPath = false;
+          _pathCtrl.text = _currentDir;
+        });
+        _paneFocusNode.requestFocus();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    final hw = HardwareKeyboard.instance;
+    final ctrl = hw.isControlPressed;
+    final meta = hw.isMetaPressed;
+    final alt = hw.isAltPressed;
+    final shift = hw.isShiftPressed;
+    final primaryMod = Platform.isMacOS ? meta : ctrl;
+    final otherPrimaryMod = Platform.isMacOS ? ctrl : meta;
+    final key = event.logicalKey;
+
+    if (primaryMod && !otherPrimaryMod && !alt && !shift) {
+      if (key == LogicalKeyboardKey.keyA) {
+        if (filtered.isEmpty) return KeyEventResult.ignored;
+        setState(() {
+          _selectedPaths
+            ..clear()
+            ..addAll(filtered.map((e) => e.fullPath));
+        });
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyC) {
+        if (selectedEntries.isEmpty) return KeyEventResult.ignored;
+        widget.onClipboardStage?.call(
+          List<AdbSyncEntry>.of(selectedEntries),
+          _runAsPackage,
+          false,
+        );
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyX) {
+        if (selectedEntries.isEmpty) return KeyEventResult.ignored;
+        widget.onClipboardStage?.call(
+          List<AdbSyncEntry>.of(selectedEntries),
+          _runAsPackage,
+          true,
+        );
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyV) {
+        if (widget.isBusy) return KeyEventResult.ignored;
+        widget.onClipboardPaste?.call();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyR) {
+        if (_loading) return KeyEventResult.ignored;
+        unawaited(_navigateTo(_currentDir, recordHistory: false));
+        return KeyEventResult.handled;
+      }
+      if (Platform.isMacOS && key == LogicalKeyboardKey.backspace) {
+        if (selectedEntries.isEmpty) return KeyEventResult.ignored;
+        _requestDeleteEntries(selectedEntries);
+        return KeyEventResult.handled;
+      }
+    }
+
+    final navMod = Platform.isMacOS
+        ? (meta && !ctrl && !alt && !shift)
+        : (alt && !ctrl && !meta && !shift);
+    if (navMod) {
+      if (key == LogicalKeyboardKey.arrowLeft) {
+        _goBack();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.arrowRight) {
+        _goForward();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.arrowUp) {
+        if (_currentDir == '/') return KeyEventResult.ignored;
+        unawaited(_navigateTo(AdbSyncClient.parentRemotePath(_currentDir)));
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (!ctrl && !meta && !alt && !shift) {
+      if (key == LogicalKeyboardKey.escape) {
+        if (_selectedPaths.isEmpty) return KeyEventResult.ignored;
+        setState(() {
+          _selectedPaths.clear();
+          _anchorIndex = null;
+        });
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.enter ||
+          key == LogicalKeyboardKey.numpadEnter) {
+        if (selectedEntries.length != 1) return KeyEventResult.ignored;
+        _openEntry(selectedEntries.first, filtered);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.backspace) {
+        _goBackOrUp();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.delete) {
+        if (selectedEntries.isEmpty) return KeyEventResult.ignored;
+        _requestDeleteEntries(selectedEntries);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.f2) {
+        if (selectedEntries.length != 1) return KeyEventResult.ignored;
+        unawaited(_promptRename(selectedEntries.first));
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.f5) {
+        if (_loading) return KeyEventResult.ignored;
+        unawaited(_navigateTo(_currentDir, recordHistory: false));
+        return KeyEventResult.handled;
+      }
+    }
+
+    return KeyEventResult.ignored;
+  }
 
   void _toggleCheckboxEntry(AdbSyncEntry entry, int index) {
     widget.onActivated();
@@ -1989,122 +2127,11 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     final marqueeRect = _currentMarqueeViewportRect();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        SingleActivator(
-          LogicalKeyboardKey.keyA,
-          control: !Platform.isMacOS,
-          meta: Platform.isMacOS,
-        ): () {
-          if (_isTextInputFocused || filtered.isEmpty) return;
-          setState(() {
-            _selectedPaths
-              ..clear()
-              ..addAll(filtered.map((e) => e.fullPath));
-          });
-        },
-        SingleActivator(
-          LogicalKeyboardKey.keyC,
-          control: !Platform.isMacOS,
-          meta: Platform.isMacOS,
-        ): () {
-          if (_isTextInputFocused || selectedEntries.isEmpty) return;
-          widget.onClipboardStage?.call(
-            List<AdbSyncEntry>.of(selectedEntries),
-            _runAsPackage,
-            false,
-          );
-        },
-        SingleActivator(
-          LogicalKeyboardKey.keyX,
-          control: !Platform.isMacOS,
-          meta: Platform.isMacOS,
-        ): () {
-          if (_isTextInputFocused || selectedEntries.isEmpty) return;
-          widget.onClipboardStage?.call(
-            List<AdbSyncEntry>.of(selectedEntries),
-            _runAsPackage,
-            true,
-          );
-        },
-        SingleActivator(
-          LogicalKeyboardKey.keyV,
-          control: !Platform.isMacOS,
-          meta: Platform.isMacOS,
-        ): () {
-          if (_isTextInputFocused || widget.isBusy) return;
-          widget.onClipboardPaste?.call();
-        },
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_isTextInputFocused) return;
-          if (_selectedPaths.isNotEmpty) {
-            setState(() {
-              _selectedPaths.clear();
-              _anchorIndex = null;
-            });
-          }
-        },
-        const SingleActivator(LogicalKeyboardKey.enter): () {
-          if (_isTextInputFocused || selectedEntries.length != 1) return;
-          _openEntry(selectedEntries.first, filtered);
-        },
-        const SingleActivator(LogicalKeyboardKey.backspace): () {
-          if (_isTextInputFocused) return;
-          _goBackOrUp();
-        },
-        const SingleActivator(LogicalKeyboardKey.delete): () {
-          if (_isTextInputFocused || selectedEntries.isEmpty) return;
-          _requestDeleteEntries(selectedEntries);
-        },
-        if (Platform.isMacOS)
-          const SingleActivator(LogicalKeyboardKey.backspace, meta: true): () {
-            if (_isTextInputFocused || selectedEntries.isEmpty) return;
-            _requestDeleteEntries(selectedEntries);
-          },
-        const SingleActivator(LogicalKeyboardKey.f2): () {
-          if (_isTextInputFocused || selectedEntries.length != 1) return;
-          unawaited(_promptRename(selectedEntries.first));
-        },
-        const SingleActivator(LogicalKeyboardKey.f5): () {
-          if (_isTextInputFocused || _loading) return;
-          unawaited(_navigateTo(_currentDir, recordHistory: false));
-        },
-        SingleActivator(
-          LogicalKeyboardKey.keyR,
-          control: !Platform.isMacOS,
-          meta: Platform.isMacOS,
-        ): () {
-          if (_isTextInputFocused || _loading) return;
-          unawaited(_navigateTo(_currentDir, recordHistory: false));
-        },
-        SingleActivator(
-          LogicalKeyboardKey.arrowLeft,
-          alt: !Platform.isMacOS,
-          meta: Platform.isMacOS,
-        ): () {
-          if (_isTextInputFocused) return;
-          _goBack();
-        },
-        SingleActivator(
-          LogicalKeyboardKey.arrowRight,
-          alt: !Platform.isMacOS,
-          meta: Platform.isMacOS,
-        ): () {
-          if (_isTextInputFocused) return;
-          _goForward();
-        },
-        SingleActivator(
-          LogicalKeyboardKey.arrowUp,
-          alt: !Platform.isMacOS,
-          meta: Platform.isMacOS,
-        ): () {
-          if (_isTextInputFocused || _currentDir == '/') return;
-          unawaited(_navigateTo(AdbSyncClient.parentRemotePath(_currentDir)));
-        },
-      },
-      child: Focus(
-        focusNode: _paneFocusNode,
-        child: Listener(
+    return Focus(
+      focusNode: _paneFocusNode,
+      onKeyEvent: (_, event) =>
+          _handlePaneKeyEvent(event, filtered, selectedEntries),
+      child: Listener(
           behavior: HitTestBehavior.translucent,
           onPointerDown: (_) {
             if (!widget.isActive) widget.onActivated();
@@ -3191,7 +3218,6 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
             ),
           ],
         ),
-      ),
         ),
       ),
     );
