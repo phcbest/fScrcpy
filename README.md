@@ -91,10 +91,25 @@ Instead of polling `adb devices` in a loop or reimplementing fragile video decod
 
 ## Key Features
 
-### Real-Time ADB 5037 Engine
-- **Zero-polling device tracking**: Connects directly to the local ADB daemon (`127.0.0.1:5037`) via `host:track-devices-l` with automatic server startup and exponential-backoff reconnection.
+### Real-Time Dynamic ADB Engine
+- **Zero-polling device tracking & dynamic server port**: Connects directly to the ADB daemon via `host:track-devices-l` with automatic server startup and exponential-backoff reconnection. Supports custom ADB host/port, `ANDROID_ADB_SERVER_PORT`, automatic port-conflict fallback (no hardcoded `5037`), and full env propagation to every managed subprocess.
 - **Single-RTT hardware inspection**: Collects manufacturer, model, Android version/API, ABI, battery level/charging status, display resolution/DPI, and WLAN IP in one batched shell round-trip.
 - **Multi-connection device tree & identity normalization**: Maps each physical phone to its hardware `ro.serialno` (`deviceUid`), collapsing simultaneous USB + Wi-Fi IP + mDNS TLS links under a clean expandable tree with right-click offline cleanup.
+
+### App Manager & Cross-Platform Native Drag-and-Drop
+- **Real app names, squircle icons & list/grid views**: Pure-Dart remote ZIP partial parsing of `AndroidManifest.xml` + `resources.arsc` extracts localized app labels and Adaptive/legacy icons, normalizes them into crisp uniform squircles, and caches them across memory LRU + disk (`v2`) with concurrency-limited lazy loading. Preserves search/filter state across tab switches.
+- **Zero-subprocess streaming APK / Split APK install**: Uses pipelined `addStream` TCP transfers and `abb_exec` / `pm install-create` streaming install for fast single-APK, batch-APK, and Split APKs deployment, plus foreground `Activity` inspector, one-click launch/force-stop/clear-data/uninstall/export APK, and direct jump to internal (`run-as` sandbox) or external app storage folders.
+- **Zero-dependency native drag-and-drop everywhere**: Native Windows OLE `IDropTarget`, macOS `NSDraggingDestination`, and Linux GTK3 drop handlers let you drag `.apk` files, APK folders, or regular files directly onto the Apps tab, main workspace, or Windows `scrcpy` mirroring window with translucent hover overlays and persistent progress HUD toasts.
+
+### MT-Style Dual-Pane Android File Explorer
+- **Pure-Dart ADB `sync:` binary protocol**: Implements `STAT` / `LIST` (with streaming progress) / `RECV` / `SEND` directly over the ADB TCP channel with pipelined 64 KiB chunks — zero external `adb push/pull` overhead and lossless UTF-8 filenames.
+- **Dual device panes & Explorer-grade navigation**: Left ⇄ Right Android folder panes with resizable split handle and collapsible Places Rail; left-aligned breadcrumbs (auto-revealing tail on overflow), clickable `>` chevron sibling/subfolder dropdown menus, monospace full-path hover tooltips, per-folder scroll memory, and progressive loading cards with live scanned item counts for large directories.
+- **OS-native selection, cross-pane drag & keyboard shortcuts**: Rubber-band marquee box selection with edge auto-scroll, selected-only cross-pane horizontal drag for on-device instant copy (`cp -r`) or move (`mv`), per-pane external PC file drop, fixed bottom status/batch footer (zero layout shift), emerald `NEW` item highlight + auto-reveal, full desktop shortcuts (`Backspace`, `Delete` with confirmation, `F2`, `F5`, `Ctrl/Cmd+A/C/X/V`, `Alt+Arrows`) with native text-input shortcuts preserved, and a 4-step interactive onboarding guide.
+- **Syntax-highlighted editor & media previewers**: Built-in `re_highlight` code/text editor (190+ languages, Atom One light/dark themes, line numbers, JSON pretty-format, `Ctrl+S` direct save including `run-as` sandboxes), lazy disk-cached photo thumbnails, zoomable image gallery (with HEIC/AVIF/SVG system viewer fallback), and fast cached video preview.
+
+### High-Performance Logcat Viewer & Developer Quick Tools
+- **60fps Logcat Viewer**: Streams `logcat -v threadtime` over pure ADB TCP into a 6,000-entry ring buffer with 120ms throttled UI batches, level color coding (`V/D/I/W/E/F`), keyword & safe regex search, one-click foreground package-to-PID auto-tracking (survives app restarts), and `.log` export.
+- **Single-RTT dev toggles & safe capture proxy**: Toggle layout bounds (with instant redraw), GPU overdraw, pointer location, touch indicators, dark mode, animation scale (`0x–5x`), and background process kill in one click; configure HTTP capture proxies (`Reqable` / `Charles` / `Proxyman` / `Whistle` / `mitmproxy`) with auto-detected LAN IP and **automatic proxy reset on app exit**; launch saved DeepLinks and custom ADB shell snippets.
 
 ### Complete Wireless Debugging Workflow
 - **Android 11+ QR code auto-pairing**: Generates standard `WIFI:T:ADB;S:<service>;P:<password>;;` QR codes and monitors `adb mdns services` to pair and connect automatically.
@@ -112,9 +127,10 @@ Instead of polling `adb devices` in a loop or reimplementing fragile video decod
 - **Silent headless screen recording**: Background H.264 + AAC MP4/MKV recording (`--no-window --no-control`) with graceful `CTRL_C_EVENT` / `SIGINT` trailer finalization so videos play universally without corruption.
 - **Crash Time Machine**: Optional continuous low-overhead Activity lifecycle recorder over pure ADB 5037 TCP; automatically dumps a timestamped forensic bundle (`report.md`, `activity_stack_dump.txt` with Task/Fragment/View state, `logcat_crash.txt`, and crash-moment `screenshot.png`) into the capture folder whenever the foreground app hits a Java/Kotlin crash, Native signal, or ANR.
 
-### Embedded Runtime, Atomic Hot-Updates & True Portable Mode
+### Embedded Runtime, Install-Free App Auto-Update & True Portable Mode
 - **Out-of-the-box standard bundle**: Ships SHA-256 locked official `scrcpy` + `adb` runtime via `third_party/scrcpy/runtime-lock.json`.
-- **Safe in-app hot-updates & rollback**: Check GitHub Releases (with optional mirror prefix or custom `manifest.json`), stream download with progress & cancellation, verify SHA-256, extract in a background `Isolate`, run `--version` smoke test, atomically switch `active.json`, or roll back at any time.
+- **Install-free in-place app updates & system proxy detection**: Checks GitHub Releases for new `fScrcpy` builds, automatically follows Windows/macOS system HTTP proxies, verifies SHA-256, extracts in a background `Isolate`, and swaps binaries in-place with automatic rollback on failure — no installer wizard needed for portable builds.
+- **Safe `scrcpy` runtime hot-updates & rollback**: Check GitHub Releases (with optional mirror prefix or custom `manifest.json`), stream download with progress & cancellation, verify SHA-256, extract in a background `Isolate`, run `--version` smoke test, atomically switch `active.json`, or roll back at any time.
 - **True Portable Mode**: Placing `portable.flag` beside `fscrcpy.exe` redirects all config and hot-updated runtimes into `<exeDir>/portable_data/`, leaving zero footprint in `%APPDATA%`.
 
 ### Desktop Craftsmanship
@@ -129,36 +145,36 @@ Instead of polling `adb devices` in a loop or reimplementing fragile video decod
 flowchart TB
     subgraph UI["Presentation Layer (Flutter Desktop)"]
         Sidebar["Device Sidebar & Wireless Pairing"]
-        MirrorPanel["Mirroring Presets & Virtual Display"]
-        SessionDlg["Active Sessions & Live Logs"]
-        RuntimeUI["Runtime Updater & Settings"]
+        MirrorPanel["Overview, Mirroring Presets & Virtual Display"]
+        Toolbox["Apps Manager · MT Dual-Pane Files · Logcat · Quick Tools"]
+        RuntimeUI["App/Runtime Updaters & Settings Center"]
     end
 
     subgraph State["Application Layer (Riverpod 3)"]
         DeviceReg["DeviceRegistryNotifier (Identity Normalization)"]
-        MirrorMgr["MirrorSessionNotifier (Multi-Device Orchestration)"]
-        Updater["RuntimeUpdaterNotifier"]
+        MirrorMgr["MirrorSessionNotifier & Crash Time Machine"]
+        Updater["AppUpdateNotifier & RuntimeUpdaterNotifier"]
         Settings["AppSettingsNotifier (JSON Persistence)"]
     end
 
-    subgraph Core["Core Layer (Pure Dart)"]
-        RuntimeMgr["RuntimeManager (4-Tier Lookup & Atomic Hot-Update)"]
-        BinMgr["BinaryManager (Version & Capability Probe)"]
-        AdbSock["AdbSocketClient (127.0.0.1:5037 TCP)"]
-        AdbCli["AdbCliRunner (pair / tcpip / mdns)"]
-        ScrcpyDrv["ScrcpyCliDriver (MirrorSessionDriver)"]
+    subgraph Core["Core Layer (Pure Dart & Native Drop Bridges)"]
+        RuntimeMgr["RuntimeManager & AppUpdateManager (SHA-256 + Rollback)"]
+        BinMgr["BinaryManager (4-Tier Lookup & Capability Probe)"]
+        AdbSock["AdbSocketClient & AdbSyncClient (Dynamic Host/Port TCP)"]
+        AdbServices["Apps / Icon Extractor / Logcat / Shortcuts Services"]
+        ScrcpyDrv["ScrcpyCliDriver & Native Drop/Overlay Bridges"]
     end
 
     subgraph External["Host Runtime"]
-        AdbDaemon["ADB Server (5037)"]
+        AdbDaemon["ADB Server (Dynamic Port)"]
         ScrcpyProc["Official scrcpy Binary"]
     end
 
     UI --> State
     State --> Core
     BinMgr --> RuntimeMgr
+    AdbServices --> AdbSock
     AdbSock --> AdbDaemon
-    AdbCli --> AdbDaemon
     ScrcpyDrv --> ScrcpyProc
     ScrcpyProc -.-> AdbDaemon
 ```
@@ -305,43 +321,39 @@ fScrcpy/
 │   ├── main.dart
 │   ├── app/
 │   │   ├── app.dart                      # Theme & desktop close-cleanup guard
+│   │   ├── app_localizations.dart        # Bilingual EN/ZH strings
 │   │   ├── app_typography.dart           # Cross-platform CJK/Latin & mono typography
 │   │   ├── providers.dart                # Riverpod 3 service & state providers
-│   │   └── shell_page.dart               # Three-pane desktop workbench UI
+│   │   └── shell_page.dart               # Multi-tab desktop workbench shell
 │   ├── core/
 │   │   ├── adb/
-│   │   │   ├── adb_socket_client.dart    # Framed 5037 TCP client & track-devices-l
-│   │   │   ├── adb_device_parser.dart    # Device list & single-RTT inspection parser
-│   │   │   ├── adb_device_inspector.dart # Batched hardware/runtime inspector
-│   │   │   ├── adb_cli_runner.dart       # pair / tcpip / mdns CLI wrapper
-│   │   │   ├── adb_protocol_exception.dart
+│   │   │   ├── adb_server_endpoint.dart  # Dynamic ADB host/port & conflict fallback
+│   │   │   ├── adb_socket_client.dart    # Framed TCP client, track-devices-l & shell stream
+│   │   │   ├── adb_sync_client.dart      # Pure-Dart ADB sync: STAT/LIST/RECV/SEND
+│   │   │   ├── device_apps_service.dart  # Streaming APK install, app queries & actions
+│   │   │   ├── apk_icon_extractor.dart   # Remote ZIP AndroidManifest/arsc icon & label parser
+│   │   │   ├── logcat_parser.dart        # Threadtime parser & 6,000-entry ring buffer
+│   │   │   ├── device_shortcuts_service.dart # Single-RTT dev toggles, proxy & DeepLinks
 │   │   │   └── models/adb_device.dart
-│   │   ├── binary/
-│   │   │   ├── binary_info.dart          # BinarySource, BinaryInfo, ScrcpyCapability
-│   │   │   ├── binary_manager.dart       # 4-tier binary resolution & probing
-│   │   │   ├── runtime_manager.dart      # Embedded & atomic hot-update engine
-│   │   │   └── runtime_models.dart
-│   │   ├── scrcpy/
-│   │   │   ├── mirror_driver.dart        # MirrorSessionDriver interface
-│   │   │   ├── scrcpy_launch_config.dart # Typed config, presets & CLI args builder
-│   │   │   ├── scrcpy_cli_driver.dart    # Managed scrcpy process lifecycle
-│   │   │   └── scrcpy_error_diagnoser.dart
-│   │   └── storage/
-│   │       └── app_settings_store.dart   # JSON settings, aliases & device presets
+│   │   ├── binary/                       # 4-tier BinaryManager & atomic scrcpy RuntimeManager
+│   │   ├── network/                      # Windows/macOS system proxy-aware HttpClient
+│   │   ├── platform/                     # Zero-dependency Win/macOS/Linux native file drop
+│   │   ├── scrcpy/                       # MirrorSessionDriver, presets, overlay bridge & diagnoser
+│   │   ├── storage/                      # JSON settings store & true portable path resolver
+│   │   └── update/                       # Install-free in-place app updater with rollback
 │   └── features/
-│       ├── devices/                      # DeviceRegistryNotifier & wireless dialog
-│       ├── mirroring/                    # MirrorSessionNotifier, config panel & logs
-│       └── settings/                     # RuntimeUpdaterNotifier & settings dialog
-├── scripts/
-│   ├── fetch_scrcpy.ps1                  # Windows bundled runtime fetcher
-│   └── fetch_scrcpy_macos.sh             # macOS bundled runtime fetcher
+│       ├── apps/                         # Apps Manager (list/grid, icons, drag-drop install)
+│       ├── devices/                      # DeviceRegistryNotifier & wireless pairing dialog
+│       ├── files/                        # MT dual-pane explorer, syntax editor, thumbnails & guide
+│       ├── logcat/                       # 60fps Logcat viewer with PID auto-tracking
+│       ├── mirroring/                    # Mirror sessions, presets, recording & Crash Time Machine
+│       ├── settings/                     # Settings Center, app & runtime updaters
+│       └── tools/                        # Dev quick toggles, capture proxy, DeepLinks & snippets
+├── scripts/                              # Runtime fetchers, version sync & Win/macOS/Linux packagers
 ├── third_party/scrcpy/                   # Local embedded runtime staging (git-ignored)
 └── test/
     ├── widget_test.dart                  # Workbench smoke test
-    └── core/
-        ├── adb_device_parser_test.dart   # 5037 encoding, parser & capability tests
-        ├── scrcpy_and_runtime_test.dart  # Args builder, diagnoser & helper tests
-        └── runtime_update_flow_test.dart # 7-scenario local HttpServer update E2E tests
+    └── core/                             # 13 unit & E2E suites (ADB, sync, apps, logcat, updater...)
 ```
 
 ---
@@ -365,15 +377,18 @@ flutter test test/core/runtime_update_flow_test.dart
 
 ## Roadmap
 
-- [x] **Sprint 1 — Core Infrastructure & ADB 5037 Engine**: 4-tier `BinaryManager`, framed `127.0.0.1:5037` TCP client, real-time `host:track-devices-l`, `ro.serialno` identity normalization, three-pane workbench UI.
+- [x] **Sprint 1 — Core Infrastructure & ADB TCP Engine**: 4-tier `BinaryManager`, framed ADB TCP client (`host:track-devices-l`), `ro.serialno` identity normalization, three-pane workbench UI.
 - [x] **Sprint 2 — scrcpy Orchestration, Wireless Pairing & Hot-Update Runtime**: Embedded standard runtime packaging, atomic online/offline hot-update with SHA-256 & rollback, typed presets, stderr diagnosis & quick-fix, Android 11+ QR & pairing-code wireless loop, graceful close cleanup.
-- [ ] **Sprint 3 — Core ADB Toolbox**:
-  - App Manager (package search, drag-and-drop APK / Split APK install, APK export, foreground Activity inspector)
-  - Visual File Explorer built on the ADB `sync` binary protocol (`LIST`/`STAT`/`SEND`/`RECV` with cancelable byte progress)
-  - High-performance Logcat Viewer (ring buffer, throttled UI updates, package-to-PID auto-tracking, regex filter)
-- [ ] **Sprint 4 — Power Tools & Distribution**:
-  - One-click HTTP proxy toggle for traffic capture, hardware shortcut bar, custom ADB shell snippets
-  - Batch multi-device actions & automated CI release builds (Windows ZIP/Installer, macOS DMG)
+- [x] **Sprint 3 — Full ADB Developer Toolbox & Distribution**:
+  - Dynamic ADB Server host/port & conflict fallback, install-free in-place app auto-updater with system proxy auto-detection, and automated multi-arch CI releases (Windows x64/ARM64 installer & portable, macOS arm64/x64 DMG, Linux `.deb` & portable)
+  - App Manager (list/grid view, localized names & normalized squircle icons, zero-subprocess streaming APK / Split APK install, native cross-platform drag-and-drop on workspace & scrcpy window, foreground Activity inspector, internal/external directory jump)
+  - MT-Style Dual-Pane File Explorer built on ADB `sync:` (left⇄right device panes, Explorer-style breadcrumb dropdowns & full-path tooltips, marquee box select, cross-pane drag copy/cut, 190+ language syntax-highlighted editor, lazy image thumbnails & media previews, progressive large-folder loading)
+  - 60fps Logcat Viewer (6,000-entry ring buffer, throttled UI, package-to-PID auto-tracking, regex search, `.log` export)
+  - Developer Quick Tools (single-RTT dev toggles, one-click HTTP capture proxy with auto-clear on exit, DeepLink launcher, custom ADB shell snippets)
+- [ ] **Sprint 4 — IDE Integration & Multi-Device Power Workflows** *(see [docs/INNOVATION_IDEAS.md](docs/INNOVATION_IDEAS.md))*:
+  - Android Studio ADB version alignment & one-click Jump-to-Code from top Activity / Crash stack
+  - Batch multi-device broadcast actions (multi-install, proxy toggle, DeepLink & UI comparison canvas)
+  - Remote ADB host over encrypted SSH / Tailscale / WireGuard tunnels & remote profile sync
 
 ---
 

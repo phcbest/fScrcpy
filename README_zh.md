@@ -91,10 +91,25 @@
 
 ## 核心特性
 
-### 实时 ADB 5037 协议引擎
-- **零轮询设备监控**：纯 Dart `Socket` 直连本地 ADB Server（`127.0.0.1:5037`），通过 `host:track-devices-l` 长连接毫秒级感知 USB 插拔与无线设备上下线，支持无感自动拉起 `adb start-server` 与断线指数退避重连。
+### 实时动态 ADB 协议引擎
+- **零轮询设备监控与动态端口**：纯 Dart `Socket` 直连 ADB Server，通过 `host:track-devices-l` 长连接毫秒级感知 USB 插拔与无线设备上下线，支持自动拉起 `adb start-server` 与指数退避重连；全面支持自定义 ADB Host/Port、`ANDROID_ADB_SERVER_PORT` 环境变量、端口冲突自动避让（不再写死 `5037`）与全链路子进程透传。
 - **单次 RTT 批量属性探测**：一次聚合 Shell 请求同时采集厂商、型号、Android 版本/API、CPU ABI、电量/充电状态、分辨率/DPI 与 WLAN IP。
 - **多连接树状聚合与身份归一化**：基于硬件属性 `ro.serialno` 归一化生成持久化 `deviceUid`，同一台手机同时通过 USB、Wi-Fi IP、mDNS TLS 连接时自动折叠聚合展示，支持离线设备右键一键删除。
+
+### 应用管理与全平台原生拖拽安装
+- **真实应用名、规范化图标与列表/网格视图**：纯 Dart 远程 ZIP 分片解析 `AndroidManifest.xml + resources.arsc` 提取多语言名称与 Adaptive/传统图标，自动裁剪出血并规范化为圆角 Squircle 尺寸，内置内存 LRU + 磁盘 `v2` 双层缓存与限流懒加载；切换 Tab 自动保留搜索筛选状态。
+- **零子进程流式高速装包**：采用流水线化 `addStream` TCP 推送与 `abb_exec` / `pm install-create` 流式安装，支持单 APK、多包批量与 Split APKs 极速部署；提供前台 `Activity` 探测、启动/强停/清数据/卸载/导出 APK，以及**一键直达应用内部（`run-as` 沙盒）或外部存储目录**。
+- **零依赖跨平台原生拖拽**：原生接入 Windows OLE `IDropTarget`、macOS `NSDraggingDestination` 与 Linux GTK3 拖拽通道，可将 `.apk`、APK 文件夹或普通文件直接拖入应用管理页、主工作区或 Windows `scrcpy` 投屏窗口，实时呈现半透明覆盖提示与持续进度 HUD Toast。
+
+### MT 管理器风格双栏设备文件管理
+- **纯 Dart ADB `sync:` 二进制协议**：原生实现 `STAT` / `LIST`（带实时扫描进度回调）/ `RECV` / `SEND` 64 KiB 流水线传输，零外部 `adb push/pull` 进程开销与中文文件名零乱码。
+- **经典双栏与资源管理器级路径栏**：左 ⇄ 右双设备目录窗格（中间比例手柄与左侧常用位置轨均可拖拽调节）；短路径自然靠左、超长路径自动保尾；点击路径中任意 `>` 箭头可**下拉切换同级或下级文件夹**，鼠标悬停路径栏展示等宽**完整路径提示**；支持按目录记忆滚动位置，超大目录采用 140ms 防闪烁渐进式加载卡片（实时展示「已读取 N 项...」）。
+- **桌面级多选、跨栏互传与快捷键**：支持空白区/未选中项拖拽**矩形框选 + 边缘自动滚动**、已选中项水平拖拽直接机内复制（`cp -r`）或剪切移动（`mv`）、外部电脑文件精准拖放至左/右栏、底部 `42px` 固定状态/批量栏（双击零跳动零遮挡）、翠绿 `NEW` 重点高亮并自动滚至可视区；支持 `Backspace`、`Delete`（二次确认）、`F2`、`F5`、`Ctrl/Cmd+A/C/X/V`、`Alt+方向键` 并原生放行输入框内的 `Ctrl+A / X / C / V`；内置 4 步首次可视化交互引导。
+- **语法高亮在线编辑与媒体预览**：集成 `re_highlight`（190+ 语言、Atom One 明暗自适应着色、行号栏、JSON 格式化、`Ctrl+S` 直写回手机且兼容 `run-as` 沙盒）、磁盘共享缓存照片懒加载缩略图、可缩放翻页相册（支持 HEIC/AVIF/SVG 系统看图器兜底）与高速缓存视频预览。
+
+### 高性能 Logcat 查看器与研发快捷工具箱
+- **60fps Logcat 查看器**：直连 `logcat -v threadtime` 实时流，内置 6,000 条定长环形缓冲与 120ms 节流刷新，支持级别着色（`V/D/I/W/E/F`）、关键字与安全正则过滤、**一键锁定前台应用并自动追踪重启后的新 PID**，以及导出 `.log` 文件。
+- **单次 RTT 开发者开关与安全抓包代理**：一键切换布局边界（即时重绘）、GPU 过度绘制、指针位置、触摸点、深色模式、动画倍率（`0x–5x`）与模拟后台杀进程；一键配置抓包代理（`Reqable` / `Charles` / `Proxyman` / `Whistle` / `mitmproxy`），自动识别局域网 IP 并支持**退出应用自动清除手机代理防断网**；内置 DeepLink 发射台与自定义 ADB Shell 片段库。
 
 ### 完整无线调试闭环
 - **Android 11+ 二维码扫码自动配对**：自动生成标准 `WIFI:T:ADB;S:<service>;P:<password>;;` 二维码，后台通过 `adb mdns services` 自动发现配对与连接端口，扫码即连。
@@ -112,9 +127,10 @@
 - **无窗口高质量录屏**：后台静默录制全平台兼容的 H.264 + AAC MP4/MKV（无额外黑窗弹出），优雅发送 `CTRL_C_EVENT` 写完整视频尾帧，随时秒停不损坏。
 - **崩溃时光机（Crash Time Machine）**：通过 ADB 5037 通道低开销持续记录最近 150 条 Activity 生命周期轨迹；当前前台应用发生 Java/Kotlin 崩溃、Native 信号崩溃或 ANR 时，自动在截图同目录生成 `timemachine_.../` 现场包（含结构化 `report.md`、完整 `dumpsys activity top/activities` 任务栈与 Fragment 信息、`logcat_crash.txt` 与崩溃瞬间 `screenshot.png`）。
 
-### 内嵌标准版、原子热升级与真便携模式
+### 内嵌标准版、免安装原地自动更新与真便携模式
 - **发版开箱即用**：通过 `third_party/scrcpy/runtime-lock.json` 锁定并内嵌官方 `scrcpy + adb` 基线。
-- **安全在线热升级与回滚**：支持 GitHub Releases / 镜像加速 / 自定义 `manifest.json`、流式下载与取消、SHA-256 校验、独立目录解压、冒烟自检、原子切换与随时回滚。
+- **客户端免安装原地热更新 + 系统代理感知**：自动检测 GitHub Releases 新版 `fScrcpy`，自动读取 Windows/macOS 系统 HTTP 代理加速下载，完成 SHA-256 校验与后台 `Isolate` 解压后自动原地替换并重启拉起（失败自动回滚，保留便携配置目录）。
+- **`scrcpy` 内核在线热升级与回滚**：支持 GitHub Releases / 镜像加速 / 自定义 `manifest.json`、流式下载与取消、SHA-256 校验、独立目录解压、冒烟自检、原子切换与随时回滚。
 - **真·便携模式（Portable Mode）**：程序同级存在 `portable.flag` 时，所有配置与热升级运行时均读写在 `<exe同级>/portable_data/`，拷进 U 盘即走，C 盘零残留。
 
 ### 原生感桌面端体验
@@ -129,36 +145,36 @@
 flowchart TB
     subgraph UI["表现层 Presentation Layer (Flutter Desktop)"]
         Sidebar["左侧设备栏 & 三合一无线配对"]
-        MirrorPanel["投屏参数预设 & 虚拟屏启动"]
-        SessionDlg["活跃投屏会话 & 实时日志"]
-        RuntimeUI["运行时在线/离线热升级与设置"]
+        MirrorPanel["设备概览、投屏参数预设 & 虚拟屏"]
+        Toolbox["应用管理 · MT 双栏文件 · Logcat · 快捷命令"]
+        RuntimeUI["客户端/运行时热更新与设置中心"]
     end
 
     subgraph State["应用状态层 Application Layer (Riverpod 3)"]
         DeviceReg["DeviceRegistryNotifier (实时设备 & 身份归一化)"]
-        MirrorMgr["MirrorSessionNotifier (多设备并发会话调度)"]
-        Updater["RuntimeUpdaterNotifier (热升级状态机)"]
+        MirrorMgr["MirrorSessionNotifier & 崩溃时光机"]
+        Updater["AppUpdateNotifier & RuntimeUpdaterNotifier"]
         Settings["AppSettingsNotifier (JSON 持久化)"]
     end
 
-    subgraph Core["核心协议层 Core Layer (纯 Dart)"]
-        RuntimeMgr["RuntimeManager (四级解析 & 原子热升级)"]
-        BinMgr["BinaryManager (版本探测 & 能力矩阵)"]
-        AdbSock["AdbSocketClient (直连 127.0.0.1:5037 TCP)"]
-        AdbCli["AdbCliRunner (pair / tcpip / mdns)"]
-        ScrcpyDrv["ScrcpyCliDriver (实现 MirrorSessionDriver)"]
+    subgraph Core["核心协议层 Core Layer (纯 Dart & 原生拖拽桥接)"]
+        RuntimeMgr["RuntimeManager & AppUpdateManager (SHA-256 & 回滚)"]
+        BinMgr["BinaryManager (四级解析 & 能力矩阵)"]
+        AdbSock["AdbSocketClient & AdbSyncClient (动态 Host/Port TCP)"]
+        AdbServices["应用/图标提取 / Logcat 环形缓冲 / 快捷命令服务"]
+        ScrcpyDrv["ScrcpyCliDriver & 原生拖拽/投屏遮罩桥接"]
     end
 
     subgraph External["宿主机运行时"]
-        AdbDaemon["ADB Server (5037)"]
+        AdbDaemon["ADB Server (动态端口)"]
         ScrcpyProc["官方 scrcpy 二进制"]
     end
 
     UI --> State
     State --> Core
     BinMgr --> RuntimeMgr
+    AdbServices --> AdbSock
     AdbSock --> AdbDaemon
-    AdbCli --> AdbDaemon
     ScrcpyDrv --> ScrcpyProc
     ScrcpyProc -.-> AdbDaemon
 ```
@@ -304,44 +320,40 @@ fScrcpy/
 ├── lib/
 │   ├── main.dart
 │   ├── app/
-│   │   ├── app.dart                      # 主题配置与退出前子进程清理托管
+│   │   ├── app.dart                      # 主题配置与退出前子进程/代理清理托管
+│   │   ├── app_localizations.dart        # 中英双语文案字典
 │   │   ├── app_typography.dart           # 跨平台中英混排与等宽字体系统
 │   │   ├── providers.dart                # Riverpod 3 服务与状态注册中心
-│   │   └── shell_page.dart               # 三区桌面工作台主壳
+│   │   └── shell_page.dart               # 多 Tab 桌面工作台主壳
 │   ├── core/
 │   │   ├── adb/
-│   │   │   ├── adb_socket_client.dart    # 5037 协议帧读写器与 track-devices-l
-│   │   │   ├── adb_device_parser.dart    # 设备列表与单次 RTT 详情解析器
-│   │   │   ├── adb_device_inspector.dart # 聚合硬件/系统信息探测器
-│   │   │   ├── adb_cli_runner.dart       # pair / tcpip / mdns 受控 CLI 封装
-│   │   │   ├── adb_protocol_exception.dart
+│   │   │   ├── adb_server_endpoint.dart  # 动态 ADB Host/Port 与冲突自动避让
+│   │   │   ├── adb_socket_client.dart    # 协议帧读写器、track-devices-l 与 Shell 流
+│   │   │   ├── adb_sync_client.dart      # 纯 Dart ADB sync: STAT/LIST/RECV/SEND
+│   │   │   ├── device_apps_service.dart  # 流式装包、应用查询与操作服务
+│   │   │   ├── apk_icon_extractor.dart   # 远程 ZIP 分片解析应用名与规范化图标
+│   │   │   ├── logcat_parser.dart        # threadtime 解析器与 6,000 条环形缓冲
+│   │   │   ├── device_shortcuts_service.dart # 单次 RTT 开发者开关、抓包代理与 DeepLink
 │   │   │   └── models/adb_device.dart
-│   │   ├── binary/
-│   │   │   ├── binary_info.dart          # BinarySource、BinaryInfo、ScrcpyCapability
-│   │   │   ├── binary_manager.dart       # 四级二进制解析与探测
-│   │   │   ├── runtime_manager.dart      # 内嵌基线与在线/离线原子热升级核心
-│   │   │   └── runtime_models.dart
-│   │   ├── scrcpy/
-│   │   │   ├── mirror_driver.dart        # MirrorSessionDriver 抽象接口
-│   │   │   ├── scrcpy_launch_config.dart # 强类型参数、预设与版本安全参数构造器
-│   │   │   ├── scrcpy_cli_driver.dart    # 官方 scrcpy 进程生命周期驱动
-│   │   │   └── scrcpy_error_diagnoser.dart
-│   │   └── storage/
-│   │       └── app_settings_store.dart   # 本地 JSON 持久化（别名/预设/更新源）
+│   │   ├── binary/                       # 四级 BinaryManager 与原子 scrcpy RuntimeManager
+│   │   ├── network/                      # Windows/macOS 系统代理感知 HttpClient
+│   │   ├── platform/                     # 零依赖 Win/macOS/Linux 原生文件拖拽通道
+│   │   ├── scrcpy/                       # MirrorSessionDriver、预设、伴生遮罩桥接与诊断器
+│   │   ├── storage/                      # 本地 JSON 持久化与真便携路径解析
+│   │   └── update/                       # 客户端免安装原地自动更新与回滚引擎
 │   └── features/
+│       ├── apps/                         # 应用管理（列表/网格、图标、拖拽安装、跳目录）
 │       ├── devices/                      # 设备注册表与三合一无线配对弹窗
-│       ├── mirroring/                    # 投屏会话调度、参数面板与日志弹窗
-│       └── settings/                     # 运行时热升级状态机与设置中心
-├── scripts/
-│   ├── fetch_scrcpy.ps1                  # Windows 标准版拉取与校验脚本
-│   └── fetch_scrcpy_macos.sh             # macOS 标准版拉取与校验脚本
+│       ├── files/                        # MT 双栏文件管理、语法高亮编辑、缩略图与引导
+│       ├── logcat/                       # 60fps Logcat 查看器与 PID 自动追踪
+│       ├── mirroring/                    # 投屏会话、预设、录屏与崩溃时光机
+│       ├── settings/                     # 设置中心、客户端与运行时更新状态机
+│       └── tools/                        # 开发者秒切矩阵、安全抓包代理、DeepLink 与命令片段
+├── scripts/                              # 运行时拉取、版本号同步与 Win/macOS/Linux 打包脚本
 ├── third_party/scrcpy/                   # 本地内嵌运行时目录（已 git-ignore）
 └── test/
     ├── widget_test.dart                  # 工作台 UI 冒烟测试
-    └── core/
-        ├── adb_device_parser_test.dart   # 5037 协议编码、解析器与能力矩阵单测
-        ├── scrcpy_and_runtime_test.dart  # 参数构建、stderr 诊断与版本工具单测
-        └── runtime_update_flow_test.dart # 基于本地 HttpServer 的 7 场景热升级端到端测试
+    └── core/                             # 13 套单元与端到端测试（ADB/sync/应用/Logcat/更新器等）
 ```
 
 ---
@@ -365,15 +377,18 @@ flutter test test/core/runtime_update_flow_test.dart
 
 ## 迭代路线图
 
-- [x] **Sprint 1 — 工程基建与 ADB 5037 核心**：四级 `BinaryManager`、直连 `127.0.0.1:5037` 协议引擎、`host:track-devices-l` 实时流、`ro.serialno` 身份归一化、三区桌面工作台。
+- [x] **Sprint 1 — 工程基建与 ADB TCP 核心**：四级 `BinaryManager`、直连 ADB 协议引擎、`host:track-devices-l` 实时流、`ro.serialno` 身份归一化、三区桌面工作台。
 - [x] **Sprint 2 — scrcpy 编排、无线配对与热升级运行时**：内嵌标准版打包链路、在线/离线原子热升级（SHA-256 校验与一键回滚）、强类型设备级预设、stderr 诊断与一键修复、Android 11+ 二维码/配对码闭环、退出清理托管子进程。
-- [ ] **Sprint 3 — 高频 ADB 开发者工具箱**：
-  - 应用管理（包检索、窗口拖拽安装 APK / Split APKs、导出 APK、前台 Activity 探测）
-  - 基于 ADB `sync` 二进制协议的可视化文件管理器（`LIST`/`STAT`/`SEND`/`RECV`，真实进度条与取消）
-  - 高性能 Logcat 查看器（定长环形缓冲、节流刷新、按包名自动追踪 PID、正则过滤）
-- [ ] **Sprint 4 — 效率增强与分发**：
-  - 一键抓包代理开关、快捷硬件控制栏、自定义 ADB 命令片段
-  - 群控批量操作与自动化 CI 发版流水线（Windows 安装包 / macOS DMG）
+- [x] **Sprint 3 — 全能 ADB 开发者工具箱与多平台发版**：
+  - 动态 ADB Server 端口与冲突自动避让、客户端免安装原地自动更新（含系统代理自动识别）、全架构 GitHub Actions CI 自动发版（Windows x64/ARM64 安装版与便携版、macOS arm64/x64 DMG、Linux `.deb` 与便携包）
+  - 应用管理（列表/网格视图、真实多语言应用名与规范化图标、零子进程流式 APK / Split APKs 安装、主工作区与投屏窗全平台原生拖拽、前台 Activity 探测、一键直达应用内部/外部目录）
+  - MT 风格双栏设备文件管理（ADB `sync:` 协议、资源管理器级路径栏下拉切目录与悬停全路径、矩形框选与跨栏拖拽、190+ 语言高亮编辑、照片缩略图与媒体预览、大目录渐进加载）
+  - 高性能 60fps Logcat 查看器（6,000 条环形缓冲、节流刷新、按包名自动追踪 PID、正则过滤与 `.log` 导出）
+  - 研发快捷工具箱（单次 RTT 开发者开关矩阵、退出自动还原的一键安全抓包代理、DeepLink 发射台与自定义 ADB Shell 片段库）
+- [ ] **Sprint 4 — IDE 深度联动与多机协同** *（详见 [docs/INNOVATION_IDEAS.md](docs/INNOVATION_IDEAS.md)）*：
+  - Android Studio ADB 版本对齐 & 顶层 Activity / Crash 堆栈一键跳转源码
+  - 多机广播批量操作（批量装包、批量切代理、多分辨率 DeepLink 适配对比画布）
+  - 基于 SSH / Tailscale / WireGuard 加密隧道的远程 ADB Host 与远端配置源订阅
 
 ---
 

@@ -1,8 +1,8 @@
 # fScrcpy P0 需求开发进度与验收文档
 
-> **更新时间**：2026-12-13  
-> **当前分支**：`master`（HEAD: `c5cb0d1`）  
-> **总体状态**：**全部 4 项 P0 核心工作台模块 + 3 项底座增强已完成开发、单测与真机冒烟，待主人 GUI 人工点检验收**
+> **更新时间**：2026-12-14  
+> **当前分支**：`master`（HEAD: `f18744e`）  
+> **总体状态**：**全部 4 项 P0 核心工作台模块 + 3 项底座增强已完成开发，其中「应用管理」与「MT 双栏文件管理」已完成多轮深度打磨与真机交互验收；Logcat / 快捷命令待主人最终点检**
 
 ---
 
@@ -26,25 +26,30 @@
 - **已实现能力**
   - 用户应用（`-3`）/ 系统应用（`-s`）/ 全部应用切换，支持按**应用名称 / 包名 / APK 路径**实时过滤（安全处理路径中 `=` 字符），支持**列表 / 网格视图切换**（自动持久化布局偏好）及**真实 App 名称 + Launcher 级统一规范化图标展示**（纯 Dart 远程 ZIP 分片解析 `AndroidManifest.xml + resources.arsc` 获取多语言名称、真实图标与 Adaptive Icon 前后景，自动裁剪透明出血留白并统一圆角 Squircle 尺寸，内置内存 LRU + 磁盘 `v2` 双层缓存与 3 并发限流懒加载）。
   - 顶部实时探测并展示当前前台包名与 `Activity`，提供一键复制、强停、清数据。
-  - 单应用高频操作：启动（`monkey -c LAUNCHER`）、强行停止（`am force-stop`）、清除数据（`pm clear` 二次确认）、卸载（`pm uninstall` 二次确认）、查看详情（`versionName` / `versionCode` / `minSdk` / `targetSdk` / `uid` / 安装更新时间 / 已授予权限）、导出 APK（纯 ADB `sync:` 拉取）。
-  - 单 APK、多包批量安装与 Split APKs 合并安装（`adb install -r -d` / `adb install-multiple -r -d`），自动透传当前动态 ADB 端口。
+  - 单应用高频操作：启动（`monkey -c LAUNCHER`）、强行停止（`am force-stop`）、清除数据（`pm clear` 二次确认）、卸载（`pm uninstall` 二次确认）、查看详情（`versionName` / `versionCode` / `minSdk` / `targetSdk` / `uid` / 安装更新时间 / 已授予权限，静默刷新避免 UI 闪烁）、导出 APK（纯 ADB `sync:` 拉取）、**一键直达应用内部（`run-as` 沙盒）与外部存储目录**；切换 Tab 自动保留输入筛选条件（`AutomaticKeepAliveClientMixin`）。
+  - 单 APK、多包批量安装与 Split APKs 合并安装，采用**零子进程流式安装（`abb_exec` / `pm install-create/write/commit`）与流水线化 `addStream` TCP 推送**，大幅提升大体积 APK 传输与安装速度，并自动透传当前动态 ADB 端口。
   - **跨平台原生拖拽安装 APK**：零第三方依赖接入 Windows OLE `IDropTarget` / macOS `NSDraggingDestination` / Linux GTK3 `drag-data-received`，支持将单个 `.apk`、多个 `.apk` 或包含 APK 的文件夹直接拖入应用管理页安装，提供实时悬停校验遮罩与 Split APKs / 批量模式智能识别弹窗。
-  - **主控制台全工作区 + scrcpy 投屏画面窗口拖拽支持**：在主控制台任意设备 Tab（概览 / Logcat / 快捷命令等）或 Windows scrcpy 投屏画面上拖入 `.apk` / 普通文件时，实时展示半透明覆盖提示卡片（APK 自动安装，普通文件通过纯 ADB `sync:` 推送至 `/sdcard/Download` 并触发媒体库扫描）；在「文件管理」Tab 拖入文件则直接上传至当前浏览目录。
+  - **主控制台全工作区 + scrcpy 投屏画面窗口拖拽支持**：在主控制台任意设备 Tab（概览 / Logcat / 快捷命令等）或 Windows scrcpy 投屏画面上拖入 `.apk` / 普通文件时，实时展示原生半透明覆盖提示与持续进度 HUD Toast（APK 自动安装，普通文件通过纯 ADB `sync:` 推送至 `/sdcard/Download` 并触发媒体库扫描）；在「文件管理」Tab 拖入文件则精准上传至对应左/右栏当前目录。
 - **GUI 人工验收项**
-  - [ ] 切换「用户应用 / 系统应用 / 全部」及关键字搜索响应流畅，列表与应用详情弹窗正常显示真实 App 图标且二次打开秒出（命中缓存）。
-  - [ ] 切换手机前台页面后点击刷新，顶部前台 `Activity` 准确更新。
-  - [ ] 实测单选 APK 安装、启动、导出 APK 与查看应用详情弹窗。
-  - [ ] 实测直接拖拽单个 `.apk`、多个 `.apk`（含 Split APKs 或独立多包）及 APK 文件夹到应用管理页触发悬停遮罩与安装流程。
+  - [x] 切换「用户应用 / 系统应用 / 全部」、列表/网格视图与关键字搜索流畅（切换功能保留输入），真实 App 名称与规范化 Squircle 图标二次秒出。
+  - [x] 实测单选/拖拽 `.apk` 到应用管理页与 scrcpy 投屏窗口触发原生遮罩、流式安装与进度 HUD 反馈，以及跳转应用内部/外部目录。
+  - [ ] 切换手机前台页面后点击刷新，验证顶部前台 `Activity` 准确更新及导出 APK 流程。
 
 ### P0-2：文件管理（`文件 / Files` Tab · 纯 Dart ADB `sync:` 二进制协议）
 - **已实现能力**
-  - 完整实现 AOSP ADB `sync:` 二进制帧协议（`STAT` / `LIST` / `RECV` / `SEND`，64 KiB 分片传输，直接复用 5037 TCP 通道，零外部 `adb push/pull` 进程开销与中文文件名零乱码）。
-  - **MT 管理器经典双栏设备文件工作台**：固定采用左/右双设备目录窗格（`DeviceDirectoryPane` × 2，中间可拖拽调整 50/50 比例），每栏拥有独立路径历史、交互式面包屑/手动路径输入、搜索过滤、排序与 `run-as` 沙盒支持；内置**首次 4 步可视化交互引导**（持久化 `hasSeenFilesGuide`，顶部 `?` 按钮随时可重新打开）；全面对齐各桌面平台原生多选交互（**鼠标拖拽矩形框选器 + 边缘自动滚动**、**界面常驻复选框 + 表头三态全选框**、**底部停靠零位移批量操作栏**、**单击选中 / 双击打开 / `Ctrl(Cmd)+点击` 离散加选 / `Shift+点击` 连续范围多选 / `Ctrl(Cmd)+A` 全选 / `Esc` 取消 / `Enter` 打开 / 点击空白处清空**）；支持**左右栏直接水平拖拽复制或剪切移动**（单层 `DragTarget` 无闪烁双热区 + 按住 `Shift` 拖拽 + `Ctrl(Cmd)+C/X/V` 跨栏剪贴板），以及**外部电脑文件分别精准拖放至左栏或右栏**；所有新增/上传/复制/移动文件均以翠绿重点色与 `NEW / 新增` 徽章突出显示并**自动滚动定位至列表可视区**。
-  - **实时媒体缩略图与增强预览编辑**：基于磁盘共享缓存 + LIFO 限流队列（2 并发 + `cacheWidth` 降采样低内存）自动展示手机与本机图片缩略图（点击大图直接命中缓存秒开）；支持 25MB 内相册左右翻页/缩放与 HEIC/AVIF/SVG/TIFF 系统看图器兜底、512MB 内视频高速缓存唤起系统播放器；文本/JSON/XML/配置/源码集成 `re_highlight`（190+ 语言 + Atom One 明暗自适应着色 + 预览行号栏 + 软换行 + 手动语言切换 + JSON 格式化 + 实时着色编辑与 `Ctrl+S` 直写回手机，兼容 `run-as` 沙盒）。
+  - 完整实现 AOSP ADB `sync:` 二进制帧协议（`STAT` / `LIST` / `RECV` / `SEND`，64 KiB 分片与流水线 `addStream` 传输，`LIST` 支持流式进度回调 `onProgress`，直接复用当前动态 ADB TCP 通道，零外部 `adb push/pull` 进程开销与中文文件名零乱码）。
+  - **MT 管理器经典双栏设备文件工作台**：固定采用左/右双设备目录窗格（`DeviceDirectoryPane` × 2，中间手柄可拖拽调整比例、左侧常用位置轨可拖拽折叠为紧凑图标栏），每栏拥有独立路径历史、搜索过滤、排序、按目录记忆滚动位置与 `run-as` 沙盒支持。
+  - **资源管理器级路径栏交互**：短路径自然靠左展示、超长路径自动保尾；每个 `>` 分隔符及末尾箭头均可点击**下拉切换同级或下级文件夹**（当前目录高亮打勾、末尾复用内存列表零额外 RTT）；鼠标悬停路径栏弹出等宽**完整路径提示（Tooltip）**；支持点击铅笔图标手动编辑路径。
+  - **丝滑多选、拖拽与桌面快捷键**：
+    - 全面对齐桌面文件管理器习惯：**鼠标在空白区或未选中项拖拽即触发矩形框选 + 边缘自动滚动**，**仅已选中项允许启动跨栏拖拽**（彻底消除框选与拖拽冲突）；选中项以高亮底色 + 左侧抓手展示，底部常驻固定高度 `42px` 状态/批量操作栏（双击顶部或最底部条目均零位移、零遮挡）；激活栏采用 `foregroundDecoration` 1.5px 圆角高亮边框无缩放抖动、无圆角切割感。
+    - 支持**左右栏直接水平拖拽复制或剪切移动**（单层 `DragTarget` 无闪烁双热区 + 按住 `Shift` 拖拽 + `Ctrl(Cmd)+C/X/V` 跨栏剪贴板），以及**外部电脑文件分别精准拖放至左栏或右栏**；传输进度条悬浮于双栏底部居中 HUD 零高度跳动；新增/上传/复制/移动文件以翠绿重点色与 `NEW / 新增` 徽章高亮，并仅通过当前栏纵向 `_scrollCtrl` 平滑定位至可视区（彻底杜绝触发外层 `TabBarView` 横滑）。
+    - 基于 `Focus.onKeyEvent` 实现完整快捷键（`Backspace` 返回/上级、`Delete` / macOS `Cmd+Backspace` 二次确认安全删除、`F2` 重命名、`F5` / `Ctrl(Cmd)+R` 刷新、`Ctrl(Cmd)+A/C/X/V`、`Alt+←/→/↑`、`Esc` 取消），并在路径/搜索输入框聚焦时原生放行 `Ctrl+A / X / C / V / Backspace / Delete`。
+  - **超大目录渐进式加载与性能优化**：切换目录立即冻结旧列表防误点；超过 140ms 后自动调暗旧列表并在顶部展示 2px 进度条 + 居中进度卡片（实时显示「已读取 N 项...」）；过滤与排序结果按来源与条件记忆化缓存（避免大目录下每次悬停/框选重排数千项）。
+  - **实时媒体缩略图、增强预览编辑与首次引导**：基于磁盘共享缓存 + LIFO 限流队列（2 并发 + `cacheWidth` 降采样低内存）自动展示图片缩略图（点击大图命中缓存秒开）；支持 25MB 内相册左右翻页/缩放与 HEIC/AVIF/SVG/TIFF 系统看图器兜底、512MB 内视频高速缓存唤起系统播放器；文本/JSON/XML/配置/源码集成 `re_highlight`（190+ 语言 + Atom One 明暗自适应着色 + 预览行号栏 + 软换行 + 手动语言切换 + JSON 格式化 + 实时着色编辑与 `Ctrl+S` 直写回手机，兼容 `run-as` 沙盒）；内置**首次 4 步可视化交互引导**（持久化 `hasSeenFilesGuide`，顶部 `?` 按钮随时重开）。
 - **GUI 人工验收项**
-  - [ ] 浏览 `/sdcard`、进入子目录、返回上级及快捷书签切换正常。
-  - [ ] 实测上传一个较大文件并观察实时字节进度条与下载回本机。
-  - [ ] 实测新建文件夹、重命名、删除流程。
+  - [x] MT 双栏浏览、路径栏靠左展示、`>` 下拉切换文件夹、悬停完整路径提示、输入框 `Ctrl+A/X` 与桌面快捷键（`Backspace` / `Delete` 二次确认）均验证通过。
+  - [x] 矩形框选、左右栏拖拽/复制粘贴（无页面横滑与跳动）、大目录渐进 Loading 卡片、文本高亮编辑与图片/视频预览均验证通过。
+  - [ ] 实测超大单文件（>500MB）上传/下载中途取消与异常恢复。
 
 ### P0-3：Logcat 查看器（`Logcat` Tab）
 - **已实现能力**
@@ -96,3 +101,17 @@
 | `bfd5408` | `feat(state): persist snippets and DeepLinks, register P0 services, and auto-clear proxies on exit` |
 | `82c5573` | `feat(workbench): add Apps, Files, Logcat, and Shortcuts tabs and replace placeholders` |
 | `c5cb0d1` | `refactor(ui): simplify scrcpy source labels to clear directory locations and declutter status bar` |
+| `7465d00` | `feat(platform): add zero-dependency native file drag-and-drop across Windows, macOS, and Linux` |
+| `1bed25f` | `perf(adb): use pipelined addStream TCP upload and zero-subprocess streaming APK install` |
+| `b17170c` | `feat(apps): extract localized app names and normalized squircle icons with two-level cache` |
+| `1d4deb5` | `feat(mirror): add native scrcpy drop overlay and persistent progress HUD toast` |
+| `ff414e1` | `feat(workbench): upgrade Apps/Files drag-and-drop, list/grid layout, keep-alive, and app directory jump` |
+| `ea0fa2e` | `feat(settings): persist files grid view, rail width, and onboarding guide state` |
+| `39545c9` | `feat(files): add syntax-highlighted editor, media previewers, and lazy thumbnail cache` |
+| `1d01653` | `feat(files): redesign explorer as MT dual-device-pane with marquee select, cross-pane drag, and onboarding guide` |
+| `8281300` | `fix(files): polish dual-pane selection UX, fixed footer bar, corner border, and desktop shortcuts` |
+| `b6dc90d` | `docs(files): sync onboarding guide with refined dual-pane interactions and shortcuts` |
+| `2611a80` | `fix(files): stop whole tab sliding and jumping when revealing transferred items` |
+| `1c773c0` | `feat(files): show progressive loading feedback when opening large folders` |
+| `bb7f893` | `feat(files): left-align breadcrumbs, add chevron folder dropdowns and full-path tooltip` |
+| `f18744e` | `fix(files): preserve native Ctrl+A/X/C/V shortcuts inside pane text inputs` |

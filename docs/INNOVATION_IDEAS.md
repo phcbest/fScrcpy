@@ -29,17 +29,14 @@
 2. **「当前手机页面 → 一键跳 AS 源码」（Jump to Code）**
    - 通过 5037 通道执行 `dumpsys activity top` 等命令，实时提取手机当前顶层 `Activity` 与活跃 `Fragment` 全限定名。
    - 在关联的本地工程目录中检索对应的 `.kt` / `.java` 文件，调用 `studio64.exe --line <n> <filePath>`（macOS 为 `open -a "Android Studio"` / `studio` CLI）秒级打开源码。
-3. **开发者选项秒切矩阵（Dev Quick Toggles）**
-   - 将藏在手机开发者选项深处的高频调试项抽成一键开关（可放在工作台或投屏伴生工具栏）：
-     - **UI 排查**：布局边界（Show Layout Bounds）、GPU 过度绘制（Debug Overdraw）、指针位置（Pointer Location）、深色模式秒切、动画缩放倍率（`0x` / `1x` / `5x` 慢放查动效）、RTL 强制镜像。
-     - **生命周期压测**：一键模拟后台进程被系统回收（`adb shell am kill <pkg>`，保留任务栈），专门验证 `onSaveInstanceState` 与 `SavedStateHandle` 恢复逻辑。
-     - **调试辅助**：一键清数据并冷启动、一键授予/撤销运行时权限、一键停用/重启进程。
-4. **Manifest DeepLink 发射台 & APK 构建产物感知**
+3. **开发者选项秒切矩阵（Dev Quick Toggles）** — ✅ *基础项已落地于「快捷命令」Tab*
+   - 将藏在手机开发者选项深处的高频调试项抽成一键开关（已实现布局边界即时重绘、GPU 过度绘制、指针位置、显示触摸点、深色模式、动画缩放倍率、模拟后台进程回收；后续可扩展至投屏伴生工具栏、RTL 镜像与权限快捷管理）。
+4. **Manifest DeepLink 发射台 & APK 构建产物感知** — 🟡 *手动 DeepLink 发射台与历史记录已落地；Manifest 自动解析与 Gradle 产物监听待实现*
    - 解析关联工程的 `AndroidManifest.xml`，自动提取所有 `intent-filter`（`scheme://host/path`）与 `exported Activity`，生成可视化 **DeepLink 发射台**，点选即可拉起深层业务页面。
    - 监听 `build/outputs/apk/` 目录产物变动，Gradle 构建完成后弹出轻量提示，支持一键安装到当前选中或全部在线真机。
-5. **定向 Crash / ANR 现场一键打包**
+5. **定向 Crash / ANR 现场一键打包** — ✅ *「崩溃时光机」已落地；堆栈直跳 AS 源码待联动*
    - 仅针对当前调试包名监听 `FATAL EXCEPTION` 与 ANR 事件。
-   - 捕获瞬间自动收集：**当前屏幕截图 + 完整堆栈 + 顶层 Activity/Fragment + 设备 ROM / Android 版本 / ABI / 分辨率**，一键导出标准 Bug 复现包（Markdown / ZIP），并支持点击堆栈直接跳回 AS 对应源码行。
+   - 捕获瞬间自动收集：**当前屏幕截图 + 完整堆栈 + 顶层 Activity/Fragment + 设备 ROM / Android 版本 / ABI / 分辨率**，一键导出标准 Bug 复现包（Markdown / ZIP），后续支持点击堆栈直接跳回 AS 对应源码行。
 
 ---
 
@@ -78,7 +75,7 @@
 ### 3.2 Bug 复现与日常提效
 
 - **「时光机」环形缓存录屏**：在投屏期间可选开启低开销环形录屏缓存（仅保留最近 30 秒），遇到偶现 UI 闪烁或崩溃时按下快捷键即可将刚才 30 秒的操作过程与日志一并落盘，不必等重现再录。
-- **安全抓包代理模式**：一键为手机配置本机代理（Charles / Proxyman / Reqable / Whistle），支持记录常见端口模板；**退出应用或断开设备时自动清除手机全局代理**，彻底解决改完代理忘记还原导致手机断网的问题。
+- **安全抓包代理模式**（✅ *已落地于「快捷命令」Tab*）：一键为手机配置本机代理（Reqable / Charles / Proxyman / Whistle / mitmproxy），自动探测局域网 IP 并提供常用端口模板；**退出应用或更新重启时自动清除手机全局代理**，彻底解决改完代理忘记还原导致手机断网的问题。
 - **研发快捷输入与片段库**：预设常用测试账号、验证码模板、长 JSON / URL 文本，支持一键注入设备剪贴板或模拟输入（解决 ADB `input text` 不支持中文与特殊字符的痛点）。
 
 ### 3.3 底层架构与跨平台演进
@@ -113,7 +110,7 @@
 
 | 优先级 | 方向 | 价值与投入评估 |
 | :--- | :--- | :--- |
-| **P1（高价值 / 低耦合）** | AS ADB 版本对齐 + 开发者选项秒切矩阵 + 一键安全抓包代理（断开自动还原） | 研发每天都会用，纯 5037 协议即可实现，见效最快。 |
+| **P1（高价值 / 低耦合）** | AS ADB 版本对齐（待做） + ~~开发者选项秒切矩阵~~ ✅ + ~~一键安全抓包代理（退出自动还原）~~ ✅ | 研发高频能力，其中秒切矩阵与安全抓包代理已在 P0 提前落地。 |
 | **P2（核心差异化）** | 顶层 Activity/Fragment 雷达 + 一键跳 AS 源码 + Manifest DeepLink 发射台 + **SSH/虚拟局域网远程 ADB Host & 远程配置 URL 订阅** | 直接切中研发与跨网调试痛点，改动可控且辨识度极高。 |
 | **P3（护城河建设）** | 轻量级 Android Studio Companion Plugin（本地 JSON-RPC 双向联动） | 建立完整 IDE 闭环，支持一键高帧投屏与 Attach Debugger。 |
 | **P4（进阶扩展）** | 时光机环形录屏、多机适配对比画布、macOS 原生伴生栏、Route B 同屏纹理渲染、**自托管加密中继与团队共享真机池** | 视用户反馈与生态阶段逐步推进。 |
