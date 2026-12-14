@@ -132,6 +132,7 @@ class AppSettings {
     this.logcatMaxLines = 50000,
     this.logcatSoftWrap = true,
     this.shellSnippets = const [],
+    this.quickTextSnippets = const [],
     this.recentDeepLinks = const [],
     this.deviceAliases = const {},
     this.globalMirrorConfig = const ScrcpyLaunchConfig(),
@@ -168,6 +169,7 @@ class AppSettings {
   final int logcatMaxLines;
   final bool logcatSoftWrap;
   final List<ShellSnippet> shellSnippets;
+  final List<QuickTextSnippet> quickTextSnippets;
   final List<String> recentDeepLinks;
   final Map<String, String> deviceAliases;
   final ScrcpyLaunchConfig globalMirrorConfig;
@@ -228,6 +230,7 @@ class AppSettings {
     int? logcatMaxLines,
     bool? logcatSoftWrap,
     List<ShellSnippet>? shellSnippets,
+    List<QuickTextSnippet>? quickTextSnippets,
     List<String>? recentDeepLinks,
     Map<String, String>? deviceAliases,
     ScrcpyLaunchConfig? globalMirrorConfig,
@@ -278,6 +281,7 @@ class AppSettings {
       logcatMaxLines: logcatMaxLines ?? this.logcatMaxLines,
       logcatSoftWrap: logcatSoftWrap ?? this.logcatSoftWrap,
       shellSnippets: shellSnippets ?? this.shellSnippets,
+      quickTextSnippets: quickTextSnippets ?? this.quickTextSnippets,
       recentDeepLinks: recentDeepLinks ?? this.recentDeepLinks,
       deviceAliases: deviceAliases ?? this.deviceAliases,
       globalMirrorConfig: globalMirrorConfig ?? this.globalMirrorConfig,
@@ -317,6 +321,7 @@ class AppSettings {
       'logcatMaxLines': logcatMaxLines,
       'logcatSoftWrap': logcatSoftWrap,
       'shellSnippets': shellSnippets.map((e) => e.toJson()).toList(),
+      'quickTextSnippets': quickTextSnippets.map((e) => e.toJson()).toList(),
       'recentDeepLinks': recentDeepLinks,
       'deviceAliases': deviceAliases,
       'mirrorConfigSchemaVersion': currentMirrorConfigSchemaVersion,
@@ -446,6 +451,21 @@ class AppSettings {
       }
     }
 
+    final rawQuickTexts = json['quickTextSnippets'];
+    final quickTexts = <QuickTextSnippet>[];
+    if (rawQuickTexts is List) {
+      for (final item in rawQuickTexts) {
+        if (item is Map<String, dynamic>) {
+          final parsed = QuickTextSnippet.fromJson(item);
+          if (parsed.id.isNotEmpty &&
+              parsed.name.isNotEmpty &&
+              parsed.value.isNotEmpty) {
+            quickTexts.add(parsed);
+          }
+        }
+      }
+    }
+
     final rawLinks = json['recentDeepLinks'];
     final links = <String>[];
     if (rawLinks is List) {
@@ -508,6 +528,7 @@ class AppSettings {
           ? json['logcatSoftWrap'] as bool
           : true,
       shellSnippets: List<ShellSnippet>.unmodifiable(snippets),
+      quickTextSnippets: List<QuickTextSnippet>.unmodifiable(quickTexts),
       recentDeepLinks: List<String>.unmodifiable(links),
       deviceAliases: Map<String, String>.unmodifiable(aliases),
       globalMirrorConfig: globalMirrorConfig,

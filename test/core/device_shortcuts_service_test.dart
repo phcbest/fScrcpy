@@ -96,5 +96,80 @@ __TOP__
       expect(restored.shellSnippets.first.command, 'dumpsys meminfo com.demo');
       expect(restored.recentDeepLinks, ['myapp://home', 'https://example.com/a?x=1']);
     });
+
+    test('round-trips quickTextSnippets including paired account credentials',
+        () {
+      const original = AppSettings(
+        quickTextSnippets: [
+          QuickTextSnippet(
+            id: 'qt_1',
+            name: 'QA Main Account',
+            category: QuickTextCategory.account,
+            value: '13800138000',
+            secondaryValue: 'Pass@2026!',
+            isSecret: true,
+            appendEnter: true,
+          ),
+          QuickTextSnippet(
+            id: 'qt_2',
+            name: '中文收货地址',
+            category: QuickTextCategory.text,
+            value: '北京市海淀区中关村软件园一期',
+          ),
+        ],
+      );
+
+      final restored = AppSettings.fromJson(original.toJson());
+      expect(restored.quickTextSnippets, hasLength(2));
+      final acc = restored.quickTextSnippets[0];
+      expect(acc.id, 'qt_1');
+      expect(acc.category, QuickTextCategory.account);
+      expect(acc.value, '13800138000');
+      expect(acc.secondaryValue, 'Pass@2026!');
+      expect(acc.hasSecondaryValue, isTrue);
+      expect(acc.isSecret, isTrue);
+      expect(acc.appendEnter, isTrue);
+
+      final txt = restored.quickTextSnippets[1];
+      expect(txt.category, QuickTextCategory.text);
+      expect(txt.value, '北京市海淀区中关村软件园一期');
+      expect(txt.hasSecondaryValue, isFalse);
+      expect(txt.isSecret, isFalse);
+      expect(txt.appendEnter, isFalse);
+    });
+  });
+
+  group('DeviceShortcutsService.isDirectAsciiInputSafe', () {
+    test('accepts printable ASCII and multi-line text, rejects Unicode and %s',
+        () {
+      expect(
+        DeviceShortcutsService.isDirectAsciiInputSafe('qa_user@test.com'),
+        isTrue,
+      );
+      expect(
+        DeviceShortcutsService.isDirectAsciiInputSafe('Pass@2026! #\$&*'),
+        isTrue,
+      );
+      expect(
+        DeviceShortcutsService.isDirectAsciiInputSafe('line1\nline2'),
+        isTrue,
+      );
+      expect(
+        DeviceShortcutsService.isDirectAsciiInputSafe('中文测试'),
+        isFalse,
+      );
+      expect(
+        DeviceShortcutsService.isDirectAsciiInputSafe('hello 🚀'),
+        isFalse,
+      );
+      expect(
+        DeviceShortcutsService.isDirectAsciiInputSafe('literal %s token'),
+        isFalse,
+      );
+      expect(
+        DeviceShortcutsService.isDirectAsciiInputSafe(''),
+        isFalse,
+      );
+    });
   });
 }

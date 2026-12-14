@@ -367,6 +367,32 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
   }
+
+  Future<void> saveQuickTextSnippet(QuickTextSnippet snippet) async {
+    final current = state.value ?? const AppSettings();
+    final next = List<QuickTextSnippet>.of(current.quickTextSnippets);
+    final idx = next.indexWhere((e) => e.id == snippet.id);
+    if (idx >= 0) {
+      next[idx] = snippet;
+    } else {
+      next.insert(0, snippet);
+    }
+    final updated = current.copyWith(
+      quickTextSnippets: List<QuickTextSnippet>.unmodifiable(next),
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> deleteQuickTextSnippet(String id) async {
+    final current = state.value ?? const AppSettings();
+    final next = current.quickTextSnippets.where((e) => e.id != id).toList();
+    final updated = current.copyWith(
+      quickTextSnippets: List<QuickTextSnippet>.unmodifiable(next),
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
 }
 
 final appSettingsProvider =

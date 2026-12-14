@@ -30,6 +30,114 @@ class ShellSnippet {
   }
 }
 
+/// Category tag for quick text / test account snippets.
+enum QuickTextCategory {
+  account,
+  text,
+  code,
+  url;
+
+  static QuickTextCategory parse(String? raw) {
+    return values.where((v) => v.name == raw).firstOrNull ??
+        QuickTextCategory.text;
+  }
+}
+
+/// Persisted test text or test account/password entry for rapid device input.
+class QuickTextSnippet {
+  const QuickTextSnippet({
+    required this.id,
+    required this.name,
+    required this.value,
+    this.category = QuickTextCategory.text,
+    this.secondaryValue,
+    this.isSecret = false,
+    this.appendEnter = false,
+  });
+
+  final String id;
+  final String name;
+  final String value;
+  final QuickTextCategory category;
+
+  /// Optional paired password / secondary field (typically used for [QuickTextCategory.account]).
+  final String? secondaryValue;
+
+  /// Masks primary value (or password) in the UI until revealed.
+  final bool isSecret;
+
+  /// Sends KEYCODE_ENTER after dispatching this snippet.
+  final bool appendEnter;
+
+  bool get hasSecondaryValue =>
+      secondaryValue != null && secondaryValue!.isNotEmpty;
+
+  QuickTextSnippet copyWith({
+    String? id,
+    String? name,
+    String? value,
+    QuickTextCategory? category,
+    String? secondaryValue,
+    bool clearSecondaryValue = false,
+    bool? isSecret,
+    bool? appendEnter,
+  }) {
+    return QuickTextSnippet(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      value: value ?? this.value,
+      category: category ?? this.category,
+      secondaryValue: clearSecondaryValue
+          ? null
+          : (secondaryValue ?? this.secondaryValue),
+      isSecret: isSecret ?? this.isSecret,
+      appendEnter: appendEnter ?? this.appendEnter,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'name': name,
+        'value': value,
+        'category': category.name,
+        if (hasSecondaryValue) 'secondaryValue': secondaryValue,
+        'isSecret': isSecret,
+        'appendEnter': appendEnter,
+      };
+
+  factory QuickTextSnippet.fromJson(Map<String, dynamic> json) {
+    final rawSecondary = json['secondaryValue']?.toString();
+    return QuickTextSnippet(
+      id: json['id']?.toString().trim() ?? '',
+      name: json['name']?.toString().trim() ?? '',
+      value: json['value']?.toString() ?? '',
+      category: QuickTextCategory.parse(json['category']?.toString()),
+      secondaryValue:
+          (rawSecondary == null || rawSecondary.isEmpty) ? null : rawSecondary,
+      isSecret: json['isSecret'] == true,
+      appendEnter: json['appendEnter'] == true,
+    );
+  }
+}
+
+/// Strategy actually used to deliver text to an Android device.
+enum TextInjectionMethod {
+  adbInputText,
+  adbClipboardPaste,
+  mirrorClipboardPaste,
+  hostClipboardOnly,
+}
+
+class TextInjectionResult {
+  const TextInjectionResult({
+    required this.method,
+    required this.pastedDirectly,
+  });
+
+  final TextInjectionMethod method;
+  final bool pastedDirectly;
+}
+
 /// Snapshot of developer options, active HTTP proxy, and foreground component.
 class DeviceDeveloperState {
   const DeviceDeveloperState({
@@ -338,13 +446,163 @@ class DeviceShortcutsService {
     return _adbClient.shell(serial, trimmed, timeout: timeout);
   }
 
-  /// Sends ASCII text via `input text` (escaping shell metacharacters).
-  Future<void> inputAsciiText(String serial, String text) async {
+  /// Returns true when [text] can be typed reliably via `adb shell input text`
+  /// (printable ASCII + optional newlines, no `%s` literal which Android parses as space).
+  static bool isDirectAsciiInputSafe(String text) {
+    if (text.isEmpty || text.length > 512) return false;
+    if (text.contains('%s')) return false;
+    for (final unit in text.codeUnits) {
+      if (unit == 0x0A || unit == 0x0D) continue;
+      if (unit < 0x20 || unit > 0x7E) return false;
+    }
+    return true;
+  }
+
+  /// Sends ASCII text via `input text` (escaping spaces as `%s` and splitting lines).
+  Future<void> inputAsciiText(
+    String serial,
+    String text, {
+    bool appendEnter = false,
+  }) async {
     if (text.isEmpty) return;
-    final escaped = text.replaceAll(' ', '%s');
+    final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final lines = normalized.split('\n');
+    final commands = <String>[];
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (line.isNotEmpty) {
+        final escaped = line.replaceAll(' ', '%s');
+        commands.add('input text ${shellSingleQuote(escaped)}');
+      }
+      if (i < lines.length - 1) {
+        commands.add('input keyevent 66');
+      }
+    }
+    if (appendEnter) {
+      commands.add('input keyevent 66');
+    }
+    if (commands.isEmpty) return;
     await _adbClient.shell(
       serial,
-      'input text ${shellSingleQuote(escaped)}',
+      commands.join(' && '),
+      timeout: const Duration(seconds: 12),
+    );
+  }
+
+  /// Sends arbitrary text (including Chinese, Emoji, multi-line JSON, and symbols)
+  /// to the focused input field on [serial] using the most reliable available channel:
+  /// 1. Printable ASCII -> direct `input text` (works even in paste-blocked password fields).
+  /// 2. Unicode / clipboard mode -> tries Android `cmd clipboard set-text` + `KEYCODE_PASTE`.
+  /// 3. Fallback -> writes host clipboard via [writeHostClipboard]; when [hasActiveMirror]
+  ///    is true, waits briefly for scrcpy clipboard sync and triggers `KEYCODE_PASTE`.
+  Future<TextInjectionResult> sendTextToDevice(
+    String serial,
+    String text, {
+    bool appendEnter = false,
+    bool preferClipboard = false,
+    bool hasActiveMirror = false,
+    Future<void> Function(String text)? writeHostClipboard,
+  }) async {
+    if (text.isEmpty) {
+      return const TextInjectionResult(
+        method: TextInjectionMethod.adbInputText,
+        pastedDirectly: false,
+      );
+    }
+
+    if (!preferClipboard && isDirectAsciiInputSafe(text)) {
+      await inputAsciiText(serial, text, appendEnter: appendEnter);
+      return const TextInjectionResult(
+        method: TextInjectionMethod.adbInputText,
+        pastedDirectly: true,
+      );
+    }
+
+    // Try native Android shell clipboard command (available on some Android 15+ / ROM builds).
+    try {
+      final clipOut = await _adbClient.shell(
+        serial,
+        'cmd clipboard set-text ${shellSingleQuote(text)} 2>&1; echo "__RC=\$?"',
+        timeout: const Duration(seconds: 6),
+      );
+      final lower = clipOut.toLowerCase();
+      final supported = clipOut.contains('__RC=0') &&
+          !lower.contains('no shell command') &&
+          !lower.contains('unknown command') &&
+          !lower.contains('exception') &&
+          !lower.contains('error:');
+      if (supported) {
+        final pasteCmd =
+            appendEnter ? 'input keyevent 279 && input keyevent 66' : 'input keyevent 279';
+        await _adbClient.shell(serial, pasteCmd);
+        return const TextInjectionResult(
+          method: TextInjectionMethod.adbClipboardPaste,
+          pastedDirectly: true,
+        );
+      }
+    } catch (_) {
+      // Fall through to host clipboard / scrcpy sync.
+    }
+
+    if (writeHostClipboard != null) {
+      await writeHostClipboard(text);
+    }
+
+    if (hasActiveMirror) {
+      // Allow scrcpy's bidirectional clipboard daemon a brief beat to push to Android.
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      final pasteCmd =
+          appendEnter ? 'input keyevent 279 && input keyevent 66' : 'input keyevent 279';
+      await _adbClient.shell(serial, pasteCmd);
+      return const TextInjectionResult(
+        method: TextInjectionMethod.mirrorClipboardPaste,
+        pastedDirectly: true,
+      );
+    }
+
+    return const TextInjectionResult(
+      method: TextInjectionMethod.hostClipboardOnly,
+      pastedDirectly: false,
+    );
+  }
+
+  /// Dispatches a username -> Tab -> password sequence into an Android login form.
+  Future<TextInjectionResult> sendAccountCredentials(
+    String serial, {
+    required String username,
+    required String password,
+    bool submitAfter = false,
+    bool hasActiveMirror = false,
+    Future<void> Function(String text)? writeHostClipboard,
+  }) async {
+    final userRes = await sendTextToDevice(
+      serial,
+      username,
+      appendEnter: false,
+      hasActiveMirror: hasActiveMirror,
+      writeHostClipboard: writeHostClipboard,
+    );
+    if (!userRes.pastedDirectly) {
+      return userRes;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    await _adbClient.shell(serial, 'input keyevent 61'); // KEYCODE_TAB
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    return sendTextToDevice(
+      serial,
+      password,
+      appendEnter: submitAfter,
+      hasActiveMirror: hasActiveMirror,
+      writeHostClipboard: writeHostClipboard,
+    );
+  }
+
+  /// Attempts to select-all and clear the currently focused Android text field.
+  Future<void> clearFocusedInput(String serial) async {
+    await _adbClient.shell(
+      serial,
+      'input keyevent 123; input keycombination 113 29 2>/dev/null; input keyevent 67',
+      timeout: const Duration(seconds: 6),
     );
   }
 
