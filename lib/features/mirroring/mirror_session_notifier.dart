@@ -792,11 +792,6 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     // Cancel any pending auto-reconnect once a fresh session is explicitly launched.
     _cancelPendingReconnect(device.deviceUid);
 
-    // Persist the device's launch config automatically under its normalized UID.
-    await ref
-        .read(appSettingsProvider.notifier)
-        .setDeviceMirrorConfig(device.deviceUid, config);
-
     final sessionId =
         'session_${DateTime.now().millisecondsSinceEpoch}_${++_seq}';
     final windowTitle = config.useNewDisplay && config.startApp.trim().isNotEmpty
@@ -971,17 +966,29 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     switch (fix) {
       case ScrcpyQuickFixAction.fallbackToH264:
         nextConfig = nextConfig.copyWith(
+          presetName: '自定义',
           videoCodec: ScrcpyVideoCodec.h264,
           maxSize: nextConfig.maxSize == 0 || nextConfig.maxSize > 1280
-              ? 1080
+              ? 1280
               : nextConfig.maxSize,
         );
       case ScrcpyQuickFixAction.disableAudio:
-        nextConfig = nextConfig.copyWith(enableAudio: false);
+        nextConfig = nextConfig.copyWith(
+          presetName: '自定义',
+          enableAudio: false,
+        );
       case ScrcpyQuickFixAction.enableAdbForward:
-        nextConfig = nextConfig.copyWith(forceAdbForward: true);
+        nextConfig = nextConfig.copyWith(
+          presetName: '自定义',
+          forceAdbForward: true,
+        );
       case ScrcpyQuickFixAction.none:
         break;
+    }
+    if (fix != ScrcpyQuickFixAction.none) {
+      await ref
+          .read(appSettingsProvider.notifier)
+          .setGlobalMirrorConfig(nextConfig);
     }
     dismissSession(failedRecord.sessionId);
     await startMirroring(device, nextConfig);
@@ -1279,14 +1286,14 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     final latestConfig = settings.mirrorConfigFor(deviceUid);
     if (!latestConfig.rememberWindowBounds) return;
 
-    final updated = latestConfig.copyWith(
-      savedWindowX: bounds.x,
-      savedWindowY: bounds.y,
-      savedWindowWidth: bounds.width,
-      savedWindowHeight: bounds.height,
-    );
-    await ref
-        .read(appSettingsProvider.notifier)
-        .setDeviceMirrorConfig(deviceUid, updated);
+    await ref.read(appSettingsProvider.notifier).setDeviceWindowBounds(
+          deviceUid,
+          DeviceWindowBounds(
+            x: bounds.x,
+            y: bounds.y,
+            width: bounds.width,
+            height: bounds.height,
+          ),
+        );
   }
 }

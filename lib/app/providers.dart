@@ -230,17 +230,34 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     await ref.read(appSettingsStoreProvider).save(updated);
   }
 
-  Future<void> setDeviceMirrorConfig(
+  /// Updates the shared global mirroring configuration used across all devices.
+  /// Per-device window bounds are stored independently via [setDeviceWindowBounds].
+  Future<void> setGlobalMirrorConfig(ScrcpyLaunchConfig config) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final updated = current.copyWith(
+      globalMirrorConfig: config.withoutWindowBounds(),
+    );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  /// Persists or clears remembered window bounds independently for [deviceUid].
+  Future<void> setDeviceWindowBounds(
     String deviceUid,
-    ScrcpyLaunchConfig config,
+    DeviceWindowBounds? bounds,
   ) async {
     final current = state.asData?.value ?? const AppSettings();
-    final nextConfigs =
-        Map<String, ScrcpyLaunchConfig>.of(current.deviceMirrorConfigs);
-    nextConfigs[deviceUid] = config;
+    final nextBounds =
+        Map<String, DeviceWindowBounds>.of(current.deviceWindowBounds);
+    if (bounds == null || !bounds.isValid) {
+      if (!nextBounds.containsKey(deviceUid)) return;
+      nextBounds.remove(deviceUid);
+    } else {
+      nextBounds[deviceUid] = bounds;
+    }
     final updated = current.copyWith(
-      deviceMirrorConfigs:
-          Map<String, ScrcpyLaunchConfig>.unmodifiable(nextConfigs),
+      deviceWindowBounds:
+          Map<String, DeviceWindowBounds>.unmodifiable(nextBounds),
     );
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);

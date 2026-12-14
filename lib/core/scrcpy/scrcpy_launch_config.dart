@@ -38,12 +38,12 @@ enum ScrcpyMouseBindPreset {
   }
 }
 
-/// Strongly-typed mirroring configuration persisted per normalized device UID.
+/// Strongly-typed global mirroring configuration shared across devices.
 class ScrcpyLaunchConfig {
   const ScrcpyLaunchConfig({
     this.presetName = '日常开发',
-    this.maxSize = 1280,
-    this.videoBitRateMbps = 8,
+    this.maxSize = 1920,
+    this.videoBitRateMbps = 12,
     this.maxFps = 60,
     this.videoCodec = ScrcpyVideoCodec.h264,
     this.enableAudio = true,
@@ -73,8 +73,8 @@ class ScrcpyLaunchConfig {
 
   factory ScrcpyLaunchConfig.dailyDev() => const ScrcpyLaunchConfig(
         presetName: '日常开发',
-        maxSize: 1280,
-        videoBitRateMbps: 8,
+        maxSize: 1920,
+        videoBitRateMbps: 12,
         maxFps: 60,
         videoCodec: ScrcpyVideoCodec.h264,
         enableAudio: true,
@@ -93,7 +93,7 @@ class ScrcpyLaunchConfig {
 
   factory ScrcpyLaunchConfig.lowLatencyScreenOff() => const ScrcpyLaunchConfig(
         presetName: '息屏省电',
-        maxSize: 1024,
+        maxSize: 1280,
         videoBitRateMbps: 4,
         maxFps: 60,
         videoCodec: ScrcpyVideoCodec.h264,
@@ -200,6 +200,35 @@ class ScrcpyLaunchConfig {
     );
   }
 
+  /// Returns a copy stripped of per-device saved window bounds.
+  ScrcpyLaunchConfig withoutWindowBounds() =>
+      copyWith(clearSavedWindowBounds: true);
+
+  /// True if this config matches the legacy v1.0.0 untouched default (`1280 · 8M`).
+  bool get isLegacyUntouchedDefault {
+    return presetName == '日常开发' &&
+        maxSize == 1280 &&
+        videoBitRateMbps == 8 &&
+        maxFps == 60 &&
+        videoCodec == ScrcpyVideoCodec.h264 &&
+        enableAudio &&
+        !turnScreenOff &&
+        stayAwake &&
+        !showTouches &&
+        !alwaysOnTop &&
+        !windowBorderless &&
+        !powerOffOnClose &&
+        !forceAdbForward &&
+        !noControl &&
+        !useNewDisplay &&
+        newDisplaySpec.isEmpty &&
+        startApp.isEmpty &&
+        initialWindowHeight == autoWindowHeight &&
+        rememberWindowBounds &&
+        showSideToolbar &&
+        autoHideOnTopEdge;
+  }
+
   /// Applies a built-in preset while preserving the device's remembered window geometry.
   ScrcpyLaunchConfig applyPresetPreservingWindow(ScrcpyLaunchConfig preset) {
     return preset.copyWith(
@@ -247,8 +276,8 @@ class ScrcpyLaunchConfig {
 
     return ScrcpyLaunchConfig(
       presetName: json['presetName']?.toString() ?? '自定义',
-      maxSize: asInt(json['maxSize']) ?? 1280,
-      videoBitRateMbps: asInt(json['videoBitRateMbps']) ?? 8,
+      maxSize: asInt(json['maxSize']) ?? 1920,
+      videoBitRateMbps: asInt(json['videoBitRateMbps']) ?? 12,
       maxFps: asInt(json['maxFps']) ?? 60,
       videoCodec: ScrcpyVideoCodec.parse(json['videoCodec']?.toString()),
       enableAudio:

@@ -210,9 +210,10 @@ class AppStrings {
 
   // Mirror Config Panel & Quick Remote
   String get mirrorPanelTitle =>
-      isEn ? 'Mirroring Config & Device Presets' : '投屏参数与设备级预设';
-  String boundUidHint(String uid) =>
-      isEn ? 'Saved per UID ($uid)' : '自动绑定到 UID ($uid)';
+      isEn ? 'Mirroring Config & Presets' : '投屏参数与预设';
+  String get mirrorGlobalScopeHint => isEn
+      ? 'Global profile (window bounds saved per device)'
+      : '全局通用配置（窗口位置按设备独立记忆）';
   String stopMirrorPid(int? pid) =>
       isEn ? 'Stop (PID ${pid ?? "..."})' : '停止投屏 (PID ${pid ?? "..."})';
   String get startWithCurrentConfig =>
@@ -262,11 +263,12 @@ class AppStrings {
   String actionFailedMsg(String label, Object e) =>
       isEn ? '$label failed: $e' : '$label 失败: $e';
   String get quickPresetsLabel => isEn ? 'Presets:' : '快捷预设:';
-  String get presetDaily => isEn ? 'Daily Dev (1280 · 8M)' : '日常开发 (1280 · 8M)';
+  String get presetDaily =>
+      isEn ? 'Daily Dev (1920 · 12M)' : '日常开发 (1920 · 12M)';
   String get presetHighQuality =>
       isEn ? 'High Quality (Native · 16M · H.265)' : '高画质演示 (原画 · 16M · H.265)';
   String get presetBattery =>
-      isEn ? 'Battery Saver (1024 · 4M · Off)' : '息屏省电 (1024 · 4M · 息屏)';
+      isEn ? 'Battery Saver (1280 · 4M · Off)' : '息屏省电 (1280 · 4M · 息屏)';
   String get maxSizeLabel => isEn ? 'Max Size' : '最大尺寸';
   String get nativeResolution => isEn ? 'Native Resolution' : '原始分辨率';
   String get bitrateLabel => isEn ? 'Video Bitrate' : '视频码率';

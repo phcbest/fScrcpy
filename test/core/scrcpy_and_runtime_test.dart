@@ -214,6 +214,104 @@ adb-R3CN10ABCDE-xyz\t_adb-tls-connect._tcp\t192.168.1.25:42105
       final defaulted = AppSettings.fromJson(const <String, dynamic>{});
       expect(defaulted.autoReconnectMirror, isFalse);
     });
+
+    test('uses crisp 1920px 12Mbps global default and isolates window bounds',
+        () {
+      const defaults = AppSettings();
+      final cfgA = defaults.mirrorConfigFor('uid_a');
+      expect(cfgA.maxSize, 1920);
+      expect(cfgA.videoBitRateMbps, 12);
+      expect(cfgA.maxFps, 60);
+      expect(cfgA.videoCodec, ScrcpyVideoCodec.h264);
+
+      final updated = defaults.copyWith(
+        globalMirrorConfig: ScrcpyLaunchConfig.highQuality(),
+        deviceWindowBounds: const {
+          'uid_a': DeviceWindowBounds(x: 100, y: 80, width: 420, height: 900),
+          'uid_b': DeviceWindowBounds(x: 560, y: 80, width: 410, height: 880),
+        },
+      );
+
+      final restored = AppSettings.fromJson(updated.toJson());
+      final resolvedA = restored.mirrorConfigFor('uid_a');
+      final resolvedB = restored.mirrorConfigFor('uid_b');
+      final resolvedC = restored.mirrorConfigFor('uid_c');
+
+      expect(resolvedA.maxSize, 0);
+      expect(resolvedA.videoBitRateMbps, 16);
+      expect(resolvedA.savedWindowX, 100);
+      expect(resolvedA.savedWindowWidth, 420);
+
+      expect(resolvedB.maxSize, 0);
+      expect(resolvedB.videoBitRateMbps, 16);
+      expect(resolvedB.savedWindowX, 560);
+      expect(resolvedB.savedWindowWidth, 410);
+
+      expect(resolvedC.maxSize, 0);
+      expect(resolvedC.videoBitRateMbps, 16);
+      expect(resolvedC.hasSavedWindowBounds, isFalse);
+    });
+
+    test('migrates legacy v1 untouched 1280/8M configs to global 1920/12M', () {
+      final legacyJson = <String, dynamic>{
+        'deviceMirrorConfigs': <String, dynamic>{
+          'uid_1': <String, dynamic>{
+            'presetName': '日常开发',
+            'maxSize': 1280,
+            'videoBitRateMbps': 8,
+            'maxFps': 60,
+            'videoCodec': 'h264',
+            'enableAudio': true,
+            'stayAwake': true,
+            'savedWindowX': 220,
+            'savedWindowY': 90,
+            'savedWindowWidth': 400,
+            'savedWindowHeight': 860,
+          },
+        },
+      };
+
+      final migrated = AppSettings.fromJson(legacyJson);
+      final cfg = migrated.mirrorConfigFor('uid_1');
+      expect(cfg.maxSize, 1920);
+      expect(cfg.videoBitRateMbps, 12);
+      expect(cfg.savedWindowX, 220);
+      expect(cfg.savedWindowWidth, 400);
+    });
+
+    test('migrates legacy v1 customized config to global while keeping bounds',
+        () {
+      final legacyCustomJson = <String, dynamic>{
+        'deviceMirrorConfigs': <String, dynamic>{
+          'uid_main': <String, dynamic>{
+            'presetName': '自定义',
+            'maxSize': 1600,
+            'videoBitRateMbps': 16,
+            'maxFps': 90,
+            'videoCodec': 'h264',
+            'turnScreenOff': true,
+            'savedWindowX': 120,
+            'savedWindowY': 60,
+            'savedWindowWidth': 380,
+            'savedWindowHeight': 820,
+          },
+          'uid_old': <String, dynamic>{
+            'presetName': '日常开发',
+            'maxSize': 1280,
+            'videoBitRateMbps': 8,
+            'maxFps': 60,
+            'videoCodec': 'h264',
+          },
+        },
+      };
+
+      final migrated = AppSettings.fromJson(legacyCustomJson);
+      expect(migrated.mirrorConfigFor('uid_new').maxSize, 1600);
+      expect(migrated.mirrorConfigFor('uid_new').maxFps, 90);
+      expect(migrated.mirrorConfigFor('uid_new').turnScreenOff, isTrue);
+      expect(migrated.mirrorConfigFor('uid_main').savedWindowWidth, 380);
+      expect(migrated.mirrorConfigFor('uid_new').hasSavedWindowBounds, isFalse);
+    });
   });
 
   group('AppDataPaths portable mode', () {

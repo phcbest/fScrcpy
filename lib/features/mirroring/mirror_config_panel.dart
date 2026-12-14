@@ -36,7 +36,8 @@ class MirrorConfigPanel extends ConsumerStatefulWidget {
 class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
   late final TextEditingController _displaySpecController;
   late final TextEditingController _startAppController;
-  String? _boundUid;
+  late final FocusNode _displaySpecFocus;
+  late final FocusNode _startAppFocus;
   bool _capturingScreenshot = false;
   bool _restartingSession = false;
 
@@ -45,12 +46,16 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
     super.initState();
     _displaySpecController = TextEditingController();
     _startAppController = TextEditingController();
+    _displaySpecFocus = FocusNode();
+    _startAppFocus = FocusNode();
   }
 
   @override
   void dispose() {
     _displaySpecController.dispose();
     _startAppController.dispose();
+    _displaySpecFocus.dispose();
+    _startAppFocus.dispose();
     super.dispose();
   }
 
@@ -106,10 +111,13 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
     }
   }
 
-  void _syncControllers(String uid, ScrcpyLaunchConfig config) {
-    if (_boundUid != uid) {
-      _boundUid = uid;
+  void _syncControllers(ScrcpyLaunchConfig config) {
+    if (!_displaySpecFocus.hasFocus &&
+        _displaySpecController.text != config.newDisplaySpec) {
       _displaySpecController.text = config.newDisplaySpec;
+    }
+    if (!_startAppFocus.hasFocus &&
+        _startAppController.text != config.startApp) {
       _startAppController.text = config.startApp;
     }
   }
@@ -140,9 +148,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
   }
 
   Future<void> _updateConfig(ScrcpyLaunchConfig next) async {
-    await ref
-        .read(appSettingsProvider.notifier)
-        .setDeviceMirrorConfig(widget.device.deviceUid, next);
+    await ref.read(appSettingsProvider.notifier).setGlobalMirrorConfig(next);
   }
 
   Future<void> _runQuickAction(
@@ -174,7 +180,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
     final config =
         settings?.mirrorConfigFor(widget.device.deviceUid) ??
             ScrcpyLaunchConfig.dailyDev();
-    _syncControllers(widget.device.deviceUid, config);
+    _syncControllers(config);
 
     final sessions = ref.watch(mirrorSessionsProvider);
     final notifier = ref.read(mirrorSessionsProvider.notifier);
@@ -207,24 +213,41 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Icon(Icons.cast_connected_rounded,
-                    size: 18, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  s.mirrorPanelTitle,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.cast_connected_rounded,
+                              size: 18, color: colorScheme.primary),
+                          const SizedBox(width: 8),
+                          Text(
+                            s.mirrorPanelTitle,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ],
                       ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  s.boundUidHint(widget.device.deviceUid),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                      Text(
+                        s.mirrorGlobalScopeHint,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                       ),
+                    ],
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 12),
                 if (activeSession != null) ...[
                   if (hasConfigDrift) ...[
                     Tooltip(
@@ -462,6 +485,12 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     const DropdownMenuItem(value: 1280, child: Text('1280 px')),
                     const DropdownMenuItem(value: 1600, child: Text('1600 px')),
                     const DropdownMenuItem(value: 1920, child: Text('1920 px')),
+                    if (!const [0, 1024, 1280, 1600, 1920]
+                        .contains(config.maxSize))
+                      DropdownMenuItem(
+                        value: config.maxSize,
+                        child: Text('${config.maxSize} px'),
+                      ),
                   ],
                   onChanged: (v) {
                     if (v != null) {
@@ -474,12 +503,18 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                 _LabeledDropdown<int>(
                   label: s.bitrateLabel,
                   value: config.videoBitRateMbps,
-                  items: const [
-                    DropdownMenuItem(value: 4, child: Text('4 Mbps')),
-                    DropdownMenuItem(value: 8, child: Text('8 Mbps')),
-                    DropdownMenuItem(value: 12, child: Text('12 Mbps')),
-                    DropdownMenuItem(value: 16, child: Text('16 Mbps')),
-                    DropdownMenuItem(value: 24, child: Text('24 Mbps')),
+                  items: [
+                    const DropdownMenuItem(value: 4, child: Text('4 Mbps')),
+                    const DropdownMenuItem(value: 8, child: Text('8 Mbps')),
+                    const DropdownMenuItem(value: 12, child: Text('12 Mbps')),
+                    const DropdownMenuItem(value: 16, child: Text('16 Mbps')),
+                    const DropdownMenuItem(value: 24, child: Text('24 Mbps')),
+                    if (!const [4, 8, 12, 16, 24]
+                        .contains(config.videoBitRateMbps))
+                      DropdownMenuItem(
+                        value: config.videoBitRateMbps,
+                        child: Text('${config.videoBitRateMbps} Mbps'),
+                      ),
                   ],
                   onChanged: (v) {
                     if (v != null) {
@@ -495,11 +530,16 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                 _LabeledDropdown<int>(
                   label: s.maxFpsLabel,
                   value: config.maxFps,
-                  items: const [
-                    DropdownMenuItem(value: 30, child: Text('30 FPS')),
-                    DropdownMenuItem(value: 60, child: Text('60 FPS')),
-                    DropdownMenuItem(value: 90, child: Text('90 FPS')),
-                    DropdownMenuItem(value: 120, child: Text('120 FPS')),
+                  items: [
+                    const DropdownMenuItem(value: 30, child: Text('30 FPS')),
+                    const DropdownMenuItem(value: 60, child: Text('60 FPS')),
+                    const DropdownMenuItem(value: 90, child: Text('90 FPS')),
+                    const DropdownMenuItem(value: 120, child: Text('120 FPS')),
+                    if (!const [30, 60, 90, 120].contains(config.maxFps))
+                      DropdownMenuItem(
+                        value: config.maxFps,
+                        child: Text('${config.maxFps} FPS'),
+                      ),
                   ],
                   onChanged: (v) {
                     if (v != null) {
@@ -618,9 +658,9 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                       style: const TextStyle(fontSize: 11.5),
                     ),
                     deleteButtonTooltipMessage: s.resetSavedBoundsTip,
-                    onDeleted: () => _updateConfig(
-                      config.copyWith(clearSavedWindowBounds: true),
-                    ),
+                    onDeleted: () => ref
+                        .read(appSettingsProvider.notifier)
+                        .setDeviceWindowBounds(widget.device.deviceUid, null),
                   ),
                 FilterChip(
                   label: Text(s.chipAudio),
@@ -727,6 +767,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   Expanded(
                     child: TextField(
                       controller: _displaySpecController,
+                      focusNode: _displaySpecFocus,
                       decoration: InputDecoration(
                         labelText: s.vdSpecLabel,
                         hintText: s.vdSpecHint,
@@ -745,6 +786,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   Expanded(
                     child: TextField(
                       controller: _startAppController,
+                      focusNode: _startAppFocus,
                       decoration: InputDecoration(
                         labelText: s.startAppLabel,
                         hintText: s.startAppHint,

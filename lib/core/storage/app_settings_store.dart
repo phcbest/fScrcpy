@@ -59,9 +59,52 @@ enum AppAccentColor {
   }
 }
 
+/// Remembered mirroring window geometry stored independently per device UID so
+/// sharing a global mirroring profile never causes multi-device windows to clash.
+class DeviceWindowBounds {
+  const DeviceWindowBounds({
+    this.x,
+    this.y,
+    required this.width,
+    required this.height,
+  });
+
+  final int? x;
+  final int? y;
+  final int width;
+  final int height;
+
+  bool get isValid => width >= 180 && height >= 180;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'x': x,
+        'y': y,
+        'width': width,
+        'height': height,
+      };
+
+  static DeviceWindowBounds? fromJson(Map<String, dynamic> json) {
+    int? asInt(Object? raw) => raw is int ? raw : null;
+    final w = asInt(json['width']);
+    final h = asInt(json['height']);
+    if (w == null || h == null || w < 180 || h < 180) {
+      return null;
+    }
+    return DeviceWindowBounds(
+      x: asInt(json['x']),
+      y: asInt(json['y']),
+      width: w,
+      height: h,
+    );
+  }
+}
+
 /// Persisted application configuration, runtime update preferences,
-/// appearance settings, device aliases, and per-device scrcpy launch profiles.
+/// appearance settings, device aliases, global scrcpy launch profile,
+/// and per-device window geometry.
 class AppSettings {
+  static const int currentMirrorConfigSchemaVersion = 2;
+
   const AppSettings({
     this.customAdbPath,
     this.customScrcpyPath,
@@ -91,7 +134,8 @@ class AppSettings {
     this.shellSnippets = const [],
     this.recentDeepLinks = const [],
     this.deviceAliases = const {},
-    this.deviceMirrorConfigs = const {},
+    this.globalMirrorConfig = const ScrcpyLaunchConfig(),
+    this.deviceWindowBounds = const {},
     this.themeMode = ThemeMode.system,
     this.accentColor = AppAccentColor.cobalt,
     this.language = AppLanguage.system,
@@ -126,14 +170,28 @@ class AppSettings {
   final List<ShellSnippet> shellSnippets;
   final List<String> recentDeepLinks;
   final Map<String, String> deviceAliases;
-  final Map<String, ScrcpyLaunchConfig> deviceMirrorConfigs;
+  final ScrcpyLaunchConfig globalMirrorConfig;
+  final Map<String, DeviceWindowBounds> deviceWindowBounds;
   final ThemeMode themeMode;
   final AppAccentColor accentColor;
   final AppLanguage language;
   final WindowCloseBehavior closeBehavior;
 
+  /// Resolves the effective mirroring config for [deviceUid]:
+  /// the shared [globalMirrorConfig] merged with that device's independently
+  /// remembered window geometry.
   ScrcpyLaunchConfig mirrorConfigFor(String deviceUid) {
-    return deviceMirrorConfigs[deviceUid] ?? ScrcpyLaunchConfig.dailyDev();
+    final base = globalMirrorConfig.withoutWindowBounds();
+    final bounds = deviceWindowBounds[deviceUid];
+    if (bounds != null && bounds.isValid) {
+      return base.copyWith(
+        savedWindowX: bounds.x,
+        savedWindowY: bounds.y,
+        savedWindowWidth: bounds.width,
+        savedWindowHeight: bounds.height,
+      );
+    }
+    return base;
   }
 
   AppSettings copyWith({
@@ -172,7 +230,8 @@ class AppSettings {
     List<ShellSnippet>? shellSnippets,
     List<String>? recentDeepLinks,
     Map<String, String>? deviceAliases,
-    Map<String, ScrcpyLaunchConfig>? deviceMirrorConfigs,
+    ScrcpyLaunchConfig? globalMirrorConfig,
+    Map<String, DeviceWindowBounds>? deviceWindowBounds,
     ThemeMode? themeMode,
     AppAccentColor? accentColor,
     AppLanguage? language,
@@ -221,7 +280,8 @@ class AppSettings {
       shellSnippets: shellSnippets ?? this.shellSnippets,
       recentDeepLinks: recentDeepLinks ?? this.recentDeepLinks,
       deviceAliases: deviceAliases ?? this.deviceAliases,
-      deviceMirrorConfigs: deviceMirrorConfigs ?? this.deviceMirrorConfigs,
+      globalMirrorConfig: globalMirrorConfig ?? this.globalMirrorConfig,
+      deviceWindowBounds: deviceWindowBounds ?? this.deviceWindowBounds,
       themeMode: themeMode ?? this.themeMode,
       accentColor: accentColor ?? this.accentColor,
       language: language ?? this.language,
@@ -259,7 +319,9 @@ class AppSettings {
       'shellSnippets': shellSnippets.map((e) => e.toJson()).toList(),
       'recentDeepLinks': recentDeepLinks,
       'deviceAliases': deviceAliases,
-      'deviceMirrorConfigs': deviceMirrorConfigs.map(
+      'mirrorConfigSchemaVersion': currentMirrorConfigSchemaVersion,
+      'globalMirrorConfig': globalMirrorConfig.withoutWindowBounds().toJson(),
+      'deviceWindowBounds': deviceWindowBounds.map(
         (key, value) => MapEntry(key, value.toJson()),
       ),
       'themeMode': themeMode.name,
@@ -285,8 +347,25 @@ class AppSettings {
       }
     }
 
+    final rawWindowBounds = json['deviceWindowBounds'];
+    final windowBounds = <String, DeviceWindowBounds>{};
+    if (rawWindowBounds is Map) {
+      for (final entry in rawWindowBounds.entries) {
+        final key = entry.key?.toString().trim();
+        final value = entry.value;
+        if (key != null &&
+            key.isNotEmpty &&
+            value is Map<String, dynamic>) {
+          final parsed = DeviceWindowBounds.fromJson(value);
+          if (parsed != null) {
+            windowBounds[key] = parsed;
+          }
+        }
+      }
+    }
+
     final rawConfigs = json['deviceMirrorConfigs'];
-    final mirrorConfigs = <String, ScrcpyLaunchConfig>{};
+    final parsedDeviceConfigs = <String, ScrcpyLaunchConfig>{};
     if (rawConfigs is Map) {
       for (final entry in rawConfigs.entries) {
         final key = entry.key?.toString().trim();
@@ -294,8 +373,37 @@ class AppSettings {
         if (key != null &&
             key.isNotEmpty &&
             value is Map<String, dynamic>) {
-          mirrorConfigs[key] = ScrcpyLaunchConfig.fromJson(value);
+          final cfg = ScrcpyLaunchConfig.fromJson(value);
+          // Preserve any legacy per-device window geometry embedded inside config.
+          if (!windowBounds.containsKey(key) && cfg.hasSavedWindowBounds) {
+            windowBounds[key] = DeviceWindowBounds(
+              x: cfg.savedWindowX,
+              y: cfg.savedWindowY,
+              width: cfg.savedWindowWidth!,
+              height: cfg.savedWindowHeight!,
+            );
+          }
+          parsedDeviceConfigs[key] = cfg.withoutWindowBounds();
         }
+      }
+    }
+
+    final rawGlobalConfig = json['globalMirrorConfig'];
+    late final ScrcpyLaunchConfig globalMirrorConfig;
+    if (rawGlobalConfig is Map<String, dynamic>) {
+      globalMirrorConfig =
+          ScrcpyLaunchConfig.fromJson(rawGlobalConfig).withoutWindowBounds();
+    } else {
+      // Smooth one-time migration from legacy per-device configs:
+      // - Preserve any user-customized profile as the global config.
+      // - Upgrade untouched legacy 1280/8M defaults to the crisp 1920/12M default.
+      final customizedEntries = parsedDeviceConfigs.entries
+          .where((e) => !e.value.isLegacyUntouchedDefault)
+          .toList();
+      if (customizedEntries.isEmpty) {
+        globalMirrorConfig = const ScrcpyLaunchConfig();
+      } else {
+        globalMirrorConfig = customizedEntries.last.value.withoutWindowBounds();
       }
     }
 
@@ -402,8 +510,9 @@ class AppSettings {
       shellSnippets: List<ShellSnippet>.unmodifiable(snippets),
       recentDeepLinks: List<String>.unmodifiable(links),
       deviceAliases: Map<String, String>.unmodifiable(aliases),
-      deviceMirrorConfigs:
-          Map<String, ScrcpyLaunchConfig>.unmodifiable(mirrorConfigs),
+      globalMirrorConfig: globalMirrorConfig,
+      deviceWindowBounds:
+          Map<String, DeviceWindowBounds>.unmodifiable(windowBounds),
       themeMode: themeMode,
       accentColor: AppAccentColor.parse(json['accentColor']?.toString()),
       language: AppLanguage.parse(json['language']?.toString()),
