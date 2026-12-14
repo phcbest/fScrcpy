@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-14
+
+### Highlights / 版本亮点
+
+- **Dynamic ADB Server Port & Install-Free App Auto-Update / 动态 ADB 端口与客户端免安装原地自动更新**
+  - Removed hardcoded `5037` assumptions: supports custom ADB host/port, `ANDROID_ADB_SERVER_PORT`, automatic conflict fallback, and full env propagation to managed subprocesses.
+  - Added install-free in-place app auto-updater with SHA-256 verification, background `Isolate` extraction, Windows/macOS system HTTP proxy auto-detection, and automatic rollback (preserving `portable.flag` and `portable_data/`).
+  - 不再写死 `5037` 端口，支持自定义 Host/Port、`ANDROID_ADB_SERVER_PORT`、冲突自动避让与全链路透传；新增客户端免安装原地热更新（自动识别系统代理加速下载、SHA-256 强校验、失败自动回滚）。
+- **App Manager & Cross-Platform Native Drag-and-Drop / 应用管理与全平台原生拖拽装包**
+  - Pure-Dart remote ZIP partial parsing of `AndroidManifest.xml + resources.arsc` extracts real localized app names and normalized squircle icons with two-level memory/disk cache, list/grid layout toggle, foreground Activity inspector, and one-click jump to internal (`run-as`) / external app folders.
+  - Upgraded to pipelined `addStream` TCP transfers and zero-subprocess streaming APK / Split APKs installation; added zero-dependency native Windows/macOS/Linux drag-and-drop onto the Apps tab, main workspace, and Windows `scrcpy` mirroring window with live progress HUD toasts.
+  - 真实多语言应用名 + 规范化圆角图标双层缓存、列表/网格切换、一键直达应用内部/外部目录；采用零子进程流式装包与全平台原生拖拽（支持直接拖到主工作区与 `scrcpy` 投屏窗并实时展示进度 HUD）。
+- **MT-Style Dual-Pane Android File Explorer / MT 管理器风格双栏设备文件管理**
+  - Built on pure-Dart ADB `sync:` binary protocol (`STAT`/`LIST`/`RECV`/`SEND`) with left ⇄ right device panes, resizable split handle, collapsible Places Rail, left-aligned breadcrumbs with clickable `>` sibling/subfolder dropdowns, monospace full-path hover tooltips, rubber-band marquee selection, cross-pane drag copy/move, per-pane external file drop, emerald `NEW` item highlights, progressive large-folder loading cards, full desktop shortcuts, and a 4-step interactive onboarding guide.
+  - Integrated `re_highlight` (190+ language syntax-highlighted code/text editor with `Ctrl+S` save including `run-as`), lazy disk-cached photo thumbnails, zoomable image gallery, and cached video preview.
+  - 纯 Dart ADB `sync:` 协议双栏文件工作台：支持路径栏 `>` 下拉切换与全路径悬停提示、矩形框选、左右栏拖拽复制/移动、外部文件分栏拖入、超大目录渐进加载、190+ 语言高亮在线编辑、照片缩略图/相册与视频预览，以及首次 4 步交互引导。
+- **60fps High-Capacity Logcat Viewer & Developer Quick Tools / 高性能 Logcat 查看器与研发快捷工具箱**
+  - Upgraded Logcat to a live-resizable O(1) indexed ring buffer (`20K–500K` lines, default `50K`) with O(batch) incremental filtering, tab keep-alive, smart auto-scroll, searchable App Picker (by localized app name or package with icons & running PIDs), deterministic `RenderParagraph` single/multi-line text selection, ±40-line context inspector, and persisted soft-wrap toggle with dual scrollbars.
+  - Added Developer Quick Tools: single-RTT dev toggles (layout bounds, GPU overdraw, dark mode, animation scale, background kill), one-click HTTP capture proxy with auto-clear on exit, DeepLink launcher, and custom ADB shell snippet library.
+  - Logcat 全面升级为 20K~500K 可调高速环形缓冲（默认 50K）、切 Tab 保活、可视化应用名称/图标选择器、自研字符级跨多行精准划选、±40 行上下文弹窗与持久化自动换行开关；同步上线单次 RTT 开发者开关矩阵、退出自动还原抓包代理、DeepLink 发射台与自定义 Shell 片段库。
+
 ## [1.0.0-beta.2] - 2026-12-13
 
 ### Highlights / 版本亮点
