@@ -87,6 +87,7 @@ class AppSettings {
     this.filesGridView = false,
     this.filesRailWidth = 64.0,
     this.logcatMaxLines = 50000,
+    this.logcatSoftWrap = true,
     this.shellSnippets = const [],
     this.recentDeepLinks = const [],
     this.deviceAliases = const {},
@@ -121,6 +122,7 @@ class AppSettings {
   final bool filesGridView;
   final double filesRailWidth;
   final int logcatMaxLines;
+  final bool logcatSoftWrap;
   final List<ShellSnippet> shellSnippets;
   final List<String> recentDeepLinks;
   final Map<String, String> deviceAliases;
@@ -166,6 +168,7 @@ class AppSettings {
     bool? filesGridView,
     double? filesRailWidth,
     int? logcatMaxLines,
+    bool? logcatSoftWrap,
     List<ShellSnippet>? shellSnippets,
     List<String>? recentDeepLinks,
     Map<String, String>? deviceAliases,
@@ -214,6 +217,7 @@ class AppSettings {
       filesGridView: filesGridView ?? this.filesGridView,
       filesRailWidth: filesRailWidth ?? this.filesRailWidth,
       logcatMaxLines: logcatMaxLines ?? this.logcatMaxLines,
+      logcatSoftWrap: logcatSoftWrap ?? this.logcatSoftWrap,
       shellSnippets: shellSnippets ?? this.shellSnippets,
       recentDeepLinks: recentDeepLinks ?? this.recentDeepLinks,
       deviceAliases: deviceAliases ?? this.deviceAliases,
@@ -251,6 +255,7 @@ class AppSettings {
       'filesGridView': filesGridView,
       'filesRailWidth': filesRailWidth,
       'logcatMaxLines': logcatMaxLines,
+      'logcatSoftWrap': logcatSoftWrap,
       'shellSnippets': shellSnippets.map((e) => e.toJson()).toList(),
       'recentDeepLinks': recentDeepLinks,
       'deviceAliases': deviceAliases,
@@ -391,6 +396,9 @@ class AppSettings {
       logcatMaxLines: json['logcatMaxLines'] is num
           ? (json['logcatMaxLines'] as num).toInt().clamp(5000, 500000)
           : 50000,
+      logcatSoftWrap: json['logcatSoftWrap'] is bool
+          ? json['logcatSoftWrap'] as bool
+          : true,
       shellSnippets: List<ShellSnippet>.unmodifiable(snippets),
       recentDeepLinks: List<String>.unmodifiable(links),
       deviceAliases: Map<String, String>.unmodifiable(aliases),

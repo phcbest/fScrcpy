@@ -146,6 +146,14 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     await ref.read(appSettingsStoreProvider).save(updated);
   }
 
+  Future<void> setLogcatSoftWrap(bool softWrap) async {
+    final current = state.asData?.value ?? const AppSettings();
+    if (current.logcatSoftWrap == softWrap) return;
+    final updated = current.copyWith(logcatSoftWrap: softWrap);
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
   Future<void> saveShellSnippet(ShellSnippet snippet) async {
     final current = state.asData?.value ?? const AppSettings();
     final next = <ShellSnippet>[
