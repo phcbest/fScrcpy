@@ -146,27 +146,22 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
     final preferEnglish = mounted ? AppStrings.of(context).isEn : false;
 
     try {
-      final results = await Future.wait<Object?>([
-        if (forceRefreshPackages || _packages.isEmpty)
-          appsSvc.listPackages(widget.serial, filter: AppPackageFilter.all)
-        else
-          Future<List<InstalledAppInfo>>.value(_packages),
-        appsSvc
-            .detectForegroundComponent(widget.serial)
-            .catchError((_) => (packageName: null, activityName: null)),
-        adb
-            .shell(
-              widget.serial,
-              'ps -A -o PID,NAME 2>/dev/null || ps',
-              timeout: const Duration(seconds: 6),
-            )
-            .catchError((_) => ''),
-      ]);
-      if (!mounted || gen != _loadGeneration) return;
+      final pkgsFuture = (forceRefreshPackages || _packages.isEmpty)
+          ? appsSvc.listPackages(widget.serial, filter: AppPackageFilter.all)
+          : Future<List<InstalledAppInfo>>.value(_packages);
+      final fgFuture = appsSvc
+          .detectForegroundComponent(widget.serial)
+          .catchError((_) => (packageName: null, activity: null));
+      final psFuture = adb
+          .shell(
+            widget.serial,
+            'ps -A -o PID,NAME 2>/dev/null || ps',
+            timeout: const Duration(seconds: 6),
+          )
+          .catchError((_) => '');
 
-      final pkgs = results[0]! as List<InstalledAppInfo>;
-      final fg = results[1]! as ({String? packageName, String? activityName});
-      final psOut = results[2]! as String;
+      final (pkgs, fg, psOut) = await (pkgsFuture, fgFuture, psFuture).wait;
+      if (!mounted || gen != _loadGeneration) return;
 
       widget.onPackagesLoaded?.call(pkgs);
 
