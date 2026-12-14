@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "single_instance.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -12,6 +13,17 @@ FlutterWindow::~FlutterWindow() {}
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
+  }
+
+  if (GetHandle() != nullptr) {
+    ::SetPropW(GetHandle(), fscrcpy::kSingleInstanceWindowProp,
+               reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(1)));
+    const UINT activate_msg =
+        ::RegisterWindowMessageW(fscrcpy::kSingleInstanceActivateMsgName);
+    if (activate_msg != 0) {
+      ::ChangeWindowMessageFilterEx(GetHandle(), activate_msg, MSGFLT_ALLOW,
+                                    nullptr);
+    }
   }
 
   RECT frame = GetClientArea();
@@ -75,6 +87,7 @@ void FlutterWindow::RevealMainWindow(bool is_dark, COLORREF bg_color) {
 
 void FlutterWindow::OnDestroy() {
   if (GetHandle() != nullptr) {
+    ::RemovePropW(GetHandle(), fscrcpy::kSingleInstanceWindowProp);
     ::KillTimer(GetHandle(), kRevealFallbackTimerId);
   }
   if (file_drop_target_ != nullptr) {

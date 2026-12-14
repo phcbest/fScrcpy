@@ -1,5 +1,7 @@
 #include "scrcpy_overlay_manager.h"
 
+#include "single_instance.h"
+
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
@@ -2416,6 +2418,8 @@ ScrcpyOverlayManager::ScrcpyOverlayManager(
       on_first_frame_ready_(std::move(on_first_frame_ready)) {
   active_instance_ = this;
   taskbar_created_msg_ = ::RegisterWindowMessageW(L"TaskbarCreated");
+  single_instance_activate_msg_ =
+      ::RegisterWindowMessageW(fscrcpy::kSingleInstanceActivateMsgName);
 
   INITCOMMONCONTROLSEX icc{};
   icc.dwSize = sizeof(icc);
@@ -3683,7 +3687,20 @@ void ScrcpyOverlayManager::RestoreFromTray() {
   } else {
     ::ShowWindow(main_window_, SW_SHOW);
   }
-  ::SetForegroundWindow(main_window_);
+  ::BringWindowToTop(main_window_);
+  if (!::SetForegroundWindow(main_window_)) {
+    // Fallback when Windows foreground lock resists normal activation:
+    // briefly pulse topmost without changing size or position.
+    const LONG_PTR ex_style = ::GetWindowLongPtrW(main_window_, GWL_EXSTYLE);
+    const bool was_topmost = (ex_style & WS_EX_TOPMOST) != 0;
+    if (!was_topmost) {
+      ::SetWindowPos(main_window_, HWND_TOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+      ::SetWindowPos(main_window_, HWND_NOTOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    }
+    ::SetForegroundWindow(main_window_);
+  }
 }
 
 void ScrcpyOverlayManager::ShowTrayContextMenu() {
@@ -3749,6 +3766,12 @@ bool ScrcpyOverlayManager::HandleMainWindowMessage(HWND hwnd, UINT message,
     tray_icon_added_ = false;
     AddTrayIcon();
     return false;
+  }
+
+  if (single_instance_activate_msg_ != 0 &&
+      message == single_instance_activate_msg_) {
+    RestoreFromTray();
+    return true;
   }
 
   if (message == kTrayCallbackMsg && wparam == kTrayIconId) {

@@ -123,6 +123,7 @@ class ScrcpyOverlayManager {
   bool tray_icon_added_ = false;
   bool hidden_in_tray_ = false;
   UINT taskbar_created_msg_ = 0;
+  UINT single_instance_activate_msg_ = 0;
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   std::unordered_map<std::string, std::unique_ptr<CompanionSession>> sessions_;
