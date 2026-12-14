@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-14
+
+### Highlights / 版本亮点
+
+- **Windows Single-Instance Guard & Tray Window Wake-Up / Windows 单实例防多开与托盘自动唤醒**
+  - Added a native Win32 RAII single-instance mutex (`Local\fScrcpy_SingleInstance_Mutex_v1`, isolated between Release and Debug builds) so launching `fScrcpy` again from the Start Menu, Desktop shortcut, or Taskbar focuses and restores the existing instance instead of spawning a duplicate process.
+  - Reliably wakes windows hidden in the system tray or minimized via `EnumWindows + GetPropW`, `AllowSetForegroundWindow`, `ChangeWindowMessageFilterEx` (UIPI-safe), and an enhanced `RestoreFromTray()` activation fallback.
+  - 新增原生 Win32 单实例互斥守卫（区分正式版与调试版命名），从开始菜单、桌面快捷方式或任务栏再次打开时自动恢复并置顶现有窗口（包含隐藏在系统托盘中的窗口），彻底避免多开冲突。
+- **macOS Dock / Spotlight Reopen Window Restore / macOS 最小化窗口自动弹出**
+  - Implemented `applicationShouldHandleReopen(_:hasVisibleWindows:)` in `AppDelegate.swift` so clicking the Dock icon or reopening via Spotlight automatically deminiaturizes and brings the main `fScrcpy` window to the front.
+  - 在 macOS `AppDelegate.swift` 中补齐 `applicationShouldHandleReopen` 处理，主窗口最小化到 Dock 后再次点击图标或 Spotlight 打开时自动弹出并获焦。
+
 ## [1.0.1] - 2026-12-14
 
 ### Highlights / 版本亮点
