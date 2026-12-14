@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fscrcpy/core/adb/adb_cli_runner.dart';
 import 'package:fscrcpy/core/binary/binary_info.dart';
+import 'package:fscrcpy/core/binary/binary_manager.dart';
 import 'package:fscrcpy/core/binary/runtime_manager.dart';
 import 'package:fscrcpy/core/scrcpy/mirror_driver.dart';
 import 'package:fscrcpy/core/scrcpy/scrcpy_error_diagnoser.dart';
@@ -143,7 +144,140 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210  scrcpy-macos-a
     test('compares semantic versions cleanly', () {
       expect(RuntimeManager.compareVersions('3.2', '3.1.9'), greaterThan(0));
       expect(RuntimeManager.compareVersions('v3.1.0', '3.1'), equals(0));
-      expect(RuntimeManager.compareVersions('2.7', '3.0'), lessThan(0));
+      expect(
+        RuntimeManager.compareVersions('2.7', '3.0'),
+        lessThan(0),
+      );
+    });
+  });
+
+  group('BinaryManager Android Studio ADB alignment', () {
+    test('parses ADB protocol version and platform-tools revision cleanly', () {
+      const output = '''
+Android Debug Bridge version 1.0.41
+Version 37.0.1-15733141
+Installed as C:\\Users\\Dev\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe
+Running on Windows 10.0.26100
+''';
+      expect(BinaryManager.parseAdbVersion(output), '1.0.41');
+      expect(BinaryManager.parseAdbProtocolVersion(output), 41);
+      expect(BinaryManager.parseAdbPackageVersion(output), '37.0.1-15733141');
+    });
+
+    test('extracts Android SDK homePath from Android Studio jdk.table.xml', () {
+      const xml = r'''
+<application>
+  <component name="ProjectJdkTable">
+    <jdk version="2">
+      <name value="jbr-21" />
+      <type value="JavaSDK" />
+      <homePath value="$USER_HOME$/jbr" />
+    </jdk>
+    <jdk version="2">
+      <name value="Android API 36, extension level 17 Platform" />
+      <type value="Android SDK" />
+      <homePath value="$USER_HOME$/AppData/Local/Android/Sdk" />
+    </jdk>
+    <jdk version="2">
+      <name value="Custom D SDK" />
+      <type value="Android SDK" />
+      <homePath value="D:/Android/Sdk" />
+    </jdk>
+  </component>
+</application>
+''';
+      final paths = BinaryManager.parseAndroidStudioSdkPathsFromJdkTable(
+        xml,
+        userHome: r'C:\Users\Dev',
+      );
+      expect(paths, hasLength(2));
+      expect(paths[0], p.normalize('C:/Users/Dev/AppData/Local/Android/Sdk'));
+      expect(paths[1], p.normalize('D:/Android/Sdk'));
+    });
+
+    test('classifies aligned, protocol conflict, revision mismatch, and match',
+        () {
+      const studioAdb = BinaryInfo(
+        name: 'adb',
+        path: r'C:\Android\Sdk\platform-tools\adb.exe',
+        version: '1.0.41',
+        rawOutput: '',
+        source: BinarySource.custom,
+        protocolVersion: 41,
+        packageVersion: '37.0.1-15733141',
+      );
+
+      // Exact same path -> aligned
+      final aligned = BinaryManager.compareAdbAlignment(
+        activeAdb: studioAdb,
+        studioAdb: studioAdb,
+        discoverySource: 'Android Studio',
+      );
+      expect(aligned.status, AdbAlignmentStatus.aligned);
+      expect(aligned.canOneClickAlign, isFalse);
+      expect(aligned.hasConflictOrMismatch, isFalse);
+
+      // Different protocol version -> severe conflict
+      const oldProtoAdb = BinaryInfo(
+        name: 'adb',
+        path: r'D:\fScrcpy\runtime\adb.exe',
+        version: '1.0.40',
+        rawOutput: '',
+        source: BinarySource.bundled,
+        protocolVersion: 40,
+        packageVersion: '28.0.2-5303910',
+      );
+      final conflict = BinaryManager.compareAdbAlignment(
+        activeAdb: oldProtoAdb,
+        studioAdb: studioAdb,
+      );
+      expect(conflict.status, AdbAlignmentStatus.protocolConflict);
+      expect(conflict.isProtocolConflict, isTrue);
+      expect(conflict.canOneClickAlign, isTrue);
+
+      // Same protocol, different platform-tools revision -> revision mismatch
+      const olderRevAdb = BinaryInfo(
+        name: 'adb',
+        path: r'D:\fScrcpy\runtime\adb.exe',
+        version: '1.0.41',
+        rawOutput: '',
+        source: BinarySource.bundled,
+        protocolVersion: 41,
+        packageVersion: '35.0.2-12147458',
+      );
+      final revDiff = BinaryManager.compareAdbAlignment(
+        activeAdb: olderRevAdb,
+        studioAdb: studioAdb,
+      );
+      expect(revDiff.status, AdbAlignmentStatus.revisionMismatch);
+      expect(revDiff.hasConflictOrMismatch, isTrue);
+      expect(revDiff.canOneClickAlign, isTrue);
+
+      // Same protocol & revision, different path -> sameVersionDifferentPath
+      const matchingBundled = BinaryInfo(
+        name: 'adb',
+        path: r'D:\fScrcpy\runtime\adb.exe',
+        version: '1.0.41',
+        rawOutput: '',
+        source: BinarySource.bundled,
+        protocolVersion: 41,
+        packageVersion: '37.0.1-99999999',
+      );
+      final sameVer = BinaryManager.compareAdbAlignment(
+        activeAdb: matchingBundled,
+        studioAdb: studioAdb,
+      );
+      expect(sameVer.status, AdbAlignmentStatus.sameVersionDifferentPath);
+      expect(sameVer.hasConflictOrMismatch, isFalse);
+      expect(sameVer.canOneClickAlign, isTrue);
+
+      // No SDK found
+      final missing = BinaryManager.compareAdbAlignment(
+        activeAdb: matchingBundled,
+        studioAdb: null,
+      );
+      expect(missing.status, AdbAlignmentStatus.sdkNotFound);
+      expect(missing.canOneClickAlign, isFalse);
     });
   });
 

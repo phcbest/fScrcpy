@@ -54,6 +54,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
   bool _savingPaths = false;
   bool _savingAdbServer = false;
   bool _testingAdbServer = false;
+  bool _aligningStudioAdb = false;
 
   @override
   void initState() {
@@ -140,6 +141,60 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
       await ref.read(environmentStatusProvider.notifier).refresh();
     } finally {
       if (mounted) setState(() => _savingPaths = false);
+    }
+  }
+
+  Future<void> _alignWithAndroidStudioAdb(String studioAdbPath) async {
+    final s = AppStrings.of(context);
+    setState(() => _aligningStudioAdb = true);
+    try {
+      _adbController.text = studioAdbPath;
+      await ref.read(appSettingsProvider.notifier).setBinaryPaths(
+            adbPath: studioAdbPath,
+            scrcpyPath: _scrcpyController.text,
+          );
+      await ref.read(environmentStatusProvider.notifier).refresh();
+      ref.read(deviceRegistryProvider.notifier).reconnectTracker();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.isEn
+                ? 'Aligned with Android Studio ADB: $studioAdbPath'
+                : '已一键对齐 Android Studio ADB：$studioAdbPath',
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _aligningStudioAdb = false);
+    }
+  }
+
+  Future<void> _resetAdbPathToAuto() async {
+    final s = AppStrings.of(context);
+    setState(() => _aligningStudioAdb = true);
+    try {
+      _adbController.clear();
+      await ref.read(appSettingsProvider.notifier).setBinaryPaths(
+            adbPath: '',
+            scrcpyPath: _scrcpyController.text,
+          );
+      await ref.read(environmentStatusProvider.notifier).refresh();
+      ref.read(deviceRegistryProvider.notifier).reconnectTracker();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.isEn
+                ? 'Restored automatic ADB resolution.'
+                : '已恢复 ADB 自动解析（内置 / 应用数据目录 / PATH）。',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _aligningStudioAdb = false);
     }
   }
 
@@ -1372,10 +1427,20 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
   ) {
     final colorScheme = Theme.of(context).colorScheme;
     final activeEndpoint = ref.watch(activeAdbEndpointProvider);
+    final envAsync = ref.watch(environmentStatusProvider);
+    final alignment = envAsync.value?.adbAlignment;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _buildAdbAlignmentCard(
+          context,
+          s,
+          settings,
+          alignment,
+          isProbing: envAsync.isLoading,
+        ),
+        const SizedBox(height: 16),
         _SettingsGroupCard(
           title: s.isEn ? 'ADB Server Host & Port' : 'ADB Server 端口与地址',
           description: s.isEn
@@ -1615,6 +1680,258 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                 label: Text(s.isEn ? 'Save & Re-probe' : '保存路径并重新检测'),
               ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAdbAlignmentCard(
+    BuildContext context,
+    AppStrings s,
+    AppSettings settings,
+    AdbAlignmentReport? alignment, {
+    required bool isProbing,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final status = alignment?.status ?? AdbAlignmentStatus.sdkNotFound;
+    final (
+      Color badgeBg,
+      Color badgeFg,
+      IconData badgeIcon,
+      String badgeText,
+    ) = switch (status) {
+      AdbAlignmentStatus.aligned => (
+          isDark ? const Color(0xFF143524) : const Color(0xFFDCFCE7),
+          isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534),
+          Icons.verified_rounded,
+          s.isEn
+              ? 'Aligned with Android Studio (Conflict-Free)'
+              : '已对齐 Android Studio（免断连护航）',
+        ),
+      AdbAlignmentStatus.protocolConflict => (
+          colorScheme.errorContainer,
+          colorScheme.onErrorContainer,
+          Icons.warning_amber_rounded,
+          s.isEn
+              ? 'Protocol Conflict (Will Kill Shared ADB Server)'
+              : 'ADB 协议版本冲突（会导致 AS 断点与 Logcat 断连）',
+        ),
+      AdbAlignmentStatus.revisionMismatch => (
+          isDark ? const Color(0xFF3E2C12) : const Color(0xFFFEF3C7),
+          isDark ? const Color(0xFFFCD34D) : const Color(0xFF92400E),
+          Icons.sync_problem_rounded,
+          s.isEn
+              ? 'Platform-Tools Version Differs (Recommended to Align)'
+              : 'Platform-Tools 版本与 Android Studio 不一致（建议一键对齐）',
+        ),
+      AdbAlignmentStatus.sameVersionDifferentPath => (
+          colorScheme.secondaryContainer.withValues(alpha: 0.7),
+          colorScheme.onSecondaryContainer,
+          Icons.check_circle_outline_rounded,
+          s.isEn
+              ? 'Versions Match (Different Binary Path)'
+              : '版本一致（可执行文件路径不同，可选对齐）',
+        ),
+      AdbAlignmentStatus.sdkNotFound => (
+          colorScheme.surfaceContainerHighest,
+          colorScheme.onSurfaceVariant,
+          Icons.search_off_rounded,
+          isProbing
+              ? (s.isEn ? 'Scanning Android Studio SDK...' : '正在探测 Android Studio SDK...')
+              : (s.isEn
+                  ? 'No local Android Studio SDK detected'
+                  : '未探测到本机 Android Studio SDK'),
+        ),
+    };
+
+    String formatAdbMeta(BinaryInfo? info) {
+      if (info == null || !info.isAvailable) {
+        return s.isEn ? 'Not available' : '不可用';
+      }
+      final parts = <String>[
+        if (info.version != null) 'ADB ${info.version}',
+        if (info.shortPackageVersion != null)
+          'Platform-Tools ${info.shortPackageVersion}',
+      ];
+      return parts.isEmpty ? 'Detected' : parts.join(' · ');
+    }
+
+    return _SettingsGroupCard(
+      title: s.isEn
+          ? 'Android Studio ADB Alignment Guard'
+          : 'Android Studio ADB 版本冲突探测与对齐',
+      description: s.isEn
+          ? 'Prevents "adb server version mismatch; killing..." from dropping Android Studio debugger, Logcat, and Profiler sessions.'
+          : '自动对比 fScrcpy 与本机 Android Studio SDK 的 adb 协议及版本，一键对齐共享同一个 adb，杜绝互相重启导致 AS 断点与 Logcat 断开。',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: badgeBg,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(badgeIcon, size: 15, color: badgeFg),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    badgeText,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: badgeFg,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (alignment != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: colorScheme.outlineVariant),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _AdbCompareRow(
+                    label: s.isEn ? 'fScrcpy Active ADB' : '当前 fScrcpy ADB',
+                    versionSummary: formatAdbMeta(alignment.activeAdb),
+                    sourceTag: s.binarySourceLabel(alignment.activeAdb.source),
+                    path: alignment.activeAdb.path ?? s.notFound,
+                  ),
+                  if (alignment.studioAdb != null) ...[
+                    const Divider(height: 14),
+                    _AdbCompareRow(
+                      label: s.isEn
+                          ? 'Android Studio SDK ADB'
+                          : 'Android Studio SDK ADB',
+                      versionSummary: formatAdbMeta(alignment.studioAdb),
+                      sourceTag: alignment.discoverySource ?? 'Android SDK',
+                      path: alignment.studioAdb!.path ?? s.notFound,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (alignment != null && alignment.canOneClickAlign)
+                FilledButton.icon(
+                  onPressed: _aligningStudioAdb
+                      ? null
+                      : () => _alignWithAndroidStudioAdb(
+                            alignment.studioAdb!.path!,
+                          ),
+                  icon: _aligningStudioAdb
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.link_rounded, size: 17),
+                  label: Text(
+                    s.isEn
+                        ? 'Align with Android Studio ADB'
+                        : '一键对齐 Android Studio ADB',
+                  ),
+                ),
+              if (settings.customAdbPath != null &&
+                  settings.customAdbPath!.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed: _aligningStudioAdb ? null : _resetAdbPathToAuto,
+                  icon: const Icon(Icons.restore_rounded, size: 17),
+                  label: Text(
+                    s.isEn ? 'Restore Auto ADB' : '恢复自动解析 ADB',
+                  ),
+                ),
+              TextButton.icon(
+                onPressed: isProbing || _aligningStudioAdb
+                    ? null
+                    : () => ref.read(environmentStatusProvider.notifier).refresh(),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(s.isEn ? 'Re-scan' : '重新探测'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdbCompareRow extends StatelessWidget {
+  const _AdbCompareRow({
+    required this.label,
+    required this.versionSummary,
+    required this.sourceTag,
+    required this.path,
+  });
+
+  final String label;
+  final String versionSummary;
+  final String sourceTag;
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              versionSummary,
+              style: AppTypography.mono(
+                context,
+                fontSize: 11.5,
+                color: cs.primary,
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                sourceTag,
+                style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 3),
+        SelectableText(
+          path,
+          style: AppTypography.mono(
+            context,
+            fontSize: 11,
+            color: cs.onSurfaceVariant,
           ),
         ),
       ],

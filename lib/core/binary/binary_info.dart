@@ -75,6 +75,8 @@ class BinaryInfo {
     required this.version,
     required this.rawOutput,
     required this.source,
+    this.protocolVersion,
+    this.packageVersion,
     this.error,
   });
 
@@ -84,17 +86,86 @@ class BinaryInfo {
     this.error,
   })  : path = null,
         version = null,
-        rawOutput = '';
+        rawOutput = '',
+        protocolVersion = null,
+        packageVersion = null;
 
   final String name;
   final String? path;
   final String? version;
   final String rawOutput;
   final BinarySource source;
+
+  /// Numeric ADB protocol version (e.g. `41` from `1.0.41`).
+  final int? protocolVersion;
+
+  /// Platform-tools package version (e.g. `35.0.2-12147458`).
+  final String? packageVersion;
+
   final String? error;
 
   bool get isCustomPath => source == BinarySource.custom;
   bool get isAvailable => path != null && path!.isNotEmpty && error == null;
+
+  /// Concise platform-tools revision without build suffix (e.g. `35.0.2`).
+  String? get shortPackageVersion {
+    final pkg = packageVersion?.trim();
+    if (pkg == null || pkg.isEmpty) return null;
+    final dash = pkg.indexOf('-');
+    return dash > 0 ? pkg.substring(0, dash) : pkg;
+  }
+}
+
+/// Relationship between fScrcpy's active `adb` and the locally installed
+/// Android Studio / Android SDK `platform-tools/adb`.
+enum AdbAlignmentStatus {
+  /// Active adb already points to the same executable as Android Studio's SDK.
+  aligned,
+
+  /// Different executable paths, but both protocol and package versions match.
+  sameVersionDifferentPath,
+
+  /// Numeric ADB protocol version differs (e.g. 40 vs 41) — guaranteed to kill
+  /// and restart the shared ADB server, disrupting Android Studio debugging.
+  protocolConflict,
+
+  /// Same protocol version (e.g. 41) but different platform-tools package
+  /// revision (e.g. 34.0.4 vs 37.0.1) — aligning avoids subtle incompatibilities.
+  revisionMismatch,
+
+  /// No Android Studio / Android SDK adb installation was detected locally.
+  sdkNotFound,
+}
+
+/// Diagnostic comparison between fScrcpy's active ADB and Android Studio's SDK ADB.
+class AdbAlignmentReport {
+  const AdbAlignmentReport({
+    required this.status,
+    required this.activeAdb,
+    this.studioAdb,
+    this.discoverySource,
+  });
+
+  const AdbAlignmentReport.sdkNotFound(this.activeAdb)
+      : status = AdbAlignmentStatus.sdkNotFound,
+        studioAdb = null,
+        discoverySource = null;
+
+  final AdbAlignmentStatus status;
+  final BinaryInfo activeAdb;
+  final BinaryInfo? studioAdb;
+
+  /// Human-readable hint of where the SDK adb was found (e.g. `ANDROID_HOME`,
+  /// `Android Studio config`, `Default SDK`).
+  final String? discoverySource;
+
+  bool get hasStudioSdk => studioAdb != null && studioAdb!.isAvailable;
+  bool get isAligned => status == AdbAlignmentStatus.aligned;
+  bool get isProtocolConflict => status == AdbAlignmentStatus.protocolConflict;
+  bool get hasConflictOrMismatch =>
+      status == AdbAlignmentStatus.protocolConflict ||
+      status == AdbAlignmentStatus.revisionMismatch;
+  bool get canOneClickAlign => hasStudioSdk && !isAligned;
 }
 
 /// Aggregated environment check result for required desktop binaries.
@@ -104,10 +175,12 @@ class EnvironmentStatus {
     required this.scrcpy,
     required this.scrcpyCapability,
     required this.checkedAt,
+    this.adbAlignment,
   });
 
   final BinaryInfo adb;
   final BinaryInfo scrcpy;
   final ScrcpyCapability scrcpyCapability;
   final DateTime checkedAt;
+  final AdbAlignmentReport? adbAlignment;
 }

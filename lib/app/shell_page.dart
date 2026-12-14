@@ -2860,35 +2860,117 @@ class _BottomStatusBar extends StatelessWidget {
             Expanded(
               child: Align(
                 alignment: Alignment.centerRight,
-                child: Tooltip(
-                  message: env == null
-                      ? s.detecting
-                      : 'adb (${s.binarySourceLabel(env.adb.source)}): ${env.adb.path ?? s.notFound}\n'
-                          'scrcpy (${s.binarySourceLabel(env.scrcpy.source)}): ${env.scrcpy.path ?? s.notInstalled}',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(4),
-                    onTap: onOpenSettings,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (env?.adbAlignment?.hasConflictOrMismatch == true) ...[
+                      Builder(
+                        builder: (context) {
+                          final align = env!.adbAlignment!;
+                          final isSevere = align.isProtocolConflict;
+                          final isDark =
+                              Theme.of(context).brightness == Brightness.dark;
+                          final bg = isSevere
+                              ? colorScheme.errorContainer
+                              : (isDark
+                                  ? const Color(0xFF3E2C12)
+                                  : const Color(0xFFFEF3C7));
+                          final fg = isSevere
+                              ? colorScheme.onErrorContainer
+                              : (isDark
+                                  ? const Color(0xFFFCD34D)
+                                  : const Color(0xFF92400E));
+                          final activeVer =
+                              align.activeAdb.shortPackageVersion ??
+                                  align.activeAdb.version ??
+                                  '?';
+                          final studioVer =
+                              align.studioAdb?.shortPackageVersion ??
+                                  align.studioAdb?.version ??
+                                  '?';
+                          return Tooltip(
+                            message: s.isEn
+                                ? 'ADB differs from Android Studio ($activeVer vs $studioVer).\nClick to open Settings and align with one click.'
+                                : '当前 ADB ($activeVer) 与 Android Studio SDK ADB ($studioVer) 版本不一致，可能导致断点/Logcat 断连。\n点击前往设置中心一键对齐。',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: onOpenAdbServerSettings,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: bg,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      isSevere
+                                          ? Icons.warning_amber_rounded
+                                          : Icons.sync_problem_rounded,
+                                      size: 12.5,
+                                      color: fg,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      isSevere
+                                          ? (s.isEn
+                                              ? 'ADB Conflict'
+                                              : 'ADB 冲突 · 对齐 AS')
+                                          : (s.isEn
+                                              ? 'Align AS ADB'
+                                              : '对齐 AS ADB'),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: fg,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                          child: Text(
-                            env == null
-                                ? s.detecting
-                                : 'adb: ${env.adb.version ?? s.notFound}   |   scrcpy: ${env.scrcpy.version ?? s.notInstalled}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: colorScheme.onSurfaceVariant,
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Tooltip(
+                        message: env == null
+                            ? s.detecting
+                            : 'adb (${s.binarySourceLabel(env.adb.source)}): ${env.adb.path ?? s.notFound}\n'
+                                'scrcpy (${s.binarySourceLabel(env.scrcpy.source)}): ${env.scrcpy.path ?? s.notInstalled}',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(4),
+                          onTap: onOpenSettings,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              env == null
+                                  ? s.detecting
+                                  : 'adb: ${env.adb.version ?? s.notFound}   |   scrcpy: ${env.scrcpy.version ?? s.notInstalled}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
+              ),
+            ),
               ],
             ),
           ),
