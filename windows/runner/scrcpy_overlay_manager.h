@@ -58,6 +58,7 @@ class ScrcpyOverlayManager {
   void ShowSessionToast(const std::string& session_id,
                         const std::string& message, bool is_error,
                         bool persistent = false, double progress = -1.0);
+  bool FocusSession(const std::string& session_id);
   int TileActiveWindows();
   void SetAutoHideTopEdge(const std::string& session_id, bool enabled);
   void ToggleScreenOff(const std::string& session_id);

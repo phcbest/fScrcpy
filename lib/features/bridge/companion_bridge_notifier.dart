@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/adb/adb_socket_client.dart';
 import '../../core/adb/device_shortcuts_service.dart';
 import '../../core/adb/models/adb_device.dart';
 import '../../core/bridge/companion_bridge_models.dart';
@@ -85,14 +87,52 @@ class CompanionBridgeState {
 class CompanionBridgeNotifier extends Notifier<CompanionBridgeState> {
   CompanionBridgeServer? _server;
   bool _started = false;
+  String _lastBroadcastDevicesDigest = '';
 
   @override
   CompanionBridgeState build() {
     ref.onDispose(() {
       unawaited(stop());
     });
+    ref.listen(deviceRegistryProvider, (_, _) => _broadcastDevicesIfChanged());
+    ref.listen(mirrorSessionsProvider, (_, _) => _broadcastDevicesIfChanged());
     Future<void>.microtask(_ensureStarted);
     return const CompanionBridgeState();
+  }
+
+  Map<String, dynamic> _buildDevicesPayload() {
+    final registry = ref.read(deviceRegistryProvider);
+    final activeSerials = ref
+        .read(mirrorSessionsProvider)
+        .values
+        .where((s) => s.isActive)
+        .map((s) => s.deviceSerial)
+        .toSet();
+    return <String, dynamic>{
+      'devices': [
+        for (final d in registry.devices)
+          <String, dynamic>{
+            'serial': d.serial,
+            'deviceUid': d.deviceUid,
+            'displayName': d.displayName,
+            'transport': d.transportType.label,
+            'androidVersion': d.details?.androidVersion,
+            'ready': d.state.isReady,
+            'mirroring': activeSerials.contains(d.serial),
+            'selected': registry.selectedDevice?.serial == d.serial,
+          },
+      ],
+    };
+  }
+
+  void _broadcastDevicesIfChanged({bool force = false}) {
+    final srv = _server;
+    if (srv == null || !state.isIdeConnected) return;
+    final payload = _buildDevicesPayload();
+    final digest = jsonEncode(payload);
+    if (!force && digest == _lastBroadcastDevicesDigest) return;
+    _lastBroadcastDevicesDigest = digest;
+    srv.broadcastNotification('fscrcpy.devicesChanged', payload);
   }
 
   Future<void> _ensureStarted() async {
@@ -101,7 +141,11 @@ class CompanionBridgeNotifier extends Notifier<CompanionBridgeState> {
     final server = CompanionBridgeServer(
       onIncomingRpc: _handleIncomingRpc,
       onClientsChanged: (clients) {
+        final hadClients = state.isIdeConnected;
         state = state.copyWith(clients: clients);
+        if (clients.isNotEmpty && (!hadClients || clients.length >= state.clients.length)) {
+          _broadcastDevicesIfChanged(force: true);
+        }
       },
     );
     _server = server;
@@ -146,6 +190,47 @@ class CompanionBridgeNotifier extends Notifier<CompanionBridgeState> {
     return null;
   }
 
+  /// Waits briefly during cold boot so ADB `track-devices` finishes its initial
+  /// enumeration before rejecting IDE RPC commands with "no device connected".
+  Future<ManagedDevice?> _awaitTargetDevice(
+    String? requestedSerial, {
+    Duration timeout = const Duration(seconds: 7),
+  }) async {
+    final immediate = _resolveTargetDevice(requestedSerial);
+    if (immediate != null) return immediate;
+
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 180));
+      final found = _resolveTargetDevice(requestedSerial);
+      if (found != null) return found;
+      final reg = ref.read(deviceRegistryProvider);
+      if (reg.trackerStatus == AdbTrackerStatus.connected &&
+          reg.devices.isNotEmpty &&
+          (requestedSerial == null || requestedSerial.trim().isEmpty)) {
+        // Tracker is connected and populated, yet no device is ready (e.g. unauthorized).
+        break;
+      }
+    }
+    return _resolveTargetDevice(requestedSerial);
+  }
+
+  /// Ensures `environmentStatusProvider` has finished probing `adb` and `scrcpy`
+  /// after a cold launch before invoking `startMirroring`.
+  Future<void> _awaitEnvironmentReady({
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    final current = ref.read(environmentStatusProvider).value;
+    if (current != null && current.scrcpy.isAvailable) {
+      return;
+    }
+    try {
+      await ref.read(environmentStatusProvider.future).timeout(timeout);
+    } catch (_) {
+      // Let startMirroring surface the exact diagnosis if runtime is still missing.
+    }
+  }
+
   void _emitEventSummary(String summary) {
     state = state.copyWith(
       lastEventSummary: summary,
@@ -160,26 +245,11 @@ class CompanionBridgeNotifier extends Notifier<CompanionBridgeState> {
   ) async {
     switch (method) {
       case 'fscrcpy.getDevices':
-        final registry = ref.read(deviceRegistryProvider);
-        final activeSerials = ref
-            .read(mirrorSessionsProvider)
-            .values
-            .where((s) => s.isActive)
-            .map((s) => s.deviceSerial)
-            .toSet();
-        return <String, dynamic>{
-          'devices': [
-            for (final d in registry.devices)
-              <String, dynamic>{
-                'serial': d.serial,
-                'deviceUid': d.deviceUid,
-                'displayName': d.displayName,
-                'ready': d.state.isReady,
-                'mirroring': activeSerials.contains(d.serial),
-                'selected': registry.selectedDevice?.serial == d.serial,
-              },
-          ],
-        };
+        if (params['waitIfInitializing'] == true &&
+            _resolveTargetDevice(null) == null) {
+          await _awaitTargetDevice(null, timeout: const Duration(seconds: 5));
+        }
+        return _buildDevicesPayload();
 
       case 'fscrcpy.focusMainWindow':
         await ref.read(mirrorOverlayBridgeProvider).restoreFromTray();
@@ -187,7 +257,7 @@ class CompanionBridgeNotifier extends Notifier<CompanionBridgeState> {
 
       case 'fscrcpy.launchMirror':
         final serial = params['serial']?.toString();
-        final device = _resolveTargetDevice(serial);
+        final device = await _awaitTargetDevice(serial);
         if (device == null) {
           throw StateError('No online Android device connected in fScrcpy.');
         }
@@ -195,22 +265,32 @@ class CompanionBridgeNotifier extends Notifier<CompanionBridgeState> {
         final mirrorNotifier = ref.read(mirrorSessionsProvider.notifier);
         final active = mirrorNotifier.activeSessionForSerial(device.serial);
         if (active != null) {
-          // Bring existing mirroring window to front cleanly by focusing or notifying.
-          await ref.read(mirrorOverlayBridgeProvider).showSessionToast(
-                sessionId: active.sessionId,
-                message: 'Android Studio -> ${device.displayName}',
-              );
+          final overlay = ref.read(mirrorOverlayBridgeProvider);
+          final focused = await overlay.focusSession(active.sessionId);
+          await overlay.showSessionToast(
+            sessionId: active.sessionId,
+            message: 'Android Studio -> ${device.displayName}',
+          );
           _emitEventSummary('AS 唤起投屏窗口：${device.displayName}');
           return <String, dynamic>{
             'ok': true,
             'alreadyRunning': true,
+            'focusedWindow': focused,
             'serial': device.serial,
+            'displayName': device.displayName,
             'sessionId': active.sessionId,
           };
         }
 
-        final settings =
-            ref.read(appSettingsProvider).value ?? const AppSettings();
+        await _awaitEnvironmentReady();
+        AppSettings settings;
+        try {
+          settings = await ref
+              .read(appSettingsProvider.future)
+              .timeout(const Duration(seconds: 3));
+        } catch (_) {
+          settings = ref.read(appSettingsProvider).value ?? const AppSettings();
+        }
         final cfg = settings.mirrorConfigFor(device.deviceUid);
         final sessionId = await mirrorNotifier.startMirroring(device, cfg);
         _emitEventSummary('AS 已启动独立高帧投屏：${device.displayName}');
@@ -218,6 +298,7 @@ class CompanionBridgeNotifier extends Notifier<CompanionBridgeState> {
           'ok': true,
           'alreadyRunning': false,
           'serial': device.serial,
+          'displayName': device.displayName,
           'sessionId': sessionId,
         };
 
@@ -226,7 +307,7 @@ class CompanionBridgeNotifier extends Notifier<CompanionBridgeState> {
         if (uri.isEmpty) {
           throw ArgumentError('Missing required parameter: uri');
         }
-        final device = _resolveTargetDevice(params['serial']?.toString());
+        final device = await _awaitTargetDevice(params['serial']?.toString());
         if (device == null) {
           throw StateError('No online Android device connected in fScrcpy.');
         }
@@ -247,7 +328,7 @@ class CompanionBridgeNotifier extends Notifier<CompanionBridgeState> {
         if (pkg.isEmpty || act.isEmpty) {
           throw ArgumentError('packageName and activityName are required.');
         }
-        final device = _resolveTargetDevice(params['serial']?.toString());
+        final device = await _awaitTargetDevice(params['serial']?.toString());
         if (device == null) {
           throw StateError('No online Android device connected in fScrcpy.');
         }

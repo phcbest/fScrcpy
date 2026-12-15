@@ -201,6 +201,23 @@ class MirrorOverlayBridge {
     } catch (_) {}
   }
 
+  /// Restores (un-minimizes / undocks) and brings an active mirroring window to
+  /// the foreground on Windows.
+  Future<bool> focusSession(String sessionId) async {
+    if (!isSupported) return false;
+    try {
+      final focused = await _channel.invokeMethod<bool>(
+        'focusSession',
+        <String, Object>{'sessionId': sessionId},
+      );
+      return focused ?? false;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Arranges all active mirroring windows side by side without overlap.
   Future<int> tileActiveWindows() async {
     if (!isSupported) return 0;

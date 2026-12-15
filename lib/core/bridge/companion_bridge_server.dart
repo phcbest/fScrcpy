@@ -121,6 +121,16 @@ class CompanionBridgeServer {
       }
       const encoder = JsonEncoder.withIndent('  ');
       await file.writeAsString(encoder.convert(info.toJson()), flush: true);
+      // Persist launcher hint immediately on start so abrupt exits still allow
+      // the Android Studio plugin to locate and auto-launch fScrcpy.
+      final hintFile = File(p.join(file.parent.path, 'launcher.json'));
+      await hintFile.writeAsString(
+        jsonEncode(<String, dynamic>{
+          'executablePath': Platform.resolvedExecutable,
+          'updatedAt': DateTime.now().toUtc().toIso8601String(),
+        }),
+        flush: true,
+      );
     } catch (_) {
       // Non-fatal: bridge still operates even if discovery file cannot be written.
     }

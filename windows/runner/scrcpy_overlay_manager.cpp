@@ -2826,6 +2826,22 @@ void ScrcpyOverlayManager::HandleMethodCall(
     return;
   }
 
+  if (method == "focusSession") {
+    bool focused = false;
+    if (args != nullptr) {
+      auto it_id = args->find(flutter::EncodableValue("sessionId"));
+      if (it_id != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&it_id->second)) {
+          if (!s->empty()) {
+            focused = FocusSession(*s);
+          }
+        }
+      }
+    }
+    result->Success(flutter::EncodableValue(focused));
+    return;
+  }
+
   if (method == "tileActiveWindows") {
     const int tiled = TileActiveWindows();
     result->Success(flutter::EncodableValue(tiled));
@@ -3111,6 +3127,65 @@ void ScrcpyOverlayManager::ShowSessionToast(const std::string& session_id,
   auto it = sessions_.find(session_id);
   if (it == sessions_.end()) return;
   it->second->ShowToast(message, is_error, persistent, progress);
+}
+
+bool ScrcpyOverlayManager::FocusSession(const std::string& session_id) {
+  auto it = sessions_.find(session_id);
+  if (it == sessions_.end()) return false;
+  auto* s = it->second.get();
+  if (!s->RebindScrcpyWindowIfNeeded() || s->scrcpy_hwnd == nullptr ||
+      !::IsWindow(s->scrcpy_hwnd)) {
+    return false;
+  }
+
+  // If docked/hidden at top screen edge, restore onto the monitor work area.
+  if (s->dock_state != CompanionSession::TopDockState::kNormal) {
+    if (s->toolbar_hwnd != nullptr) {
+      ::KillTimer(s->toolbar_hwnd, kDockAnimTimerId);
+    }
+    s->anim_active = false;
+    s->HidePeekIndicator();
+    s->dock_state = CompanionSession::TopDockState::kNormal;
+    s->hover_leave_tick = 0;
+    s->ReleaseDockTopmostIfTemporary();
+
+    RECT wr{};
+    if (::GetWindowRect(s->scrcpy_hwnd, &wr)) {
+      HMONITOR mon =
+          ::MonitorFromWindow(s->scrcpy_hwnd, MONITOR_DEFAULTTONEAREST);
+      MONITORINFO mi{};
+      mi.cbSize = sizeof(mi);
+      if (::GetMonitorInfoW(mon, &mi) && wr.top < mi.rcWork.top) {
+        const int w = wr.right - wr.left;
+        const int h = wr.bottom - wr.top;
+        ::SetWindowPos(s->scrcpy_hwnd, nullptr, wr.left, mi.rcWork.top + 16, w,
+                       h, SWP_NOZORDER | SWP_NOACTIVATE);
+      }
+    }
+  }
+
+  if (::IsIconic(s->scrcpy_hwnd)) {
+    ::ShowWindow(s->scrcpy_hwnd, SW_RESTORE);
+  } else {
+    ::ShowWindow(s->scrcpy_hwnd, SW_SHOW);
+  }
+
+  ::BringWindowToTop(s->scrcpy_hwnd);
+  if (!::SetForegroundWindow(s->scrcpy_hwnd)) {
+    const LONG_PTR ex_style =
+        ::GetWindowLongPtrW(s->scrcpy_hwnd, GWL_EXSTYLE);
+    const bool was_topmost = (ex_style & WS_EX_TOPMOST) != 0;
+    if (!was_topmost) {
+      ::SetWindowPos(s->scrcpy_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+      ::SetWindowPos(s->scrcpy_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    }
+    ::SetForegroundWindow(s->scrcpy_hwnd);
+  }
+
+  s->SyncPositionAndVisibility();
+  return true;
 }
 
 int ScrcpyOverlayManager::TileActiveWindows() {
