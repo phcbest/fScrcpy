@@ -1,0 +1,81 @@
+<idea-plugin>
+    <id>com.fscrcpy.companion</id>
+    <name>fScrcpy Companion</name>
+    <vendor url="https://github.com/phcbest/fScrcpy">fScrcpy</vendor>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.java</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService
+            serviceImplementation="com.fscrcpy.companion.settings.FScrcpyCompanionSettings"/>
+        <applicationService
+            serviceImplementation="com.fscrcpy.companion.bridge.FScrcpyBridgeService"/>
+        <applicationConfigurable
+            parentId="tools"
+            instance="com.fscrcpy.companion.settings.FScrcpyCompanionConfigurable"
+            id="com.fscrcpy.companion.settings"
+            displayName="fScrcpy Companion"/>
+        <postStartupActivity
+            implementation="com.fscrcpy.companion.listeners.FScrcpyStartupActivity"/>
+        <codeInsight.lineMarkerProvider
+            language=""
+            implementationClass="com.fscrcpy.companion.editor.ActivityAndDeepLinkLineMarkerProvider"/>
+        <notificationGroup
+            id="fScrcpy Companion"
+            displayType="BALLOON"/>
+    </extensions>
+
+    <projectListeners>
+        <listener
+            class="com.fscrcpy.companion.listeners.RunAndBuildCompanionListener"
+            topic="com.intellij.execution.ExecutionListener"/>
+    </projectListeners>
+
+    <actions>
+        <group
+            id="com.fscrcpy.companion.ToolbarGroup"
+            text="fScrcpy"
+            description="fScrcpy Desktop Companion actions"
+            icon="/icons/fscrcpy.svg">
+            <add-to-group group-id="MainToolBar" anchor="last"/>
+            <add-to-group group-id="MainToolbarRight" anchor="first"/>
+
+            <action
+                id="com.fscrcpy.companion.LaunchMirrorAction"
+                class="com.fscrcpy.companion.actions.LaunchMirrorAction"
+                text="Mirror in fScrcpy"
+                description="Launch or focus independent high-FPS mirroring window in fScrcpy"
+                icon="/icons/fscrcpy.svg"/>
+        </group>
+
+        <group
+            id="com.fscrcpy.companion.ToolsMenuGroup"
+            text="fScrcpy Companion"
+            popup="true"
+            icon="/icons/fscrcpy.svg">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+
+            <reference ref="com.fscrcpy.companion.LaunchMirrorAction"/>
+            <action
+                id="com.fscrcpy.companion.PushBuiltApkAction"
+                class="com.fscrcpy.companion.actions.PushBuiltApkAction"
+                text="Push Latest Built APK via fScrcpy"
+                description="Install the latest Gradle-built APK onto the connected Android device(s) via fScrcpy"/>
+            <action
+                id="com.fscrcpy.companion.CompanionStatusAction"
+                class="com.fscrcpy.companion.actions.CompanionStatusAction"
+                text="Connection Status &amp; Sync Context"
+                description="Inspect fScrcpy local bridge status and sync open project context"/>
+        </group>
+
+        <action
+            id="com.fscrcpy.companion.LaunchFromEditorAction"
+            class="com.fscrcpy.companion.editor.LaunchFromEditorAction"
+            text="Launch on Phone via fScrcpy"
+            description="Launch the Activity or DeepLink under the caret on the connected device via fScrcpy"
+            icon="/icons/fscrcpy.svg">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>
