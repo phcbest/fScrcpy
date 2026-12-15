@@ -76,6 +76,7 @@
 | **macOS** | Intel（x86_64） | `fScrcpy-v*-macos-x64.dmg` | 原生 `x86_64` 应用镜像 + `scrcpy-x86_64` |
 | **Linux** | x64（x86_64） | `fScrcpy-v*-linux-x64.deb` | Debian / Ubuntu / Mint 原生安装包（安装至 `/opt/fscrcpy` 含桌面图标） |
 | **Linux** | x64（x86_64） | `fScrcpy-v*-linux-x64-portable.tar.gz` | 全发行版通用便携包（内置 `portable.flag`，解压即用） |
+| **Android Studio** | `2024.1`–`2026.2+` | `fscrcpy-android-studio-companion-v*.zip` | 轻量级伴生插件（**已离线内置于 fScrcpy 客户端内**，打开主页即可一键安装！） |
 
 > **macOS 首次打开提示**：开源免费构建未购买 Apple 公证签名，若系统提示「已损坏」或「无法验证开发者」，将 `fScrcpy.app` 拖入 `/Applications` 后在终端执行一次：`xattr -cr /Applications/fScrcpy.app` 即可正常启动。
 
@@ -92,7 +93,7 @@
 ## 核心特性
 
 ### 实时动态 ADB 协议引擎
-- **零轮询设备监控与动态端口**：纯 Dart `Socket` 直连 ADB Server，通过 `host:track-devices-l` 长连接毫秒级感知 USB 插拔与无线设备上下线，支持自动拉起 `adb start-server` 与指数退避重连；全面支持自定义 ADB Host/Port、`ANDROID_ADB_SERVER_PORT` 环境变量、端口冲突自动避让（不再写死 `5037`）与全链路子进程透传。
+- **零轮询设备监控、动态端口与 AS ADB 对齐**：纯 Dart `Socket` 直连 ADB Server，通过 `host:track-devices-l` 毫秒级感知设备上下线，支持自定义 ADB Host/Port、`ANDROID_ADB_SERVER_PORT`、端口冲突自动避让（不再写死 `5037`），以及 **Android Studio SDK ADB 冲突自动探测与一键对齐**，彻底避免 `killing adb server` 导致断点/Logcat 断连。
 - **单次 RTT 批量属性探测**：一次聚合 Shell 请求同时采集厂商、型号、Android 版本/API、CPU ABI、电量/充电状态、分辨率/DPI 与 WLAN IP。
 - **多连接树状聚合与身份归一化**：基于硬件属性 `ro.serialno` 归一化生成持久化 `deviceUid`，同一台手机同时通过 USB、Wi-Fi IP、mDNS TLS 连接时自动折叠聚合展示，支持离线设备右键一键删除。
 
@@ -109,7 +110,13 @@
 
 ### 高性能 Logcat 查看器与研发快捷工具箱
 - **60fps Logcat 查看器**：直连 `logcat -v threadtime` 实时流，内置可实时调容的 O(1) 索引环形缓冲（`20K–500K` 行，默认 `50K`）与 O(batch) 增量过滤，切 Tab 保活不丢日志；支持级别着色（`V/D/I/W/E/F`）、关键字与安全正则过滤、**可视化应用选择器（按中文/英文应用名或包名搜索，附带图标、运行中 PID 置顶与一键锁定前台）**、字符级单行/跨多行精准划选（`Ctrl/Cmd+C`、右键菜单、±40 行上下文查看器）、持久化自动换行开关（双向滚动条）以及导出 `.log` 文件。
-- **单次 RTT 开发者开关与安全抓包代理**：一键切换布局边界（即时重绘）、GPU 过度绘制、指针位置、触摸点、深色模式、动画倍率（`0x–5x`）与模拟后台杀进程；一键配置抓包代理（`Reqable` / `Charles` / `Proxyman` / `Whistle` / `mitmproxy`），自动识别局域网 IP 并支持**退出应用自动清除手机代理防断网**；内置 DeepLink 发射台与自定义 ADB Shell 片段库。
+- **单次 RTT 开发者开关、测试输入库与安全抓包代理**：一键切换布局边界（即时重绘）、**RTL 镜像布局（Android 14+ 即刻生效且还原零残留）**、GPU 过度绘制、指针位置、触摸点、深色模式、动画倍率（`0x–5x`）、模拟后台杀进程及**应用运行时权限一键授/撤开关（`pm grant` / `pm revoke`）**；内置**测试账号与快捷文本库**（密码脱敏查看、账号→Tab→密码一键连填、ASCII/中文智能注入）；一键配置抓包代理（`Reqable` / `Charles` / `Proxyman` / `Whistle` / `mitmproxy`）并支持**退出应用自动清除手机代理防断网**；内置 DeepLink 发射台与自定义 ADB Shell 片段库。
+
+### Android Studio 轻量级伴生插件（双向闭环联动）
+- **内置离线一键安装引导**：`fScrcpy` 直接内置轻量级 Android Studio 插件模块（`plugins/android-studio/`，兼容 AS `2024.1` 至 `2026.2+`），在主页左侧栏、空态首页卡片、概览顶部横幅或设置中心均可一键打开安装引导，自动扫描本机多版本 Android Studio，离线秒装/升级/卸载。
+- **零配置多项目上下文自动同步**：基于本地环回鉴权 JSON-RPC 2.0 WebSocket（`127.0.0.1` 随机端口 + 256-bit Token + 防 CSWSH `Origin` 校验 + 绕过系统代理），自动跟随当前焦点 AS 窗口，实时同步 `applicationId`、Build Variant、Git 分支/Commit、当前选中目标设备与 SDK `adb` 路径。
+- **AS → fScrcpy 主动控制**：主工具栏一键拉起/置顶高帧独立投屏（已有投屏窗原生置顶、未启动自动冷启并拉起）；接入 ≥ 2 台设备时工具栏投屏按钮**左侧自动出现设备下拉锚定框**（单设备自动隐藏不占空间），支持固定默认设备或自动跟随 AS 工具栏设备；Java/Kotlin `Activity` 与 `AndroidManifest.xml` DeepLink 行号旁闪电图标 & 右键菜单一键拉起页面；可选 Run/Debug 自动聚焦与 Gradle 产包推送通知。
+- **fScrcpy → AS 反向跳转与调试**：前台 Activity 卡片与崩溃时光机堆栈帧支持跨多项目 IntelliJ PSI 精准跳源码（`JavaPsiFacade` + `FilenameIndex` + 三方库反编译回退）；一键 **Attach Debugger** 附加调试器；崩溃 `report.md` 与 30s 录屏 `clip_info.txt` 自动写入工程/Variant/Git 上下文。
 
 ### 完整无线调试闭环
 - **Android 11+ 二维码扫码自动配对**：自动生成标准 `WIFI:T:ADB;S:<service>;P:<password>;;` 二维码，后台通过 `adb mdns services` 自动发现配对与连接端口，扫码即连。
@@ -117,15 +124,15 @@
 - **IP 直连与 USB 一键切无线**：支持 `host:connect:<addr>` 快速直连，也支持对已插入的 USB 设备一键执行 `adb tcpip 5555` 并自动连接其 WLAN IP。
 
 ### 版本感知的 `scrcpy` 投屏编排引擎与 Windows 伴生工具栏
-- **设备级预设与丝滑交互**：内置「日常开发」「高画质演示」「息屏省电」预设，自适应初始尺寸与窗口坐标记忆；运行中修改参数自动出现 **「应用并重启」**（保留当前窗口位置与尺寸）；支持 **意外断连 20 秒自动重连** 与 **多设备一键并排平铺**。
+- **全局高清晰预设与丝滑交互**：全设备共享高清晰全局投屏配置（默认「日常开发」`1920 px · 12 Mbps · 60 FPS`、另有「高画质演示」「息屏省电」），窗口坐标与尺寸按 `deviceUid` 独立记忆；运行中改参自动出现 **「应用并重启」**；支持 **意外断连 20 秒自动重连** 与 **多设备一键并排平铺**。
 - **Windows 原生伴生侧边工具栏**：主控制台退后台或最小化托盘仍稳定跟随不消失，支持自定义窗口图标、深浅色同步、悬停中文/英文气泡说明、老式 QQ 风格 **顶部贴边自动隐藏**、熄屏投屏、下拉通知栏、实时录屏计时与原生悬浮 HUD 提示。
 - **统一鼠标快捷键配置**：在设置中心集中切换 `--mouse-bind` 方案（标准 / 三键中键多任务 / 游戏透传），首次投屏提供快捷键交互引导。
 - **能力矩阵与 stderr 一键修复**：自动探测 `scrcpy` 版本能力（音频、摄像头、`3.x+` 虚拟屏与 `--start-app`），统一注入 `ADB` 路径，智能诊断 MediaCodec / 音频 / `adb reverse` 报错并提供一键修复，退出时优雅清理托管投屏且**绝不误杀 `adb server`**。
 
-### 截图、无窗口录屏与崩溃时光机
+### 截图、30s 时光机环形录屏与崩溃现场包
 - **极简快门闪光截图**：默认保存至 `Desktop/fScrcpy/`（带格式化时间戳），支持 Windows 原生 `CF_DIB` + 无损 `PNG` 双格式自动写入剪贴板，即拍即 `Ctrl+V` 粘贴。
-- **无窗口高质量录屏**：后台静默录制全平台兼容的 H.264 + AAC MP4/MKV（无额外黑窗弹出），优雅发送 `CTRL_C_EVENT` 写完整视频尾帧，随时秒停不损坏。
-- **崩溃时光机（Crash Time Machine）**：通过 ADB 5037 通道低开销持续记录最近 150 条 Activity 生命周期轨迹；当前前台应用发生 Java/Kotlin 崩溃、Native 信号崩溃或 ANR 时，自动在截图同目录生成 `timemachine_.../` 现场包（含结构化 `report.md`、完整 `dumpsys activity top/activities` 任务栈与 Fragment 信息、`logcat_crash.txt` 与崩溃瞬间 `screenshot.png`）。
+- **无窗口录屏与 30s 时光机环形缓存**：后台静默录制全平台兼容的 H.264 + AAC MP4/MKV（优雅发送 `CTRL_C_EVENT` 写完整尾帧），并支持在概览页开启低开销 **30 秒环形缓存录屏**（15s 分段轮转），偶现 Bug 发生后一键将刚才 30 秒视频、同步时段 `logcat_window.txt` 与 AS 工程元信息 `clip_info.txt` 一起落盘。
+- **崩溃时光机（Crash Time Machine）**：通过 ADB 5037 通道持续记录最近 150 条 Activity 生命周期轨迹；前台应用发生崩溃或 ANR 时自动打包 `report.md`（附带 AS 工程/Variant/Git 信息）、`activity_stack_dump.txt`、`logcat_crash.txt` 与崩溃瞬间 `screenshot.png`，连接 AS 插件后点击堆栈帧可直跳源码精确行号。
 
 ### 内嵌标准版、免安装原地自动更新与真便携模式
 - **发版开箱即用**：通过 `third_party/scrcpy/runtime-lock.json` 锁定并内嵌官方 `scrcpy + adb` 基线。
@@ -157,17 +164,19 @@ flowchart TB
         Settings["AppSettingsNotifier (JSON 持久化)"]
     end
 
-    subgraph Core["核心协议层 Core Layer (纯 Dart & 原生拖拽桥接)"]
+    subgraph Core["核心协议层 Core Layer (纯 Dart & 原生桥接)"]
         RuntimeMgr["RuntimeManager & AppUpdateManager (SHA-256 & 回滚)"]
-        BinMgr["BinaryManager (四级解析 & 能力矩阵)"]
+        BinMgr["BinaryManager (四级解析 & AS ADB 对齐)"]
         AdbSock["AdbSocketClient & AdbSyncClient (动态 Host/Port TCP)"]
         AdbServices["应用/图标提取 / Logcat 环形缓冲 / 快捷命令服务"]
-        ScrcpyDrv["ScrcpyCliDriver & 原生拖拽/投屏遮罩桥接"]
+        ScrcpyDrv["ScrcpyCliDriver、30s 环形录屏与原生伴生桥接"]
+        IdeBridge["CompanionBridgeServer (127.0.0.1 JSON-RPC) & 插件一键安装器"]
     end
 
-    subgraph External["宿主机运行时"]
+    subgraph External["宿主机运行时与 IDE"]
         AdbDaemon["ADB Server (动态端口)"]
         ScrcpyProc["官方 scrcpy 二进制"]
+        AndroidStudio["Android Studio 伴生插件 (可选)"]
     end
 
     UI --> State
@@ -177,6 +186,7 @@ flowchart TB
     AdbSock --> AdbDaemon
     ScrcpyDrv --> ScrcpyProc
     ScrcpyProc -.-> AdbDaemon
+    IdeBridge <--> AndroidStudio
 ```
 
 > **可扩展设计**：投屏引擎抽象在 `MirrorSessionDriver`（`lib/core/scrcpy/mirror_driver.dart`）接口之后。当前默认使用 `ScrcpyCliDriver` 编排官方进程；未来如需扩展画中画/内嵌 Flutter `Texture` 渲染，只需新增驱动实现，无需重构上层 UI 与业务状态。

@@ -76,6 +76,7 @@ Prebuilt packages with **embedded `scrcpy v5.1` + `adb`** are published automati
 | **macOS** | Intel (x86_64) | `fScrcpy-v*-macos-x64.dmg` | Native `x86_64` `.app` + `scrcpy-x86_64` |
 | **Linux** | x64 (x86_64) | `fScrcpy-v*-linux-x64.deb` | Debian / Ubuntu / Mint installer (`/opt/fscrcpy` + desktop entry) |
 | **Linux** | x64 (x86_64) | `fScrcpy-v*-linux-x64-portable.tar.gz` | Universal portable bundle (`portable.flag` → `./portable_data/`) |
+| **Android Studio** | `2024.1`–`2026.2+` | `fscrcpy-android-studio-companion-v*.zip` | Companion IDE plugin (also **bundled offline inside fScrcpy** for 1-click install!) |
 
 > **macOS First-Launch Tip**: Because community builds are ad-hoc signed (not Apple-notarized), if macOS warns that `fScrcpy.app` cannot be opened, drag it to `/Applications` and run once: `xattr -cr /Applications/fScrcpy.app`.
 
@@ -92,7 +93,7 @@ Instead of polling `adb devices` in a loop or reimplementing fragile video decod
 ## Key Features
 
 ### Real-Time Dynamic ADB Engine
-- **Zero-polling device tracking & dynamic server port**: Connects directly to the ADB daemon via `host:track-devices-l` with automatic server startup and exponential-backoff reconnection. Supports custom ADB host/port, `ANDROID_ADB_SERVER_PORT`, automatic port-conflict fallback (no hardcoded `5037`), and full env propagation to every managed subprocess.
+- **Zero-polling device tracking, dynamic server port & AS ADB alignment**: Connects directly to the ADB daemon via `host:track-devices-l` with automatic server startup and exponential-backoff reconnection. Supports custom ADB host/port, `ANDROID_ADB_SERVER_PORT`, automatic port-conflict fallback (no hardcoded `5037`), and **Android Studio SDK ADB conflict detection with one-click alignment** to prevent `killing adb server` debugger disconnects.
 - **Single-RTT hardware inspection**: Collects manufacturer, model, Android version/API, ABI, battery level/charging status, display resolution/DPI, and WLAN IP in one batched shell round-trip.
 - **Multi-connection device tree & identity normalization**: Maps each physical phone to its hardware `ro.serialno` (`deviceUid`), collapsing simultaneous USB + Wi-Fi IP + mDNS TLS links under a clean expandable tree with right-click offline cleanup.
 
@@ -109,7 +110,13 @@ Instead of polling `adb devices` in a loop or reimplementing fragile video decod
 
 ### High-Performance Logcat Viewer & Developer Quick Tools
 - **60fps Logcat Viewer**: Streams `logcat -v threadtime` over pure ADB TCP into a live-resizable O(1) indexed ring buffer (`20K–500K` lines, default `50K`) with O(batch) incremental filtering, tab keep-alive, level color coding (`V/D/I/W/E/F`), keyword & safe regex search, **searchable App Picker by localized app name or package** (with squircle icons, running PIDs & 1-click foreground lock), pixel-exact single & multi-line drag selection (`Ctrl/Cmd+C`, right-click menu, ±40-line context inspector), persisted soft-wrap toggle with dual scrollbars, and `.log` export.
-- **Single-RTT dev toggles & safe capture proxy**: Toggle layout bounds (with instant redraw), GPU overdraw, pointer location, touch indicators, dark mode, animation scale (`0x–5x`), and background process kill in one click; configure HTTP capture proxies (`Reqable` / `Charles` / `Proxyman` / `Whistle` / `mitmproxy`) with auto-detected LAN IP and **automatic proxy reset on app exit**; launch saved DeepLinks and custom ADB shell snippets.
+- **Single-RTT dev toggles, quick test input library & safe capture proxy**: Toggle layout bounds (with instant redraw), **live Force RTL layout** (Android 14+ instant redraw with zero locale residue), GPU overdraw, pointer location, touch indicators, dark mode, animation scale (`0x–5x`), background process kill, and **per-app runtime permission switches (`pm grant` / `pm revoke`)** in one click; store reusable **test accounts (`account → Tab → password` 1-click autofill)** and Unicode/ASCII text snippets; configure HTTP capture proxies (`Reqable` / `Charles` / `Proxyman` / `Whistle` / `mitmproxy`) with auto-detected LAN IP and **automatic proxy reset on app exit**; launch saved DeepLinks and custom ADB shell snippets.
+
+### Android Studio Companion Plugin (Bidirectional IDE Bridge)
+- **Built-in offline 1-click installer**: `fScrcpy` bundles the lightweight companion plugin (`plugins/android-studio/`, compatible with Android Studio `2024.1` through `2026.2+`) directly in the app — open the **AS Companion Plugin** entry from the homepage sidebar, empty home card, overview banner, or Settings to auto-detect all local Android Studio versions and install/upgrade offline in one click.
+- **Zero-config multi-project context sync**: Connects over an authenticated local loopback JSON-RPC 2.0 WebSocket (`127.0.0.1` ephemeral port, 256-bit token, anti-CSWSH `Origin` rejection, proxy-bypass loopback), following whichever Android Studio window is focused and syncing `applicationId`, Build Variant, Git branch/commit, selected target device, and SDK `adb` path.
+- **AS → fScrcpy control**: Main toolbar one-click high-FPS mirror button (brings existing mirroring windows to front natively or cold-starts `fScrcpy` and mirrors automatically), automatic left-side multi-device dropdown (`ComboBoxAction`) when 2+ devices are online, pinned default device & automatic AS toolbar device following, editor gutter icons & right-click menu on Java/Kotlin `Activity` classes and `AndroidManifest.xml` DeepLinks, optional Run/Debug auto-focus, and Gradle post-build APK push notification.
+- **fScrcpy → AS reverse navigation & debugging**: Multi-project IntelliJ PSI Jump-to-Source (`JavaPsiFacade` + `FilenameIndex` + library fallback) from the foreground Activity card and Crash Time Machine stack frames, one-click **Attach Debugger**, and automatic project/variant/Git metadata enrichment in Crash `report.md` and 30s clip `clip_info.txt`.
 
 ### Complete Wireless Debugging Workflow
 - **Android 11+ QR code auto-pairing**: Generates standard `WIFI:T:ADB;S:<service>;P:<password>;;` QR codes and monitors `adb mdns services` to pair and connect automatically.
@@ -117,15 +124,15 @@ Instead of polling `adb devices` in a loop or reimplementing fragile video decod
 - **Direct IP connect & one-click USB-to-Wi-Fi**: Connect directly via `host:connect:<addr>`, or switch a USB-attached phone to `tcpip 5555` and connect over its detected WLAN IP in one click.
 
 ### Version-Aware `scrcpy` Orchestrator & Windows Companion Toolbar
-- **Strongly-typed presets & hot-restart**: Built-in presets (*Daily Dev*, *High Quality*, *Low Latency Screen-Off*) bound to `deviceUid`, smart initial sizing & bounds memory, **Apply & Restart** on config drift (preserving window geometry), optional **20s auto-reconnect** on unexpected disconnect, and **one-click multi-device side-by-side tiling**.
+- **Global crisp presets & hot-restart**: Unified global mirroring profile (`1920 px · 12 Mbps · 60 FPS` *Daily Dev*, *High Quality*, *Battery Saver*) with per-device remembered window coordinates (`deviceWindowBounds`), **Apply & Restart** on config drift, optional **20s auto-reconnect** on unexpected disconnect, and **one-click multi-device side-by-side tiling**.
 - **Native Windows companion side toolbar**: Follows each `scrcpy` window even when the main console is minimized to tray (Foreground-Lock safe), with custom app icon, dark/light theme sync, custom hover tooltips, classic QQ-style **top-edge auto-hide**, screen-off mirroring, expand notifications, native floating HUD toasts, and live recording timer.
 - **Centralized mouse & shortcut controls**: Unified `--mouse-bind` presets (Standard / 3-Button Recents-on-Middle / Game Passthrough) in Settings Center with a first-time mirroring controls guide.
 - **Capability matrix & stderr quick-fix**: Probes `scrcpy --version` (`audio`, `camera`, `3.x+` `--new-display` / `--start-app`), injects consistent `ADB` paths, diagnoses MediaCodec / audio / `adb reverse` failures with one-click fixes, and cleans up managed sessions on exit without killing `adb server`.
 
-### Capture, Headless Recording & Crash Time Machine
+### Capture, 30s Rolling Time Machine & Crash Forensic Bundler
 - **Lossless screenshot & clipboard copy**: Clean white shutter flash feedback, timestamped saves into `Desktop/fScrcpy` (or custom folder), and automatic clipboard write (native Windows `CF_DIB` + lossless `PNG`).
-- **Silent headless screen recording**: Background H.264 + AAC MP4/MKV recording (`--no-window --no-control`) with graceful `CTRL_C_EVENT` / `SIGINT` trailer finalization so videos play universally without corruption.
-- **Crash Time Machine**: Optional continuous low-overhead Activity lifecycle recorder over pure ADB 5037 TCP; automatically dumps a timestamped forensic bundle (`report.md`, `activity_stack_dump.txt` with Task/Fragment/View state, `logcat_crash.txt`, and crash-moment `screenshot.png`) into the capture folder whenever the foreground app hits a Java/Kotlin crash, Native signal, or ANR.
+- **Silent headless screen recording & 30s Rolling Buffer**: Background H.264 + AAC MP4/MKV recording (`--no-window --no-control`) with graceful `CTRL_C_EVENT` / `SIGINT` trailer finalization, plus an optional **30-second Time Machine rolling buffer** (circular 15s segments) that saves the last ~30s of video, synced `logcat_window.txt`, and Android Studio project/Git metadata (`clip_info.txt`) in one click when an intermittent bug happens.
+- **Crash Time Machine**: Optional continuous low-overhead Activity lifecycle recorder over pure ADB 5037 TCP; automatically dumps a timestamped forensic bundle (`report.md` with AS project/variant/Git context, `activity_stack_dump.txt`, `logcat_crash.txt`, and `screenshot.png`) whenever the foreground app crashes or ANRs, with clickable stack frames that jump straight into Android Studio via PSI.
 
 ### Embedded Runtime, Install-Free App Auto-Update & True Portable Mode
 - **Out-of-the-box standard bundle**: Ships SHA-256 locked official `scrcpy` + `adb` runtime via `third_party/scrcpy/runtime-lock.json`.
@@ -157,17 +164,19 @@ flowchart TB
         Settings["AppSettingsNotifier (JSON Persistence)"]
     end
 
-    subgraph Core["Core Layer (Pure Dart & Native Drop Bridges)"]
+    subgraph Core["Core Layer (Pure Dart & Native Bridges)"]
         RuntimeMgr["RuntimeManager & AppUpdateManager (SHA-256 + Rollback)"]
-        BinMgr["BinaryManager (4-Tier Lookup & Capability Probe)"]
+        BinMgr["BinaryManager (4-Tier Lookup & AS ADB Alignment)"]
         AdbSock["AdbSocketClient & AdbSyncClient (Dynamic Host/Port TCP)"]
         AdbServices["Apps / Icon Extractor / Logcat / Shortcuts Services"]
-        ScrcpyDrv["ScrcpyCliDriver & Native Drop/Overlay Bridges"]
+        ScrcpyDrv["ScrcpyCliDriver, Rolling Buffer & Native Overlay Bridges"]
+        IdeBridge["CompanionBridgeServer (127.0.0.1 JSON-RPC) & Plugin Installer"]
     end
 
-    subgraph External["Host Runtime"]
+    subgraph External["Host Runtime & IDE"]
         AdbDaemon["ADB Server (Dynamic Port)"]
         ScrcpyProc["Official scrcpy Binary"]
+        AndroidStudio["Android Studio Companion Plugin (Optional)"]
     end
 
     UI --> State
@@ -177,6 +186,7 @@ flowchart TB
     AdbSock --> AdbDaemon
     ScrcpyDrv --> ScrcpyProc
     ScrcpyProc -.-> AdbDaemon
+    IdeBridge <--> AndroidStudio
 ```
 
 > **Extensibility Note**: Mirroring sessions are decoupled behind `MirrorSessionDriver` (`lib/core/scrcpy/mirror_driver.dart`). Today it is backed by `ScrcpyCliDriver`; a future native Texture-rendering driver can be plugged in without rewriting UI or state layers.

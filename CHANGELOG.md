@@ -6,6 +6,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-15
+
+### Highlights / 版本亮点
+
+- **Android Studio Companion Plugin (`v1.0.3`) & Local JSON-RPC Bridge / 轻量级 Android Studio 伴生插件与双向联动闭环**
+  - Built a standalone lightweight Kotlin/IntelliJ Platform plugin (`plugins/android-studio/`, `since-build="241"` through `2026.2+`) communicating with `fScrcpy` over an authenticated local loopback JSON-RPC 2.0 WebSocket (`127.0.0.1` ephemeral port, 256-bit token, anti-CSWSH `Origin` rejection, proxy-bypass loopback).
+  - **Zero-Config Multi-Project Sync**: Follows focused Android Studio windows automatically, syncing `applicationId`, Build Variant, Git branch/commit, selected target device, and Android Studio SDK `adb` path.
+  - **AS → fScrcpy**: Main toolbar one-click mirror button (brings existing mirroring windows to front natively via Win32 `FocusSession` or launches new sessions after cold-boot readiness), automatic left-side multi-device dropdown (`ComboBoxAction`) when 2+ devices are online, pinned default device & automatic AS toolbar device following, Java/Kotlin Activity & `AndroidManifest.xml` DeepLink gutter icons + editor right-click launch, optional Run/Debug auto-focus, and Gradle post-build APK push notification.
+  - **fScrcpy → AS**: Multi-project IntelliJ PSI Jump-to-Source (`JavaPsiFacade` + `FilenameIndex` + library fallback) from foreground Activity and Crash Time Machine stack frames, plus one-click **Attach Debugger** and automatic project/variant/Git metadata enrichment in Crash `report.md` and 30s clip `clip_info.txt`.
+  - **Offline One-Click Installer**: Bundled the plugin ZIP inside `fScrcpy` with homepage sidebar/empty-state/overview entry points, multi-version AS auto-discovery, version drift guard, and automatic GitHub Release attachment.
+  - 新增独立轻量级 Android Studio 插件模块与本地鉴权双向 Bridge：零配置多项目上下文同步、工具栏左侧多设备下拉锚定、已有投屏原生置顶/未启动自动冷启、Activity/DeepLink 行号旁闪电拉起、跨多项目 PSI 精准跳源码与一键 Attach 调试器；内置离线一键安装引导并直达主页显眼入口。
+- **30-Second Time Machine Rolling Buffer Recording / 「时光机」30 秒环形缓存录屏**
+  - Added optional low-overhead circular H.264 screen recording (`15s` rolling segments keeping the latest ~30s) in the overview quick controls; saves timestamped clip segments, synced `logcat_window.txt`, and IDE project/Git metadata (`clip_info.txt`) in one click whenever an intermittent bug occurs.
+  - 概览页新增可选 30 秒环形缓存录屏（15s 分段轮转），遇到偶现 UI 异常或崩溃时一键将刚才 30 秒视频、同步时段 Logcat 与 AS 研发元信息落盘留证。
+- **Android Studio ADB Conflict Detection & One-Click Alignment / ADB 版本冲突探测与一键对齐 Android Studio**
+  - Automatically scans Android Studio SDK `platform-tools/adb` (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, `jdk.table.xml`, and platform defaults), detects protocol version conflicts and revision mismatches, alerts in the bottom status bar, and aligns with one click to stop `killing adb server` debugger disconnects.
+  - 自动探测并对比当前 ADB 与 Android Studio SDK ADB 的协议/发行版本，发现冲突主动在状态栏提醒并提供一键对齐，避免 AS 断点与 Logcat 断连。
+- **Quick Test Text & Account Input Library / 测试文本与账号快捷输入库**
+  - Added persistent test accounts (masked password viewer + one-click `account -> Tab -> password` autofill) and reusable text snippets with smart delivery (direct `input text` for ASCII, clipboard sync + paste for Chinese/Unicode).
+  - 快捷命令页新增持久化测试账号与文本片段库，支持密码脱敏查看、账号→Tab→密码一键连填及 ASCII/中文智能注入。
+- **Developer Options Expansion / 开发者选项扩展（RTL 即时镜像 + 运行时权限开关）**
+  - Added live **Force RTL Layout** toggle (with Android 14+ immediate redraw pulse and zero locale residue on restore) and per-app runtime permission grant/revoke switches (`pm grant` / `pm revoke`) inside App Manager details.
+  - 新增无需重启即刻生效的 RTL 镜像布局开关（兼容 Android 14+ 且还原零残留）及应用详情页运行时权限一键授/撤开关。
+
 ## [1.0.2] - 2026-12-14
 
 ### Highlights / 版本亮点

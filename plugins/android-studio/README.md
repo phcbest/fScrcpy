@@ -8,9 +8,9 @@ Lightweight bidirectional companion plugin bridging **Android Studio** (`2024.1+
    - Automatically tracks all open Android Studio windows and follows the currently focused project.
    - Syncs `applicationId` / `namespace`, active Build Variant, Git branch & short commit hash, and Android Studio's SDK `adb` path to `fScrcpy`.
 2. **Android Studio → fScrcpy**
-   - **Toolbar One-Click Mirror**: Launch or focus an independent high-FPS `scrcpy` window (replaces heavy IDE Running Devices; auto-launches `fScrcpy` if closed).
-   - **Editor Gutter & Context Menu**: Click the gutter icon or right-click inside any `Activity` class (Java/Kotlin) or `AndroidManifest.xml` `<data android:scheme=...>` DeepLink to launch it directly on the connected device.
-   - **Run Auto-Focus & Gradle APK Push**: Optionally focus the mirror window on Run/Debug, and get a one-click balloon notification (or **Tools → fScrcpy Companion → Push Latest Built APK**) after Gradle APK builds.
+   - **Toolbar One-Click Mirror & Multi-Device Anchoring**: Click the toolbar `fScrcpy` button to bring an already-running mirroring window to the front natively (or start a fresh high-FPS session, auto-launching `fScrcpy` desktop if closed). When 2+ online devices are detected, a compact device dropdown automatically appears to the **left** of the mirror button to anchor any device or follow Android Studio's selected device — zero popup interruptions.
+   - **Editor Gutter & Context Menu**: Click the gutter icon or right-click inside any `Activity` class (Java/Kotlin) or `AndroidManifest.xml` `<data android:scheme=...>` DeepLink to launch it directly on the anchored device.
+   - **Run Auto-Focus & Gradle APK Push**: Optionally focus/launch mirroring on Android Run/Debug (configurable in settings), and get a one-click balloon notification (or **Tools → fScrcpy Companion → Push Latest Built APK**) after Gradle APK builds.
 3. **fScrcpy → Android Studio**
    - **Multi-Project PSI Jump-to-Source**: Click **Open in AS** on the foreground Activity or click any stack frame in Crash Time Machine to jump straight to the matching project & exact line (with library/decompiled fallback).
    - **One-Click Attach Debugger**: Click **Attach** beside the foreground process in `fScrcpy` to attach Android Studio's Java/Kotlin debugger (silent attach when available, with automatic fallback to focusing the matching project's Attach Debugger dialog).
@@ -19,14 +19,20 @@ Lightweight bidirectional companion plugin bridging **Android Studio** (`2024.1+
 
 ## Installation
 
-1. Open Android Studio → **Settings / Preferences** → **Plugins**.
-2. Click the gear icon (`⚙️`) → **Install Plugin from Disk...**
-3. Select the built distribution ZIP:
-   `plugins/android-studio/build/distributions/fscrcpy-android-studio-companion-1.0.0.zip`
-4. Restart Android Studio if prompted.
-5. Start **fScrcpy Desktop** — the bottom status bar in `fScrcpy` will automatically switch to `AS: <ProjectName> (<branch>)`.
+### Option 1: One-Click Offline Install inside fScrcpy (Recommended)
 
-Plugin preferences can be customized at **Settings → Tools → fScrcpy Companion**.
+1. Launch **fScrcpy Desktop**.
+2. Click **Android Studio Plugin** in the left sidebar (or the homepage card / overview banner / Settings → Paths & ADB).
+3. Select the auto-detected local Android Studio installation(s) and click **One-Click Install**.
+4. Restart Android Studio — `fScrcpy` will connect automatically within 3 seconds.
+
+### Option 2: Manual Install from Disk
+
+1. Download `fscrcpy-android-studio-companion-v*.zip` from [GitHub Releases](https://github.com/phcbest/fScrcpy/releases) (or export it via **Export Plugin ZIP** inside `fScrcpy`).
+2. Open Android Studio → **Settings / Preferences** → **Plugins** → gear icon (`⚙️`) → **Install Plugin from Disk...**
+3. Select the ZIP archive and restart Android Studio.
+
+Plugin preferences (auto-focus on Run, pinned default device, auto-follow AS selected device, Gradle APK push, custom executable path) can be customized at **Settings → Tools → fScrcpy Companion**.
 
 ## Building & Syncing into fScrcpy (Zero Manual Steps)
 
