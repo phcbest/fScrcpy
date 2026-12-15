@@ -21,6 +21,7 @@ import '../core/update/app_update_manager.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/mirroring/crash_time_machine_notifier.dart';
 import '../features/mirroring/mirror_session_notifier.dart';
+import '../features/mirroring/rolling_record_notifier.dart';
 import '../features/mirroring/screen_recording_notifier.dart';
 import '../features/settings/app_update_notifier.dart';
 import '../features/settings/runtime_updater_notifier.dart';
@@ -560,6 +561,11 @@ final mirrorSessionsProvider =
 final screenRecordingProvider =
     NotifierProvider<ScreenRecordingNotifier, Map<String, ScreenRecordingRecord>>(
   ScreenRecordingNotifier.new,
+);
+
+final rollingRecordProvider = NotifierProvider<RollingRecordNotifier,
+    Map<String, RollingRecordSessionState>>(
+  RollingRecordNotifier.new,
 );
 
 final crashTimeMachineProvider =

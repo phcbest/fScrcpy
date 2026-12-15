@@ -13,6 +13,7 @@ import '../../core/scrcpy/scrcpy_launch_config.dart';
 import '../../core/storage/app_settings_store.dart';
 import 'mirror_session_notifier.dart';
 import 'mirror_shortcuts_guide_dialog.dart';
+import 'rolling_record_notifier.dart';
 import 'screen_recording_notifier.dart';
 
 class MirrorConfigPanel extends ConsumerStatefulWidget {
@@ -189,6 +190,8 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
         notifier.latestFailedSessionForSerial(widget.device.serial);
     final recordings = ref.watch(screenRecordingProvider);
     final activeRecording = recordings[widget.device.serial];
+    final rollingMap = ref.watch(rollingRecordProvider);
+    final rollingState = rollingMap[widget.device.serial];
     final copyToClipboard = settings?.copyScreenshotToClipboard ?? true;
     final latestMouseBind =
         settings?.mouseBindPreset ?? ScrcpyMouseBindPreset.standard;
@@ -387,12 +390,56 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
               }),
               onScreenshot: _handleInAppScreenshot,
               recordingRecord: activeRecording,
+              rollingRecordState: rollingState,
+              onToggleRollingBuffer: () => _runQuickAction(
+                s.isEn ? '30s Time Machine Buffer' : '30s 环形缓存录屏',
+                () async {
+                  final rollingNotifier =
+                      ref.read(rollingRecordProvider.notifier);
+                  if (rollingNotifier.isBufferingSerial(widget.device.serial)) {
+                    await rollingNotifier.stopBuffering(widget.device.serial);
+                    return s.isEn
+                        ? 'Stopped 30s rolling buffer and cleaned temp clips'
+                        : '已停止 30s 环形缓存录屏并清理临时切片';
+                  }
+                  if (!scrcpyReady) {
+                    widget.onOpenSettings();
+                    return null;
+                  }
+                  await rollingNotifier.startBuffering(
+                    deviceSerial: widget.device.serial,
+                    deviceUid: widget.device.deviceUid,
+                    deviceName: widget.device.displayName,
+                  );
+                  return s.isEn
+                      ? '30s Time Machine rolling buffer started (15s rolling segments)'
+                      : '已开启 30s 时光机环形缓存录屏，随时点击「保存近 30s」即可回溯导出';
+                },
+              ),
+              onSaveRollingBuffer: () => _runQuickAction(
+                s.isEn ? 'Save Last 30s' : '保存近 30s',
+                () async {
+                  final exported = await ref
+                      .read(rollingRecordProvider.notifier)
+                      .captureLast30Seconds(widget.device.serial);
+                  return s.isEn
+                      ? 'Saved ~${exported.estimatedDurationSeconds}s clip + logcat: ${exported.outputDir}'
+                      : '已导出最近约 ${exported.estimatedDurationSeconds}s 操作视频与同步日志：${exported.outputDir}';
+                },
+              ),
               onToggleRecord: () => _runQuickAction(s.actRecordStart, () async {
                 final recNotifier = ref.read(screenRecordingProvider.notifier);
                 if (!recNotifier.isRecordingSerial(widget.device.serial)) {
                   if (!scrcpyReady) {
                     widget.onOpenSettings();
                     return null;
+                  }
+                  if (ref
+                      .read(rollingRecordProvider.notifier)
+                      .isBufferingSerial(widget.device.serial)) {
+                    await ref
+                        .read(rollingRecordProvider.notifier)
+                        .stopBuffering(widget.device.serial);
                   }
                   final started = await recNotifier.startRecording(
                     deviceSerial: widget.device.serial,
@@ -858,6 +905,9 @@ class _QuickRemoteBar extends StatelessWidget {
     required this.onScreenshot,
     required this.recordingRecord,
     required this.onToggleRecord,
+    required this.rollingRecordState,
+    required this.onToggleRollingBuffer,
+    required this.onSaveRollingBuffer,
     required this.copyScreenshotToClipboard,
     required this.onToggleCopyClipboard,
     required this.onOpenCaptureDir,
@@ -877,6 +927,9 @@ class _QuickRemoteBar extends StatelessWidget {
   final VoidCallback onScreenshot;
   final ScreenRecordingRecord? recordingRecord;
   final VoidCallback onToggleRecord;
+  final RollingRecordSessionState? rollingRecordState;
+  final VoidCallback onToggleRollingBuffer;
+  final VoidCallback onSaveRollingBuffer;
   final bool copyScreenshotToClipboard;
   final ValueChanged<bool> onToggleCopyClipboard;
   final VoidCallback onOpenCaptureDir;
@@ -981,6 +1034,8 @@ class _QuickRemoteBar extends StatelessWidget {
           const SizedBox(width: 4),
           _buildRecordButton(context, s, colorScheme),
           const SizedBox(width: 4),
+          _buildRollingRecordControls(context, s, colorScheme),
+          const SizedBox(width: 4),
           FilterChip(
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1051,6 +1106,85 @@ class _QuickRemoteBar extends StatelessWidget {
         color: enabled ? colorScheme.error : null,
       ),
       label: Text(s.actRecordStart, style: const TextStyle(fontSize: 12)),
+    );
+  }
+
+  Widget _buildRollingRecordControls(
+    BuildContext context,
+    AppStrings s,
+    ColorScheme colorScheme,
+  ) {
+    final rolling = rollingRecordState;
+    final isBuffering = rolling?.status == RollingRecordStatus.buffering;
+    final isSaving = rolling?.status == RollingRecordStatus.saving;
+    final isStopping = rolling?.status == RollingRecordStatus.stopping;
+
+    if (isBuffering || isSaving || isStopping) {
+      final secs = rolling?.bufferedSeconds ?? 0;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Tooltip(
+            message: s.isEn
+                ? 'Save the last ~30s rolling clip + synchronized logcat'
+                : '立即导出最近约 30s 的操作视频与同步 Logcat 日志',
+            child: FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
+              onPressed: (isSaving || isStopping) ? null : onSaveRollingBuffer,
+              icon: isSaving
+                  ? const SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      Icons.replay_30_rounded,
+                      size: 16,
+                      color: colorScheme.primary,
+                    ),
+              label: Text(
+                isSaving
+                    ? (s.isEn ? 'Saving 30s...' : '导出近 30s...')
+                    : (s.isEn ? 'Save 30s (${secs}s)' : '保存近 30s (${secs}s)'),
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ),
+          const SizedBox(width: 2),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+            tooltip: s.isEn
+                ? 'Stop 30s Time Machine rolling buffer'
+                : '关闭 30s 环形缓存录屏',
+            icon: const Icon(Icons.stop_circle_outlined, size: 16),
+            onPressed: (isSaving || isStopping) ? null : onToggleRollingBuffer,
+          ),
+        ],
+      );
+    }
+
+    return Tooltip(
+      message: s.isEn
+          ? 'Keep a low-overhead 30s rolling video buffer so you can retroactively save sporadic bugs'
+          : '开启低开销 30s 环形缓存录屏（分段循环仅留近 30 秒），遇到偶现 Bug 一键回溯导出视频与日志',
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        ),
+        onPressed: enabled ? onToggleRollingBuffer : null,
+        icon: const Icon(Icons.replay_30_rounded, size: 16),
+        label: Text(
+          s.isEn ? '30s Buffer' : '30s 回放缓存',
+          style: const TextStyle(fontSize: 12),
+        ),
+      ),
     );
   }
 }
