@@ -5,8 +5,8 @@
 class AppVersion {
   const AppVersion._();
 
-  static const String full = '1.0.2+6';
-  static const String name = '1.0.2';
-  static const int buildNumber = 6;
+  static const String full = '1.1.0+7';
+  static const String name = '1.1.0';
+  static const int buildNumber = 7;
   static const String display = 'v$name';
 }
