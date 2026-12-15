@@ -42,6 +42,11 @@
             <add-to-group group-id="MainToolbarRight" anchor="first"/>
 
             <action
+                id="com.fscrcpy.companion.TargetDeviceDropdownAction"
+                class="com.fscrcpy.companion.actions.TargetDeviceDropdownAction"
+                text="fScrcpy Target Device"
+                description="Select anchored Android device for fScrcpy (automatically visible when 2+ devices are online)"/>
+            <action
                 id="com.fscrcpy.companion.LaunchMirrorAction"
                 class="com.fscrcpy.companion.actions.LaunchMirrorAction"
                 text="Mirror in fScrcpy"
@@ -57,6 +62,17 @@
             <add-to-group group-id="ToolsMenu" anchor="last"/>
 
             <reference ref="com.fscrcpy.companion.LaunchMirrorAction"/>
+            <action
+                id="com.fscrcpy.companion.SwitchAndMirrorDeviceAction"
+                class="com.fscrcpy.companion.actions.SwitchAndMirrorDeviceAction"
+                text="Choose Device &amp; Mirror..."
+                description="Pick any connected Android device to focus or launch mirroring via fScrcpy"/>
+            <action
+                id="com.fscrcpy.companion.SelectDefaultDeviceAction"
+                class="com.fscrcpy.companion.actions.SelectDefaultDeviceAction"
+                text="Select Default Device..."
+                description="Pin a default Android device or switch back to Auto (follow Android Studio selected device)"/>
+            <separator/>
             <action
                 id="com.fscrcpy.companion.PushBuiltApkAction"
                 class="com.fscrcpy.companion.actions.PushBuiltApkAction"

@@ -1,6 +1,7 @@
 package com.fscrcpy.companion.listeners
 
 import com.fscrcpy.companion.bridge.FScrcpyBridgeService
+import com.fscrcpy.companion.bridge.TargetDeviceResolver
 import com.fscrcpy.companion.context.ProjectContextCollector
 import com.fscrcpy.companion.settings.FScrcpyCompanionSettings
 import com.intellij.execution.ExecutionListener
@@ -60,15 +61,23 @@ class RunAndBuildCompanionListener(private val project: Project) : ExecutionList
         if (!settings.autoFocusMirrorOnRun || !bridge.isConnected) return
 
         val runName = env.runProfile.name.lowercase()
+        val profileClass = env.runProfile.javaClass.name.lowercase()
         val isAndroidRun = (executorId.equals("Run", ignoreCase = true) ||
             executorId.equals("Debug", ignoreCase = true)) &&
             !runName.contains("test") &&
-            !runName.contains("gradle")
+            !runName.contains("gradle") &&
+            !runName.contains("windows") &&
+            !runName.contains("macos") &&
+            !runName.contains("linux") &&
+            !runName.contains("desktop") &&
+            (profileClass.contains("android") || profileClass.contains("flutter"))
 
         if (isAndroidRun) {
+            val params = linkedMapOf<String, Any?>("bringToFront" to true)
+            TargetDeviceResolver.resolvePreferredSerial(project)?.let { params["serial"] = it }
             bridge.sendCommandAsync(
                 method = "fscrcpy.launchMirror",
-                params = mapOf("bringToFront" to true),
+                params = params,
                 autoLaunchIfNeeded = false,
             )
         }

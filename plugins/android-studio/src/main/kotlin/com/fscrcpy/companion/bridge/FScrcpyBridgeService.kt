@@ -5,6 +5,7 @@ import com.fscrcpy.companion.ide.DebuggerAttachHelper
 import com.fscrcpy.companion.ide.PsiSourceNavigator
 import com.fscrcpy.companion.settings.FScrcpyCompanionSettings
 import com.google.gson.JsonObject
+import com.intellij.ide.ActivityTracker
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
@@ -12,6 +13,7 @@ import com.intellij.openapi.application.ApplicationInfo
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import java.io.File
+import java.net.ProxySelector
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.WebSocket
@@ -24,15 +26,29 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
+data class RemoteDeviceSummary(
+    val serial: String,
+    val displayName: String,
+    val transport: String,
+    val androidVersion: String?,
+    val ready: Boolean,
+    val mirroring: Boolean,
+    val selected: Boolean,
+)
+
 /**
  * Application-level singleton managing the persistent loopback WebSocket
  * connection to fScrcpy desktop (`ws://127.0.0.1:<port>/bridge`).
  */
 class FScrcpyBridgeService : Disposable {
 
+    // Loopback traffic must never traverse IDE or OS HTTP proxies (e.g. Clash/v2ray).
     private val httpClient: HttpClient = HttpClient.newBuilder()
+        .proxy(ProxySelector.of(null))
         .connectTimeout(Duration.ofSeconds(3))
         .build()
+
+    private val sendLock = Any()
 
     private val scheduler = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "fscrcpy-bridge-worker").apply { isDaemon = true }
@@ -57,10 +73,19 @@ class FScrcpyBridgeService : Disposable {
     @Volatile
     private var lastContextDigest: String = ""
 
+    @Volatile
+    private var cachedDevicesInternal: List<RemoteDeviceSummary> = emptyList()
+
     private var pollTask: ScheduledFuture<*>? = null
 
     val isConnected: Boolean
         get() = activeSocket != null
+
+    val cachedDevices: List<RemoteDeviceSummary>
+        get() = cachedDevicesInternal
+
+    val cachedOnlineDevices: List<RemoteDeviceSummary>
+        get() = cachedDevicesInternal.filter { it.ready }
 
     val connectedPort: Int?
         get() = if (isConnected) activeDiscovery?.port else null
@@ -90,8 +115,62 @@ class FScrcpyBridgeService : Disposable {
     }
 
     /**
+     * Fetches the list of devices tracked by fScrcpy (auto-launching fScrcpy
+     * desktop if closed and waiting briefly for cold-boot ADB discovery).
+     */
+    fun fetchDevicesAsync(
+        autoLaunchIfNeeded: Boolean = true,
+    ): CompletableFuture<List<RemoteDeviceSummary>> {
+        return sendCommandAsync(
+            method = "fscrcpy.getDevices",
+            params = mapOf("waitIfInitializing" to true),
+            autoLaunchIfNeeded = autoLaunchIfNeeded,
+        ).thenApply { res ->
+            val parsed = parseDevicesFromResult(res)
+            updateCachedDevices(parsed)
+            parsed
+        }
+    }
+
+    private fun parseDevicesFromResult(res: JsonObject): List<RemoteDeviceSummary> {
+        val arr = if (res.has("devices") && res.get("devices").isJsonArray) {
+            res.getAsJsonArray("devices")
+        } else {
+            return emptyList()
+        }
+        return arr.mapNotNull { el ->
+            if (!el.isJsonObject) return@mapNotNull null
+            val obj = el.asJsonObject
+            val serial = obj.str("serial") ?: return@mapNotNull null
+            RemoteDeviceSummary(
+                serial = serial,
+                displayName = obj.str("displayName") ?: serial,
+                transport = obj.str("transport") ?: "",
+                androidVersion = obj.str("androidVersion"),
+                ready = obj.has("ready") && !obj.get("ready").isJsonNull && obj.get("ready").asBoolean,
+                mirroring = obj.has("mirroring") && !obj.get("mirroring").isJsonNull && obj.get("mirroring").asBoolean,
+                selected = obj.has("selected") && !obj.get("selected").isJsonNull && obj.get("selected").asBoolean,
+            )
+        }
+    }
+
+    private fun updateCachedDevices(next: List<RemoteDeviceSummary>) {
+        if (next != cachedDevicesInternal) {
+            cachedDevicesInternal = next
+            notifyToolbarActionsChanged()
+        }
+    }
+
+    fun notifyToolbarActionsChanged() {
+        try {
+            ActivityTracker.getInstance().inc()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
      * Sends an RPC command to fScrcpy desktop. If fScrcpy is closed and auto-launch
-     * is enabled, starts fScrcpy automatically and waits up to 8s for handshake.
+     * is enabled, starts fScrcpy automatically and waits up to 12s for handshake.
      */
     fun sendCommandAsync(
         method: String,
@@ -108,7 +187,7 @@ class FScrcpyBridgeService : Disposable {
                     FScrcpyCompanionSettings.getInstance().state.autoLaunchFScrcpyIfClosed
                 ) {
                     if (tryLaunchFScrcpyDesktop()) {
-                        val deadline = System.currentTimeMillis() + 8000L
+                        val deadline = System.currentTimeMillis() + 12_000L
                         while (activeSocket == null && System.currentTimeMillis() < deadline && !disposed) {
                             Thread.sleep(300)
                             tryConnectOnce()
@@ -128,15 +207,21 @@ class FScrcpyBridgeService : Disposable {
                 val waiter = CompletableFuture<JsonObject>()
                 pendingResponses[reqId] = waiter
                 val payload = BridgeProtocol.buildRequest(reqId, method, params)
-                ws.sendText(payload, true)
+                sendTextLocked(ws, payload)
 
-                val response = waiter.get(15, TimeUnit.SECONDS)
+                val response = waiter.get(20, TimeUnit.SECONDS)
                 out.complete(response)
             } catch (t: Throwable) {
                 out.completeExceptionally(t)
             }
         }
         return out
+    }
+
+    private fun sendTextLocked(ws: WebSocket, text: String) {
+        synchronized(sendLock) {
+            ws.sendText(text, true).get(3, TimeUnit.SECONDS)
+        }
     }
 
     private fun tickConnectionAndContext() {
@@ -192,7 +277,7 @@ class FScrcpyBridgeService : Disposable {
     private fun sendHello(ws: WebSocket) {
         val params = buildIdeContextParams()
         val reqId = "hello_${rpcSeq.incrementAndGet()}"
-        ws.sendText(BridgeProtocol.buildRequest(reqId, "ide.hello", params), true)
+        sendTextLocked(ws, BridgeProtocol.buildRequest(reqId, "ide.hello", params))
     }
 
     private fun sendContextUpdate(force: Boolean) {
@@ -201,7 +286,7 @@ class FScrcpyBridgeService : Disposable {
         val digest = BridgeProtocol.gson.toJson(params)
         if (!force && digest == lastContextDigest) return
         lastContextDigest = digest
-        ws.sendText(BridgeProtocol.buildNotification("ide.contextChanged", params), true)
+        sendTextLocked(ws, BridgeProtocol.buildNotification("ide.contextChanged", params))
     }
 
     private fun buildIdeContextParams(): Map<String, Any?> {
@@ -221,6 +306,7 @@ class FScrcpyBridgeService : Disposable {
                     "activeVariant" to p.activeVariant,
                     "gitBranch" to p.gitBranch,
                     "gitCommit" to p.gitCommit,
+                    "selectedDeviceSerial" to p.selectedDeviceSerial,
                     "focused" to p.focused,
                 )
             },
@@ -329,17 +415,22 @@ class FScrcpyBridgeService : Disposable {
                     buildIdeContextParams()
                 }
 
+                "fscrcpy.devicesChanged" -> {
+                    updateCachedDevices(parseDevicesFromResult(params))
+                    linkedMapOf("ok" to true)
+                }
+
                 else -> throw UnsupportedOperationException("Unknown IDE bridge method: $method")
             }
 
             if (id != null) {
-                ws.sendText(BridgeProtocol.buildSuccessResponse(id, resultMap), true)
+                sendTextLocked(ws, BridgeProtocol.buildSuccessResponse(id, resultMap))
             }
         } catch (t: Throwable) {
             if (id != null) {
-                ws.sendText(
+                sendTextLocked(
+                    ws,
                     BridgeProtocol.buildErrorResponse(id, t.message ?: t.toString()),
-                    true,
                 )
             }
         }
@@ -354,6 +445,7 @@ class FScrcpyBridgeService : Disposable {
         val ws = activeSocket
         activeSocket = null
         activeDiscovery = null
+        updateCachedDevices(emptyList())
         if (ws != null) {
             try {
                 ws.sendClose(WebSocket.NORMAL_CLOSURE, "closing")

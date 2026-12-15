@@ -22,6 +22,9 @@ class FScrcpyCompanionSettings : PersistentStateComponent<FScrcpyCompanionSettin
 
     data class State(
         var fscrcpyExecutablePath: String = "",
+        var defaultDeviceSerial: String = "",
+        var defaultDeviceName: String = "",
+        var followStudioSelectedDevice: Boolean = true,
         var autoFocusMirrorOnRun: Boolean = true,
         var notifyBuiltApkPush: Boolean = true,
         var autoLaunchFScrcpyIfClosed: Boolean = true,
@@ -44,6 +47,8 @@ class FScrcpyCompanionSettings : PersistentStateComponent<FScrcpyCompanionSettin
 
 class FScrcpyCompanionConfigurable : Configurable {
     private var exeField: JTextField? = null
+    private var defaultDeviceField: JTextField? = null
+    private var followStudioDeviceCheck: JCheckBox? = null
     private var autoFocusCheck: JCheckBox? = null
     private var notifyApkCheck: JCheckBox? = null
     private var autoLaunchCheck: JCheckBox? = null
@@ -70,6 +75,19 @@ class FScrcpyCompanionConfigurable : Configurable {
         panel.add(exeField!!, gbc)
 
         gbc.gridy++
+        panel.add(
+            JLabel("Pinned Default Device Serial (optional; leave blank for Auto / Tools -> fScrcpy Companion -> Select Default Device):"),
+            gbc,
+        )
+        gbc.gridy++
+        defaultDeviceField = JTextField(40)
+        panel.add(defaultDeviceField!!, gbc)
+
+        gbc.gridy++
+        followStudioDeviceCheck = JCheckBox("Follow Android Studio toolbar selected target device automatically when no default device is pinned")
+        panel.add(followStudioDeviceCheck!!, gbc)
+
+        gbc.gridy++
         autoFocusCheck = JCheckBox("Auto-launch / focus fScrcpy mirroring when Running or Debugging in Android Studio")
         panel.add(autoFocusCheck!!, gbc)
 
@@ -92,6 +110,8 @@ class FScrcpyCompanionConfigurable : Configurable {
     override fun isModified(): Boolean {
         val s = FScrcpyCompanionSettings.getInstance().state
         return (exeField?.text?.trim() ?: "") != s.fscrcpyExecutablePath ||
+            (defaultDeviceField?.text?.trim() ?: "") != s.defaultDeviceSerial ||
+            (followStudioDeviceCheck?.isSelected ?: true) != s.followStudioSelectedDevice ||
             (autoFocusCheck?.isSelected ?: true) != s.autoFocusMirrorOnRun ||
             (notifyApkCheck?.isSelected ?: true) != s.notifyBuiltApkPush ||
             (autoLaunchCheck?.isSelected ?: true) != s.autoLaunchFScrcpyIfClosed
@@ -100,6 +120,14 @@ class FScrcpyCompanionConfigurable : Configurable {
     override fun apply() {
         val s = FScrcpyCompanionSettings.getInstance().state
         s.fscrcpyExecutablePath = exeField?.text?.trim() ?: ""
+        val nextSerial = defaultDeviceField?.text?.trim() ?: ""
+        if (nextSerial != s.defaultDeviceSerial) {
+            s.defaultDeviceSerial = nextSerial
+            if (nextSerial.isEmpty()) {
+                s.defaultDeviceName = ""
+            }
+        }
+        s.followStudioSelectedDevice = followStudioDeviceCheck?.isSelected ?: true
         s.autoFocusMirrorOnRun = autoFocusCheck?.isSelected ?: true
         s.notifyBuiltApkPush = notifyApkCheck?.isSelected ?: true
         s.autoLaunchFScrcpyIfClosed = autoLaunchCheck?.isSelected ?: true
@@ -108,6 +136,8 @@ class FScrcpyCompanionConfigurable : Configurable {
     override fun reset() {
         val s = FScrcpyCompanionSettings.getInstance().state
         exeField?.text = s.fscrcpyExecutablePath
+        defaultDeviceField?.text = s.defaultDeviceSerial
+        followStudioDeviceCheck?.isSelected = s.followStudioSelectedDevice
         autoFocusCheck?.isSelected = s.autoFocusMirrorOnRun
         notifyApkCheck?.isSelected = s.notifyBuiltApkPush
         autoLaunchCheck?.isSelected = s.autoLaunchFScrcpyIfClosed
@@ -115,6 +145,8 @@ class FScrcpyCompanionConfigurable : Configurable {
 
     override fun disposeUIResources() {
         exeField = null
+        defaultDeviceField = null
+        followStudioDeviceCheck = null
         autoFocusCheck = null
         notifyApkCheck = null
         autoLaunchCheck = null

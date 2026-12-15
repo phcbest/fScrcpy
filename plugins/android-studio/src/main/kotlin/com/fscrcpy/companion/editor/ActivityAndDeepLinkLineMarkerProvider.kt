@@ -2,6 +2,7 @@ package com.fscrcpy.companion.editor
 
 import com.fscrcpy.companion.bridge.BridgeProtocol
 import com.fscrcpy.companion.bridge.FScrcpyBridgeService
+import com.fscrcpy.companion.bridge.TargetDeviceResolver
 import com.fscrcpy.companion.context.ProjectContextCollector
 import com.intellij.codeInsight.daemon.LineMarkerInfo
 import com.intellij.codeInsight.daemon.LineMarkerProvider
@@ -153,15 +154,14 @@ class ActivityAndDeepLinkLineMarkerProvider : LineMarkerProvider {
                 null
             } ?: activityFqcn.substringBeforeLast('.')
 
+            val params = linkedMapOf<String, Any?>(
+                "packageName" to pkg,
+                "activityName" to activityFqcn,
+                "bringMirrorToFront" to true,
+            )
+            TargetDeviceResolver.resolvePreferredSerial(project)?.let { params["serial"] = it }
             FScrcpyBridgeService.getInstance()
-                .sendCommandAsync(
-                    "fscrcpy.launchActivity",
-                    mapOf(
-                        "packageName" to pkg,
-                        "activityName" to activityFqcn,
-                        "bringMirrorToFront" to true,
-                    ),
-                )
+                .sendCommandAsync("fscrcpy.launchActivity", params)
                 .whenComplete { _, err ->
                     if (err != null) {
                         FScrcpyBridgeService.notify(
@@ -195,11 +195,13 @@ class ActivityAndDeepLinkLineMarkerProvider : LineMarkerProvider {
             }
             if (finalUri.isBlank()) return
 
+            val params = linkedMapOf<String, Any?>(
+                "uri" to finalUri,
+                "bringMirrorToFront" to true,
+            )
+            TargetDeviceResolver.resolvePreferredSerial(project)?.let { params["serial"] = it }
             FScrcpyBridgeService.getInstance()
-                .sendCommandAsync(
-                    "fscrcpy.openDeepLink",
-                    mapOf("uri" to finalUri, "bringMirrorToFront" to true),
-                )
+                .sendCommandAsync("fscrcpy.openDeepLink", params)
                 .whenComplete { _, err ->
                     if (err != null) {
                         FScrcpyBridgeService.notify(

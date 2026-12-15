@@ -32,6 +32,7 @@ object ProjectContextCollector {
                 val (branch, commit) = BridgeProtocol.readGitHeadInfo(rootDir)
                 val appIds = discoverApplicationIds(rootDir)
                 val variant = detectActiveBuildVariant(project)
+                val selectedSerial = detectSelectedDeviceSerial(project)
                 IdeProjectPayload(
                     projectId = basePath,
                     name = project.name,
@@ -40,6 +41,7 @@ object ProjectContextCollector {
                     activeVariant = variant,
                     gitBranch = branch,
                     gitCommit = commit,
+                    selectedDeviceSerial = selectedSerial,
                     focused = isFocused,
                 )
             }
@@ -156,6 +158,79 @@ object ProjectContextCollector {
 
         scanDir(root, 0)
         return apks.sortedByDescending { it.lastModified() }.take(maxCount)
+    }
+
+    /**
+     * Reads the ADB serial of the currently selected target Android device in
+     * Android Studio's toolbar dropdown (supporting AS 2025/2026 `DevicesSelectedService`,
+     * AS 2024.x `DeviceAndSnapshotComboBoxAction`, and Flutter `DeviceService`).
+     */
+    fun detectSelectedDeviceSerial(project: Project?): String? {
+        if (project == null || project.isDisposed) return null
+
+        // 1. Android Studio 2025 / 2026+: DevicesSelectedService.getInstance(project).getSelectedTargets()
+        try {
+            val svcCls = Class.forName(
+                "com.android.tools.idea.run.deployment.selector.DevicesSelectedService",
+            )
+            val svc = svcCls.getMethod("getInstance", Project::class.java).invoke(null, project)
+            val targets = svc?.javaClass?.getMethod("getSelectedTargets")?.invoke(svc) as? List<*>
+            if (targets != null) {
+                for (target in targets) {
+                    if (target == null) continue
+                    val dev = target.javaClass.methods.firstOrNull { it.name == "getDevice" }?.invoke(target)
+                        ?: continue
+                    val ddmlib = dev.javaClass.methods.firstOrNull { it.name == "getDdmlibDevice" }?.invoke(dev)
+                    val serial = ddmlib?.javaClass?.methods
+                        ?.firstOrNull { it.name == "getSerialNumber" }
+                        ?.invoke(ddmlib) as? String
+                    if (!serial.isNullOrBlank()) return serial.trim()
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
+        // 2. Android Studio 2024.x legacy selector fallback
+        try {
+            val actionCls = Class.forName(
+                "com.android.tools.idea.run.deployment.DeviceAndSnapshotComboBoxAction",
+            )
+            val inst = actionCls.getMethod("getInstance").invoke(null)
+            val devices = inst?.javaClass?.methods
+                ?.firstOrNull { it.name == "getSelectedDevices" && it.parameterCount == 1 }
+                ?.invoke(inst, project) as? List<*>
+            if (devices != null) {
+                for (dev in devices) {
+                    if (dev == null) continue
+                    val ddmlib = dev.javaClass.methods.firstOrNull { it.name == "getDdmlibDevice" }?.invoke(dev)
+                    val serial = ddmlib?.javaClass?.methods
+                        ?.firstOrNull { it.name == "getSerialNumber" }
+                        ?.invoke(ddmlib) as? String
+                    if (!serial.isNullOrBlank()) return serial.trim()
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
+        // 3. Flutter plugin toolbar selected Android device fallback (ignore desktop/web targets)
+        try {
+            val flutterSvcCls = Class.forName("io.flutter.run.daemon.DeviceService")
+            val svc = flutterSvcCls.getMethod("getInstance", Project::class.java).invoke(null, project)
+            val dev = svc?.javaClass?.methods
+                ?.firstOrNull { it.name == "getSelectedDevice" && it.parameterCount == 0 }
+                ?.invoke(svc)
+            val id = dev?.javaClass?.methods
+                ?.firstOrNull { it.name == "deviceId" && it.parameterCount == 0 }
+                ?.invoke(dev) as? String
+            val cleaned = id?.trim()
+            val nonAndroidIds = setOf("windows", "macos", "linux", "chrome", "edge", "web-server")
+            if (!cleaned.isNullOrBlank() && cleaned.lowercase() !in nonAndroidIds) {
+                return cleaned
+            }
+        } catch (_: Throwable) {
+        }
+
+        return null
     }
 
     private fun detectActiveBuildVariant(project: Project): String? {
