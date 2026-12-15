@@ -14,6 +14,8 @@ __POINTER__
 1
 __TOUCHES__
 0
+__RTL__
+1
 __ANIM__
 0.5
 __NIGHT__
@@ -28,6 +30,7 @@ __TOP__
       expect(state.gpuOverdraw, isTrue);
       expect(state.pointerLocation, isTrue);
       expect(state.showTouches, isFalse);
+      expect(state.forceRtl, isTrue);
       expect(state.animationScale, 0.5);
       expect(state.nightMode, 'yes');
       expect(state.hasHttpProxy, isTrue);
@@ -58,6 +61,7 @@ __TOP__
       expect(state.layoutBounds, isFalse);
       expect(state.gpuOverdraw, isFalse);
       expect(state.showTouches, isTrue);
+      expect(state.forceRtl, isFalse);
       expect(state.nightMode, 'auto');
       expect(state.hasHttpProxy, isFalse);
       expect(state.httpProxy, isNull);

@@ -65,6 +65,38 @@ package:/system/app/Settings.apk=com.android.settings
         'android.permission.CAMERA',
         'android.permission.POST_NOTIFICATIONS',
       ]);
+      expect(details.runtimePermissions, hasLength(3));
+      final byName = {
+        for (final p in details.runtimePermissions) p.name: p,
+      };
+      expect(byName['android.permission.CAMERA']?.granted, isTrue);
+      expect(byName['android.permission.RECORD_AUDIO']?.granted, isFalse);
+      expect(byName['android.permission.POST_NOTIFICATIONS']?.granted, isTrue);
+      expect(byName['android.permission.CAMERA']?.shortName, 'CAMERA');
+    });
+
+    test('detects SYSTEM_FIXED runtime permissions and ignores non-runtime sections',
+        () {
+      const sample = '''
+  Package [com.example.sys] (999):
+    install permissions:
+      android.permission.INTERNET: granted=true
+    runtime permissions:
+      android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ SYSTEM_FIXED ]
+      android.permission.CAMERA: granted=false, flags=[ USER_SET ]
+    other section:
+      android.permission.BLUETOOTH: granted=true
+''';
+      final details = DeviceAppsService.parsePackageDetails(
+        'com.example.sys',
+        sample,
+      );
+      expect(details.runtimePermissions, hasLength(2));
+      expect(details.runtimePermissions[0].name, 'android.permission.ACCESS_FINE_LOCATION');
+      expect(details.runtimePermissions[0].isSystemFixed, isTrue);
+      expect(details.runtimePermissions[1].name, 'android.permission.CAMERA');
+      expect(details.runtimePermissions[1].granted, isFalse);
+      expect(details.runtimePermissions[1].isSystemFixed, isFalse);
     });
   });
 }

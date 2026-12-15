@@ -651,6 +651,17 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
             ? null
             : (internal) =>
                 _openAppDirectory(app.packageName, internal: internal),
+        onSetRuntimePermission: (perm, granted) => ref
+            .read(deviceAppsServiceProvider)
+            .setRuntimePermission(
+              widget.device.serial,
+              packageName: app.packageName,
+              permission: perm,
+              granted: granted,
+            ),
+        onDetailsUpdated: (updated) {
+          _detailsCache[cacheKey] = updated;
+        },
         loadDetails: () async {
           final loaded = await ref
               .read(deviceAppsServiceProvider)
@@ -1900,6 +1911,8 @@ class _AppDetailsDialog extends StatefulWidget {
     required this.preferEnglish,
     required this.initialDetails,
     required this.loadDetails,
+    required this.onSetRuntimePermission,
+    this.onDetailsUpdated,
     this.onOpenDirectory,
   });
 
@@ -1909,6 +1922,9 @@ class _AppDetailsDialog extends StatefulWidget {
   final bool preferEnglish;
   final AppPackageDetails? initialDetails;
   final Future<AppPackageDetails> Function() loadDetails;
+  final Future<void> Function(String permission, bool granted)
+      onSetRuntimePermission;
+  final ValueChanged<AppPackageDetails>? onDetailsUpdated;
   final ValueChanged<bool>? onOpenDirectory;
 
   @override
@@ -1918,6 +1934,9 @@ class _AppDetailsDialog extends StatefulWidget {
 class _AppDetailsDialogState extends State<_AppDetailsDialog> {
   AppPackageDetails? _details;
   String? _error;
+  String? _permError;
+  final Set<String> _busyPermissions = <String>{};
+  bool _batchUpdatingPerms = false;
 
   @override
   void initState() {
@@ -1937,6 +1956,96 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
       if (!mounted) return;
       setState(() => _error = e.toString());
     }
+  }
+
+  Future<void> _togglePermission(
+    AppRuntimePermission perm,
+    bool nextGranted,
+  ) async {
+    final current = _details;
+    if (current == null || _busyPermissions.contains(perm.name)) return;
+    setState(() {
+      _busyPermissions.add(perm.name);
+      _permError = null;
+    });
+    try {
+      await widget.onSetRuntimePermission(perm.name, nextGranted);
+      if (!mounted) return;
+      final updatedRuntime = current.runtimePermissions
+          .map((p) => p.name == perm.name ? p.copyWith(granted: nextGranted) : p)
+          .toList(growable: false);
+      final nextGrantedSet = <String>{...current.grantedPermissions};
+      if (nextGranted) {
+        nextGrantedSet.add(perm.name);
+      } else {
+        nextGrantedSet.remove(perm.name);
+      }
+      final updated = current.copyWith(
+        runtimePermissions: List<AppRuntimePermission>.unmodifiable(updatedRuntime),
+        grantedPermissions: List<String>.unmodifiable(nextGrantedSet),
+      );
+      setState(() => _details = updated);
+      widget.onDetailsUpdated?.call(updated);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _permError = '${perm.shortName}: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _busyPermissions.remove(perm.name));
+      }
+    }
+  }
+
+  Future<void> _setAllRuntimePermissions(bool granted) async {
+    final current = _details;
+    if (current == null || _batchUpdatingPerms) return;
+    final targets = current.runtimePermissions
+        .where((p) => !p.isSystemFixed && p.granted != granted)
+        .toList();
+    if (targets.isEmpty) return;
+
+    setState(() {
+      _batchUpdatingPerms = true;
+      _permError = null;
+    });
+    final updatedMap = <String, bool>{
+      for (final p in current.runtimePermissions) p.name: p.granted,
+    };
+    final failures = <String>[];
+    for (final perm in targets) {
+      try {
+        await widget.onSetRuntimePermission(perm.name, granted);
+        updatedMap[perm.name] = granted;
+      } catch (_) {
+        failures.add(perm.shortName);
+      }
+    }
+    if (!mounted) return;
+    final nextRuntime = current.runtimePermissions
+        .map((p) => p.copyWith(granted: updatedMap[p.name] ?? p.granted))
+        .toList(growable: false);
+    final nextGrantedSet = <String>{...current.grantedPermissions};
+    for (final entry in updatedMap.entries) {
+      if (entry.value) {
+        nextGrantedSet.add(entry.key);
+      } else {
+        nextGrantedSet.remove(entry.key);
+      }
+    }
+    final updated = current.copyWith(
+      runtimePermissions: List<AppRuntimePermission>.unmodifiable(nextRuntime),
+      grantedPermissions: List<String>.unmodifiable(nextGrantedSet),
+    );
+    setState(() {
+      _details = updated;
+      _batchUpdatingPerms = false;
+      if (failures.isNotEmpty) {
+        _permError = AppStrings.of(context).isEn
+            ? 'Skipped system-protected permissions: ${failures.join(", ")}'
+            : '部分系统受限权限无法修改：${failures.join("、")}';
+      }
+    });
+    widget.onDetailsUpdated?.call(updated);
   }
 
   @override
@@ -2013,12 +2122,123 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
                       _DetailRow('APK Path', details.apkPath ?? '-'),
                       _DetailRow('Installed', details.firstInstallTime ?? '-'),
                       _DetailRow('Updated', details.lastUpdateTime ?? '-'),
+                      if (details.runtimePermissions.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                s.isEn
+                                    ? 'Runtime Permissions (${details.runtimePermissions.where((p) => p.granted).length}/${details.runtimePermissions.length})'
+                                    : '运行时权限一键开关（已授 ${details.runtimePermissions.where((p) => p.granted).length}/${details.runtimePermissions.length}）',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                textStyle: const TextStyle(fontSize: 11.5),
+                              ),
+                              onPressed: _batchUpdatingPerms
+                                  ? null
+                                  : () => _setAllRuntimePermissions(true),
+                              child: Text(s.isEn ? 'Grant All' : '全部授予'),
+                            ),
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                textStyle: const TextStyle(fontSize: 11.5),
+                              ),
+                              onPressed: _batchUpdatingPerms
+                                  ? null
+                                  : () => _setAllRuntimePermissions(false),
+                              child: Text(s.isEn ? 'Revoke All' : '全部撤销'),
+                            ),
+                          ],
+                        ),
+                        if (_permError != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            _permError!,
+                            style: TextStyle(fontSize: 11, color: cs.error),
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        Material(
+                          color: cs.surfaceContainerLowest,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            side: BorderSide(
+                              color: cs.outlineVariant.withValues(alpha: 0.7),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 200),
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              itemCount: details.runtimePermissions.length,
+                              separatorBuilder: (_, _) => Divider(
+                                height: 1,
+                                color: cs.outlineVariant.withValues(alpha: 0.4),
+                              ),
+                              itemBuilder: (context, index) {
+                                final perm = details.runtimePermissions[index];
+                                final busy = _busyPermissions.contains(perm.name) ||
+                                    _batchUpdatingPerms;
+                                return SwitchListTile(
+                                  dense: true,
+                                  visualDensity: VisualDensity.compact,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 0,
+                                  ),
+                                  value: perm.granted,
+                                  title: Text(
+                                    perm.shortName,
+                                    style: AppTypography.mono(
+                                      context,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    perm.isSystemFixed
+                                        ? '${perm.name} (${s.isEn ? "System Fixed" : "系统锁定"})'
+                                        : perm.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  onChanged: (busy || perm.isSystemFixed)
+                                      ? null
+                                      : (v) => _togglePermission(perm, v),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
                       if (details.grantedPermissions.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Text(
                           s.isEn
-                              ? 'Granted Permissions (${details.grantedPermissions.length})'
-                              : '已授予权限（${details.grantedPermissions.length}）',
+                              ? 'All Granted Permissions (${details.grantedPermissions.length})'
+                              : '全部已授予权限（${details.grantedPermissions.length}）',
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -2027,7 +2247,7 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
                         const SizedBox(height: 6),
                         Container(
                           width: double.infinity,
-                          constraints: const BoxConstraints(maxHeight: 160),
+                          constraints: const BoxConstraints(maxHeight: 120),
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
                             color: cs.surfaceContainerLowest,

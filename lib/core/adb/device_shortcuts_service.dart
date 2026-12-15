@@ -145,6 +145,7 @@ class DeviceDeveloperState {
     this.gpuOverdraw = false,
     this.pointerLocation = false,
     this.showTouches = false,
+    this.forceRtl = false,
     this.animationScale = 1.0,
     this.nightMode = 'auto',
     this.httpProxy,
@@ -156,6 +157,7 @@ class DeviceDeveloperState {
   final bool gpuOverdraw;
   final bool pointerLocation;
   final bool showTouches;
+  final bool forceRtl;
   final double animationScale;
   final String nightMode; // 'yes' | 'no' | 'auto'
   final String? httpProxy;
@@ -173,6 +175,7 @@ class DeviceDeveloperState {
     bool? gpuOverdraw,
     bool? pointerLocation,
     bool? showTouches,
+    bool? forceRtl,
     double? animationScale,
     String? nightMode,
     String? httpProxy,
@@ -185,6 +188,7 @@ class DeviceDeveloperState {
       gpuOverdraw: gpuOverdraw ?? this.gpuOverdraw,
       pointerLocation: pointerLocation ?? this.pointerLocation,
       showTouches: showTouches ?? this.showTouches,
+      forceRtl: forceRtl ?? this.forceRtl,
       animationScale: animationScale ?? this.animationScale,
       nightMode: nightMode ?? this.nightMode,
       httpProxy: clearHttpProxy ? null : (httpProxy ?? this.httpProxy),
@@ -238,6 +242,7 @@ class DeviceShortcutsService {
         'echo "__OVERDRAW__"; getprop debug.hwui.overdraw; '
         'echo "__POINTER__"; settings get system pointer_location; '
         'echo "__TOUCHES__"; settings get system show_touches; '
+        'echo "__RTL__"; settings get global debug.force_rtl; '
         'echo "__ANIM__"; settings get global window_animation_scale; '
         'echo "__NIGHT__"; cmd uimode night; '
         'echo "__PROXY__"; settings get global http_proxy; '
@@ -278,6 +283,8 @@ class DeviceShortcutsService {
         overdrawRaw != '0';
     final pointer = val('__POINTER__') == '1';
     final touches = val('__TOUCHES__') == '1';
+    final rtlRaw = val('__RTL__').toLowerCase();
+    final forceRtl = rtlRaw == '1' || rtlRaw == 'true';
     final animParsed = double.tryParse(val('__ANIM__'));
     final anim =
         (animParsed != null && animParsed >= 0 && animParsed <= 10)
@@ -313,6 +320,7 @@ class DeviceShortcutsService {
       gpuOverdraw: overdraw,
       pointerLocation: pointer,
       showTouches: touches,
+      forceRtl: forceRtl,
       animationScale: anim,
       nightMode: nightMode,
       httpProxy: proxy,
@@ -348,6 +356,46 @@ class DeviceShortcutsService {
     await _adbClient.shell(
       serial,
       'settings put system show_touches ${enabled ? 1 : 0}',
+    );
+  }
+
+  /// Toggles Android Developer Option "Force RTL layout direction" with live
+  /// foreground configuration refresh (verified on Android 13/14+ via
+  /// `debug.force_rtl` + zero-residue `cmd locale set-app-locales` pulse).
+  Future<void> setForceRtl(
+    String serial,
+    bool enabled, {
+    String? foregroundPackage,
+  }) async {
+    final intVal = enabled ? 1 : 0;
+    final boolVal = enabled ? 'true' : 'false';
+    final explicitPkg = foregroundPackage?.trim();
+    final pkgSnippet = (explicitPkg != null && explicitPkg.isNotEmpty)
+        ? 'PKG=${shellSingleQuote(explicitPkg)}'
+        : r'''PKG=$(dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity=|mResumedActivity:" | head -n 1 | sed -n 's/.* \([a-zA-Z0-9_.]*\)\/.*/\1/p')''';
+
+    final cmd = 'settings put global debug.force_rtl $intVal; '
+        'setprop debug.force_rtl $boolVal; '
+        'service call activity 1599295570 >/dev/null 2>&1; '
+        '$pkgSnippet; '
+        r'''if [ -n "$PKG" ]; then '''
+        r'''LOC=$(getprop persist.sys.locale); [ -z "$LOC" ] && LOC=en-US; '''
+        r'''PREV=$(cmd locale get-app-locales "$PKG" 2>/dev/null | sed -n 's/.*\[\(.*\)\].*/\1/p'); '''
+        r'''if [ -z "$PREV" ]; then '''
+        r'''cmd locale set-app-locales "$PKG" --locales "$LOC" >/dev/null 2>&1; '''
+        r'''sleep 0.25; '''
+        r'''cmd locale set-app-locales "$PKG" --locales "" >/dev/null 2>&1; '''
+        r'''else '''
+        r'''ALT=en-US; [ "$PREV" = "en-US" ] && ALT=zh-CN; '''
+        r'''cmd locale set-app-locales "$PKG" --locales "$ALT" >/dev/null 2>&1; '''
+        r'''sleep 0.25; '''
+        r'''cmd locale set-app-locales "$PKG" --locales "$PREV" >/dev/null 2>&1; '''
+        r'''fi; fi''';
+
+    await _adbClient.shell(
+      serial,
+      cmd,
+      timeout: const Duration(seconds: 8),
     );
   }
 

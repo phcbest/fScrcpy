@@ -646,6 +646,24 @@ class _DeviceShortcutsTabState extends ConsumerState<DeviceShortcutsTab>
                         optimistic: _devState.copyWith(showTouches: v),
                       ),
                     ),
+                    FilterChip(
+                      avatar: const Icon(
+                        Icons.format_textdirection_r_to_l_rounded,
+                        size: 15,
+                      ),
+                      label: Text(s.isEn ? 'Force RTL Layout' : 'RTL 镜像布局'),
+                      selected: _devState.forceRtl,
+                      onSelected: (v) => _runToggle(
+                        () => ref
+                            .read(deviceShortcutsServiceProvider)
+                            .setForceRtl(
+                              widget.device.serial,
+                              v,
+                              foregroundPackage: _devState.foregroundPackage,
+                            ),
+                        optimistic: _devState.copyWith(forceRtl: v),
+                      ),
+                    ),
                     ActionChip(
                       avatar: const Icon(
                         Icons.restart_alt_rounded,
@@ -975,7 +993,7 @@ class _DeviceShortcutsTabState extends ConsumerState<DeviceShortcutsTab>
           ),
           const SizedBox(height: 14),
 
-          // Card 4: Custom ADB Shell & Saved Snippets
+          // Card 5: Custom ADB Shell & Saved Snippets
           _ShortcutCard(
             icon: Icons.terminal_rounded,
             title: s.isEn ? 'ADB Shell & Custom Snippets' : '自定义 ADB 命令与片段库',

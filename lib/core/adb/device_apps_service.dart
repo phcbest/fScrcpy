@@ -49,6 +49,33 @@ class InstalledAppInfo {
   final bool isSystem;
 }
 
+/// Runtime permission entry parsed from `dumpsys package <pkg>` that can be
+/// toggled live via `pm grant` / `pm revoke`.
+class AppRuntimePermission {
+  const AppRuntimePermission({
+    required this.name,
+    required this.granted,
+    this.isSystemFixed = false,
+  });
+
+  final String name;
+  final bool granted;
+  final bool isSystemFixed;
+
+  String get shortName {
+    final idx = name.lastIndexOf('.');
+    return idx >= 0 && idx < name.length - 1 ? name.substring(idx + 1) : name;
+  }
+
+  AppRuntimePermission copyWith({bool? granted, bool? isSystemFixed}) {
+    return AppRuntimePermission(
+      name: name,
+      granted: granted ?? this.granted,
+      isSystemFixed: isSystemFixed ?? this.isSystemFixed,
+    );
+  }
+}
+
 /// Detailed metadata parsed from `dumpsys package <pkg>`.
 class AppPackageDetails {
   const AppPackageDetails({
@@ -62,6 +89,7 @@ class AppPackageDetails {
     this.firstInstallTime,
     this.lastUpdateTime,
     this.grantedPermissions = const <String>[],
+    this.runtimePermissions = const <AppRuntimePermission>[],
   });
 
   final String packageName;
@@ -74,6 +102,26 @@ class AppPackageDetails {
   final String? firstInstallTime;
   final String? lastUpdateTime;
   final List<String> grantedPermissions;
+  final List<AppRuntimePermission> runtimePermissions;
+
+  AppPackageDetails copyWith({
+    List<String>? grantedPermissions,
+    List<AppRuntimePermission>? runtimePermissions,
+  }) {
+    return AppPackageDetails(
+      packageName: packageName,
+      apkPath: apkPath,
+      versionName: versionName,
+      versionCode: versionCode,
+      minSdk: minSdk,
+      targetSdk: targetSdk,
+      uid: uid,
+      firstInstallTime: firstInstallTime,
+      lastUpdateTime: lastUpdateTime,
+      grantedPermissions: grantedPermissions ?? this.grantedPermissions,
+      runtimePermissions: runtimePermissions ?? this.runtimePermissions,
+    );
+  }
 }
 
 /// Pure ADB 5037 + CLI service for managing installed Android applications.
@@ -225,13 +273,57 @@ class DeviceAppsService {
     final codePath = matchOne(RegExp(r'codePath=([^\s\r\n]+)'));
 
     final perms = <String>[];
-    final permRe = RegExp(r'([a-zA-Z0-9_.]+\.permission\.[A-Z0-9_]+):\s*granted=true');
+    final permRe =
+        RegExp(r'([a-zA-Z0-9_.]+\.permission\.[A-Z0-9_]+):\s*granted=true');
     for (final m in permRe.allMatches(output)) {
       final p = m.group(1);
       if (p != null && !perms.contains(p)) {
         perms.add(p);
       }
     }
+
+    // Parse the `runtime permissions:` block (captures both granted=true and granted=false).
+    final runtimePerms = <AppRuntimePermission>[];
+    final seenRuntime = <String>{};
+    final runtimeEntryRe = RegExp(
+      r'([a-zA-Z0-9_.]+\.permission\.[A-Z0-9_]+):\s*granted=(true|false)(.*)',
+    );
+    var inRuntimeSection = false;
+    int? runtimeIndent;
+    for (final rawLine in output.split(RegExp(r'\r?\n'))) {
+      final trimmed = rawLine.trim();
+      if (trimmed.isEmpty) continue;
+      final indent = rawLine.length - rawLine.trimLeft().length;
+      if (trimmed == 'runtime permissions:') {
+        inRuntimeSection = true;
+        runtimeIndent = indent;
+        continue;
+      }
+      if (inRuntimeSection) {
+        if (runtimeIndent != null && indent <= runtimeIndent) {
+          inRuntimeSection = false;
+          continue;
+        }
+        final m = runtimeEntryRe.firstMatch(trimmed);
+        if (m != null) {
+          final name = m.group(1)!;
+          final granted = m.group(2) == 'true';
+          final tail = (m.group(3) ?? '').toUpperCase();
+          final isSystemFixed = tail.contains('SYSTEM_FIXED') ||
+              tail.contains('POLICY_FIXED');
+          if (seenRuntime.add(name)) {
+            runtimePerms.add(
+              AppRuntimePermission(
+                name: name,
+                granted: granted,
+                isSystemFixed: isSystemFixed,
+              ),
+            );
+          }
+        }
+      }
+    }
+    runtimePerms.sort((a, b) => a.shortName.compareTo(b.shortName));
 
     return AppPackageDetails(
       packageName: packageName,
@@ -244,7 +336,36 @@ class DeviceAppsService {
       firstInstallTime: firstInstall,
       lastUpdateTime: lastUpdate,
       grantedPermissions: List<String>.unmodifiable(perms),
+      runtimePermissions: List<AppRuntimePermission>.unmodifiable(runtimePerms),
     );
+  }
+
+  /// Grants or revokes a single runtime permission live via `pm grant` / `pm revoke`.
+  Future<void> setRuntimePermission(
+    String serial, {
+    required String packageName,
+    required String permission,
+    required bool granted,
+  }) async {
+    final pkg = DeviceShortcutsService.shellSingleQuote(packageName.trim());
+    final perm = DeviceShortcutsService.shellSingleQuote(permission.trim());
+    final action = granted ? 'grant' : 'revoke';
+    final out = await _adbClient.shell(
+      serial,
+      'pm $action $pkg $perm 2>&1',
+      timeout: const Duration(seconds: 8),
+    );
+    final trimmed = out.trim();
+    if (trimmed.isNotEmpty) {
+      final lower = trimmed.toLowerCase();
+      if (lower.contains('exception') ||
+          lower.contains('error') ||
+          lower.contains('not a changeable') ||
+          lower.contains('unknown permission') ||
+          lower.contains('operation not allowed')) {
+        throw StateError(trimmed);
+      }
+    }
   }
 
   /// Launches an installed app's launcher activity.
