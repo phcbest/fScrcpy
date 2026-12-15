@@ -328,6 +328,21 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Stage Android Studio Companion Plugin ZIP
+        run: |
+          PLUGIN_VER="$(grep '^pluginVersion=' plugins/android-studio/gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')"
+          ZIP_PATH="assets/plugins/fscrcpy-android-studio-companion.zip"
+          if [[ ! -f "$ZIP_PATH" ]]; then
+            echo "::error::Missing bundled Android Studio plugin at $ZIP_PATH"
+            exit 1
+          fi
+          if ! unzip -Z1 "$ZIP_PATH" | grep -q "fscrcpy-android-studio-companion-${PLUGIN_VER}\.jar$"; then
+            echo "::error::Bundled plugin ZIP does not match gradle.properties pluginVersion=${PLUGIN_VER}. Run scripts/sync_studio_plugin.ps1 (or .sh)."
+            exit 1
+          fi
+          cp "$ZIP_PATH" "dist/fscrcpy-android-studio-companion-v${PLUGIN_VER}.zip"
+          echo "Staged Android Studio Companion Plugin v${PLUGIN_VER} into dist/"
+
       - name: Verify artifacts and generate SHA256SUMS.txt
         run: |
           cd dist

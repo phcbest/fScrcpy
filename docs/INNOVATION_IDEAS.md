@@ -40,28 +40,27 @@
 
 ---
 
-### 2.2 第二层：轻量级 Android Studio Companion Plugin（双向闭环）
+### 2.2 第二层：轻量级 Android Studio Companion Plugin（双向闭环） — ✅ *已落地于 `plugins/android-studio/` 与本地 JSON-RPC Bridge*
 
-在仓库中增加独立子模块（如 `plugins/android-studio/`，基于 Kotlin + IntelliJ Platform SDK），插件本身保持极轻，不承担渲染，仅通过本地 `127.0.0.1` WebSocket / JSON-RPC 与 `fScrcpy` 双向通信：
+在仓库中增加独立子模块 `plugins/android-studio/`（基于 Kotlin + IntelliJ Platform SDK，零第三方大体积依赖，打包产物仅 ~87 KB），插件本身不承担渲染，仅通过本地 `127.0.0.1` 鉴权 WebSocket / JSON-RPC 2.0 与 `fScrcpy` 双向通信：
 
 | 通信方向 | 联动能力 | 典型研发场景 |
 | :--- | :--- | :--- |
-| **AS → fScrcpy** | **一键唤起独立高帧投屏** | 在 AS 设备下拉栏旁提供入口，一键拉起 `fScrcpy` 独立置顶窗口 + 伴生工具栏，替代卡顿的 Running Devices。 |
-| **AS → fScrcpy** | **工程上下文自动同步** | 切换 AS 工程窗口时，自动同步项目根路径、当前 Module 的 `applicationId` 与 Build Variant，免手动配置。 |
-| **AS → fScrcpy** | **源码直达手机页面** | 在 AS 编辑器中右键某个 `Activity` / DeepLink 路由注解，一键在手机上跳转该页面并聚焦投屏窗口。 |
-| **fScrcpy → AS** | **PSI 精准源码跳转** | 手机当前页面或 Crash 堆栈借助 AS PSI 索引精准定位到 `Activity`、`Fragment`、Compose 函数及精确行号。 |
-| **fScrcpy → AS** | **一键 Attach Debugger** | 在投屏伴生工具栏点击「附加调试器」，直接通知 AS 将 Debugger 挂载到手机当前前台进程。 |
-| **双向协同** | **时间戳对齐的复现录屏** | 投屏录制操作视频时同步标记对应时间段的进程 Logcat，复现偶现 Bug 时视频与日志一一对应。 |
+| **AS → fScrcpy** | **一键唤起独立高帧投屏** ✅ | 在 AS 主工具栏提供入口，一键拉起/聚焦 `fScrcpy` 独立置顶窗口（未启动时自动唤起桌面端），替代卡顿的 Running Devices；支持 Run 自动聚焦与 Gradle 产包推送通知。 |
+| **AS → fScrcpy** | **零配置多项目上下文同步** ✅ | 切换 AS 多窗口时，自动同步当前焦点项目、全部打开工程的 `applicationId`、Build Variant、Git 分支/Commit 与 AS SDK `adb` 路径，免手动绑定目录。 |
+| **AS → fScrcpy** | **源码直达手机页面** ✅ | 在 AS 编辑器中通过 Gutter 图标或右键菜单直接拉起当前 `Activity` 类或 `AndroidManifest.xml` 中的 `<data android:scheme=...>` DeepLink。 |
+| **fScrcpy → AS** | **多项目 PSI 精准源码跳转** ✅ | 手机当前顶层 Activity 或崩溃时光机堆栈帧通过 AS `JavaPsiFacade` + `FilenameIndex`（含三方库反编译回退）秒级跳至匹配工程及精确行号。 |
+| **fScrcpy → AS** | **一键 Attach Debugger** ✅ | 在快捷命令前台 Activity 卡片点击 `Attach`，直接通知 AS 将调试器附加到手机当前前台进程（优先静默挂载，不可用时自动切到匹配工程并唤起原生 Attach 对话框）。 |
+| **双向协同** | **自动注入研发元信息** ✅ | 崩溃时光机 `report.md` 与 30s 环形录屏 `clip_info.txt` 自动写入命中的 AS 工程名、Build Variant、Git 分支与 Commit Hash。 |
 
-#### 本地桥接协议构想（草案）
+#### 本地桥接协议（已实现）
 
-- **传输层**：本地环回 `ws://127.0.0.1:<port>/bridge`（端口与一次性 Token 写入用户目录下的轻量发现文件 `~/.fscrcpy/bridge.json`，避免固定端口冲突与跨进程未授权访问）。
-- **消息格式**：标准 JSON-RPC 2.0，核心方法预留：
-  - `ide.projectChanged`（推送工程路径、`applicationId`、当前选中设备 serial）
-  - `ide.openFile`（按类名 / 文件路径 + 行号跳转源码）
+- **传输层**：本地环回 `ws://127.0.0.1:<ephemeralPort>/bridge`，启动时写入 `~/.fscrcpy/bridge.json`（含 256-bit 随机 `token` 与 `pid`），退出时自动清理并保留 `~/.fscrcpy/launcher.json` 供插件自动拉起；服务端强制校验 `X-FScrcpy-Token` 并拒绝携带浏览器 `Origin` 头的请求（防 CSWSH）。
+- **消息格式**：标准 JSON-RPC 2.0，核心方法：
+  - `ide.hello` / `ide.contextChanged`（上报多项目上下文、当前焦点工程与 SDK `adb` 路径）
+  - `ide.openSymbol`（跨多工程 PSI 源码跳转）
   - `ide.attachDebugger`（触发对指定 `serial + packageName` 附加调试器）
-  - `fscrcpy.launchMirror`（唤起或聚焦指定设备投屏）
-  - `fscrcpy.openDeepLink`（向设备发送 Intent / DeepLink）
+  - `fscrcpy.getDevices` / `fscrcpy.focusMainWindow` / `fscrcpy.launchMirror` / `fscrcpy.openDeepLink` / `fscrcpy.launchActivity` / `fscrcpy.installApk`
 
 ---
 
@@ -112,5 +111,5 @@
 | :--- | :--- | :--- |
 | **P1（高价值 / 低耦合）** | ~~AS ADB 版本对齐~~ ✅ + ~~开发者选项扩展（RTL / 运行时权限）~~ ✅ + ~~安全抓包代理~~ ✅ + ~~测试文本/账号快捷输入库~~ ✅ | 研发高频能力已全部落地。 |
 | **P2（核心差异化）** | ~~30s 时光机环形录屏~~ ✅ + **多机广播与适配对比画布 / SSH 远程 ADB Host & 远程配置订阅**（本地单工程 AS 联动暂缓） | 时光机 30s 环形录屏已落地；剩余多机协同与跨网远控待推进。 |
-| **P3（护城河建设）** | 轻量级 Android Studio Companion Plugin（本地 JSON-RPC 双向联动） | 建立完整 IDE 闭环，支持一键高帧投屏与 Attach Debugger。 |
+| **P3（护城河建设）** | ~~轻量级 Android Studio Companion Plugin（本地 JSON-RPC 双向联动）~~ ✅ | 已建立完整双向 IDE 闭环，支持零配置多项目同步、一键高帧投屏、Gutter 发射、PSI 源码跳转与 Attach Debugger。 |
 | **P4（进阶扩展）** | 时光机环形录屏、多机适配对比画布、macOS 原生伴生栏、Route B 同屏纹理渲染、**自托管加密中继与团队共享真机池** | 视用户反馈与生态阶段逐步推进。 |
