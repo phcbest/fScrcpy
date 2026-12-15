@@ -23,20 +23,20 @@
 
 无需安装任何 IDE 插件，仅通过本机 Android SDK / 工程目录关联即可解决高频研发痛点：
 
-1. **ADB 版本自动探测与对齐（防断连护航）**
-   - 自动扫描 `ANDROID_HOME` / `ANDROID_SDK_ROOT` / 默认 SDK 目录下的 `platform-tools/adb`。
-   - 对比内置 `adb` 与 Android Studio 所用 `adb` 的协议版本号；若存在冲突，主动提醒并提供「一键对齐 AS ADB」，彻底避免 `killing adb server` 导致 AS 断点、Logcat 和 Profiler 全断。
-2. **「当前手机页面 → 一键跳 AS 源码」（Jump to Code）**
+1. **ADB 版本自动探测与对齐（防断连护航）** — ✅ *已落地于设置中心「路径与 ADB」与底部状态栏冲突提醒*
+   - 自动扫描 `ANDROID_HOME` / `ANDROID_SDK_ROOT` / Android Studio `jdk.table.xml` 与默认 SDK 目录下的 `platform-tools/adb`。
+   - 对比内置 `adb` 与 Android Studio 所用 `adb` 的协议版本号及 Platform-Tools 发行版本；若存在冲突或差异，主动提醒并提供「一键对齐 AS ADB」，彻底避免 `killing adb server` 导致 AS 断点、Logcat 和 Profiler 全断。
+2. **「当前手机页面 → 一键跳 AS 源码」（Jump to Code）** — ⏸️ *暂缓（多项目频繁切换工程目录体验偏重）*
    - 通过 5037 通道执行 `dumpsys activity top` 等命令，实时提取手机当前顶层 `Activity` 与活跃 `Fragment` 全限定名。
    - 在关联的本地工程目录中检索对应的 `.kt` / `.java` 文件，调用 `studio64.exe --line <n> <filePath>`（macOS 为 `open -a "Android Studio"` / `studio` CLI）秒级打开源码。
-3. **开发者选项秒切矩阵（Dev Quick Toggles）** — ✅ *基础项已落地于「快捷命令」Tab*
-   - 将藏在手机开发者选项深处的高频调试项抽成一键开关（已实现布局边界即时重绘、GPU 过度绘制、指针位置、显示触摸点、深色模式、动画缩放倍率、模拟后台进程回收；后续可扩展至投屏伴生工具栏、RTL 镜像与权限快捷管理）。
-4. **Manifest DeepLink 发射台 & APK 构建产物感知** — 🟡 *手动 DeepLink 发射台与历史记录已落地；Manifest 自动解析与 Gradle 产物监听待实现*
+3. **开发者选项秒切矩阵（Dev Quick Toggles）** — ✅ *已落地于「快捷命令」Tab 与「应用管理」详情弹窗*
+   - 将藏在手机开发者选项深处的高频调试项抽成一键开关（已实现布局边界即时重绘、GPU 过度绘制、指针位置、显示触摸点、RTL 镜像布局即时生效、深色模式、动画缩放倍率、模拟后台进程回收，以及应用运行时权限 `pm grant` / `pm revoke` 一键授/撤开关）。
+4. **Manifest DeepLink 发射台 & APK 构建产物感知** — 🟡 *手动 DeepLink 发射台与历史记录已落地；本地工程扫描暂缓*
    - 解析关联工程的 `AndroidManifest.xml`，自动提取所有 `intent-filter`（`scheme://host/path`）与 `exported Activity`，生成可视化 **DeepLink 发射台**，点选即可拉起深层业务页面。
    - 监听 `build/outputs/apk/` 目录产物变动，Gradle 构建完成后弹出轻量提示，支持一键安装到当前选中或全部在线真机。
-5. **定向 Crash / ANR 现场一键打包** — ✅ *「崩溃时光机」已落地；堆栈直跳 AS 源码待联动*
+5. **定向 Crash / ANR 现场一键打包** — ✅ *「崩溃时光机」已落地*
    - 仅针对当前调试包名监听 `FATAL EXCEPTION` 与 ANR 事件。
-   - 捕获瞬间自动收集：**当前屏幕截图 + 完整堆栈 + 顶层 Activity/Fragment + 设备 ROM / Android 版本 / ABI / 分辨率**，一键导出标准 Bug 复现包（Markdown / ZIP），后续支持点击堆栈直接跳回 AS 对应源码行。
+   - 捕获瞬间自动收集：**当前屏幕截图 + 完整堆栈 + 顶层 Activity/Fragment + 设备 ROM / Android 版本 / ABI / 分辨率**，一键导出标准 Bug 复现包（Markdown / ZIP）。
 
 ---
 
@@ -74,9 +74,9 @@
 
 ### 3.2 Bug 复现与日常提效
 
-- **「时光机」环形缓存录屏**：在投屏期间可选开启低开销环形录屏缓存（仅保留最近 30 秒），遇到偶现 UI 闪烁或崩溃时按下快捷键即可将刚才 30 秒的操作过程与日志一并落盘，不必等重现再录。
+- **「时光机」环形缓存录屏**（✅ *已落地于概览快捷遥控栏*）：在投屏期间可选开启低开销环形录屏缓存（15s 分段轮转仅保留最近 ~30 秒），遇到偶现 UI 闪烁或崩溃时一键将刚才 30 秒的操作视频与同步 Logcat 一并落盘，不必等重现再录。
 - **安全抓包代理模式**（✅ *已落地于「快捷命令」Tab*）：一键为手机配置本机代理（Reqable / Charles / Proxyman / Whistle / mitmproxy），自动探测局域网 IP 并提供常用端口模板；**退出应用或更新重启时自动清除手机全局代理**，彻底解决改完代理忘记还原导致手机断网的问题。
-- **研发快捷输入与片段库**：预设常用测试账号、验证码模板、长 JSON / URL 文本，支持一键注入设备剪贴板或模拟输入（解决 ADB `input text` 不支持中文与特殊字符的痛点）。
+- **研发快捷输入与片段库**（✅ *已落地于「快捷命令」Tab*）：预设常用测试账号（支持账号→Tab→密码一键连填与脱敏查看）、验证码模板、中文长文本与 URL，智能直打 ASCII 或借由投屏剪贴板自动同步粘贴中文。
 
 ### 3.3 底层架构与跨平台演进
 
@@ -110,7 +110,7 @@
 
 | 优先级 | 方向 | 价值与投入评估 |
 | :--- | :--- | :--- |
-| **P1（高价值 / 低耦合）** | AS ADB 版本对齐（待做） + ~~开发者选项秒切矩阵~~ ✅ + ~~一键安全抓包代理（退出自动还原）~~ ✅ | 研发高频能力，其中秒切矩阵与安全抓包代理已在 P0 提前落地。 |
-| **P2（核心差异化）** | 顶层 Activity/Fragment 雷达 + 一键跳 AS 源码 + Manifest DeepLink 发射台 + **SSH/虚拟局域网远程 ADB Host & 远程配置 URL 订阅** | 直接切中研发与跨网调试痛点，改动可控且辨识度极高。 |
+| **P1（高价值 / 低耦合）** | ~~AS ADB 版本对齐~~ ✅ + ~~开发者选项扩展（RTL / 运行时权限）~~ ✅ + ~~安全抓包代理~~ ✅ + ~~测试文本/账号快捷输入库~~ ✅ | 研发高频能力已全部落地。 |
+| **P2（核心差异化）** | ~~30s 时光机环形录屏~~ ✅ + **多机广播与适配对比画布 / SSH 远程 ADB Host & 远程配置订阅**（本地单工程 AS 联动暂缓） | 时光机 30s 环形录屏已落地；剩余多机协同与跨网远控待推进。 |
 | **P3（护城河建设）** | 轻量级 Android Studio Companion Plugin（本地 JSON-RPC 双向联动） | 建立完整 IDE 闭环，支持一键高帧投屏与 Attach Debugger。 |
 | **P4（进阶扩展）** | 时光机环形录屏、多机适配对比画布、macOS 原生伴生栏、Route B 同屏纹理渲染、**自托管加密中继与团队共享真机池** | 视用户反馈与生态阶段逐步推进。 |
