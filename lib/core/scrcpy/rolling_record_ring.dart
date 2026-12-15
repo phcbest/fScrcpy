@@ -125,6 +125,7 @@ class RollingRecordRing {
   Future<RollingRecordExportResult> exportSnapshot({
     required Directory outputDir,
     String? logcatContent,
+    List<String> extraMetadataLines = const <String>[],
     Future<bool> Function(List<String> inputPaths, String outputPath)?
         tryConcatMp4,
   }) async {
@@ -196,8 +197,11 @@ class RollingRecordRing {
       ..writeln('fScrcpy Time Machine 30s Rolling Clip')
       ..writeln('Exported At: ${DateTime.now().toIso8601String()}')
       ..writeln('Estimated Window: ~${estSeconds}s (${existing.length} segment(s))')
-      ..writeln('Merged Single MP4: $mergedSingle')
-      ..writeln('Files:');
+      ..writeln('Merged Single MP4: $mergedSingle');
+    for (final line in extraMetadataLines) {
+      meta.writeln(line);
+    }
+    meta.writeln('Files:');
     for (final v in exportedVideos) {
       meta.writeln('  - ${p.basename(v)}');
     }

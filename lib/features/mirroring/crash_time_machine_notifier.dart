@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../../app/providers.dart';
 import '../../core/adb/crash_time_machine_parser.dart';
 import '../../core/adb/models/adb_device.dart';
+import '../../core/bridge/companion_bridge_models.dart';
 import '../../core/storage/app_settings_store.dart';
 import '../devices/device_registry_notifier.dart';
 
@@ -28,6 +29,7 @@ class CrashTimeMachineRecord {
     required this.hasScreenshot,
     required this.capturedAt,
     this.topActivity,
+    this.stackFrames = const <CrashStackFrameRef>[],
   });
 
   final String id;
@@ -43,6 +45,7 @@ class CrashTimeMachineRecord {
   final bool hasScreenshot;
   final DateTime capturedAt;
   final String? topActivity;
+  final List<CrashStackFrameRef> stackFrames;
 }
 
 /// Live monitoring state exposed to the status bar and snackbar listener.
@@ -622,7 +625,7 @@ class CrashTimeMachineNotifier extends Notifier<CrashTimeMachineState> {
     }
     await logcatFile.writeAsString(logBuf.toString(), flush: true);
 
-    final markdown = CrashTimeMachineParser.buildMarkdownReport(
+    var markdown = CrashTimeMachineParser.buildMarkdownReport(
       device: device,
       signal: signal,
       activityTimeline: activityTrail,
@@ -632,6 +635,26 @@ class CrashTimeMachineNotifier extends Notifier<CrashTimeMachineState> {
       hasScreenshot: hasScreenshot,
       capturedAt: capturedAt,
     );
+    final matchedIdeProject = ref
+        .read(companionBridgeProvider)
+        .matchProjectForPackage(signal.packageName);
+    if (matchedIdeProject != null) {
+      final ideSection = StringBuffer()
+        ..writeln()
+        ..writeln('## Android Studio Project Context')
+        ..writeln()
+        ..writeln('- **Project**: `${matchedIdeProject.name}`');
+      if (matchedIdeProject.activeVariant != null) {
+        ideSection.writeln('- **Build Variant**: `${matchedIdeProject.activeVariant}`');
+      }
+      if (matchedIdeProject.gitBranch != null) {
+        ideSection.writeln('- **Git Branch**: `${matchedIdeProject.gitBranch}`');
+      }
+      if (matchedIdeProject.gitCommit != null) {
+        ideSection.writeln('- **Git Commit**: `${matchedIdeProject.gitCommit}`');
+      }
+      markdown = '$markdown$ideSection';
+    }
     final reportFile = File(p.join(bundleDir.path, 'report.md'));
     await reportFile.writeAsString(markdown, flush: true);
 
@@ -649,6 +672,7 @@ class CrashTimeMachineNotifier extends Notifier<CrashTimeMachineState> {
       hasScreenshot: hasScreenshot,
       capturedAt: capturedAt,
       topActivity: preCrashTopActivity ?? stackSnapshot.topResumedActivity,
+      stackFrames: CrashStackFrameRef.extractTopFrames(crashStackLines),
     );
   }
 

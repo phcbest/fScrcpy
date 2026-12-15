@@ -18,6 +18,8 @@ import '../core/scrcpy/scrcpy_cli_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
 import '../core/storage/app_settings_store.dart';
 import '../core/update/app_update_manager.dart';
+import '../core/bridge/studio_plugin_installer.dart';
+import '../features/bridge/companion_bridge_notifier.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/mirroring/crash_time_machine_notifier.dart';
 import '../features/mirroring/mirror_session_notifier.dart';
@@ -571,6 +573,19 @@ final rollingRecordProvider = NotifierProvider<RollingRecordNotifier,
 final crashTimeMachineProvider =
     NotifierProvider<CrashTimeMachineNotifier, CrashTimeMachineState>(
   CrashTimeMachineNotifier.new,
+);
+
+final studioPluginInstallerProvider = Provider<StudioPluginInstaller>((ref) {
+  return StudioPluginInstaller();
+});
+
+final bundledStudioPluginVersionProvider = FutureProvider<String>((ref) {
+  return ref.watch(studioPluginInstallerProvider).resolveBundledPluginVersion();
+});
+
+final companionBridgeProvider =
+    NotifierProvider<CompanionBridgeNotifier, CompanionBridgeState>(
+  CompanionBridgeNotifier.new,
 );
 
 final runtimeUpdaterProvider =

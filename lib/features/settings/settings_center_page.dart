@@ -15,6 +15,7 @@ import '../../core/binary/runtime_models.dart';
 import '../../core/scrcpy/scrcpy_launch_config.dart';
 import '../../core/storage/app_settings_store.dart';
 import '../../core/update/app_update_models.dart';
+import '../bridge/studio_companion_dialog.dart';
 import '../mirroring/mirror_shortcuts_guide_dialog.dart';
 import 'runtime_updater_notifier.dart';
 
@@ -1433,6 +1434,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _buildCompanionPluginCard(context, s),
+        const SizedBox(height: 16),
         _buildAdbAlignmentCard(
           context,
           s,
@@ -1683,6 +1686,112 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCompanionPluginCard(BuildContext context, AppStrings s) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bridge = ref.watch(companionBridgeProvider);
+    final bundledPluginVer =
+        ref.watch(bundledStudioPluginVersionProvider).value;
+    final connected = bridge.isIdeConnected;
+    final client = bridge.primaryClient;
+    final focused = bridge.focusedProject;
+
+    final badgeBg = connected
+        ? (isDark ? const Color(0xFF143524) : const Color(0xFFDCFCE7))
+        : cs.surfaceContainerHighest;
+    final badgeFg = connected
+        ? (isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534))
+        : cs.onSurfaceVariant;
+
+    return _SettingsGroupCard(
+      title: s.isEn
+          ? 'Android Studio Companion Plugin'
+          : 'Android Studio 插件双向联动',
+      description: s.isEn
+          ? 'Lightweight 87 KB IDE companion for multi-project auto-sync, toolbar 1-click high-FPS mirror, Activity/DeepLink gutter launch, PSI jump-to-source, and 1-click Attach Debugger.'
+          : '内置 87 KB 轻量级 Android Studio 插件，零配置同步多工程上下文，支持 AS 工具栏一键独立高帧投屏、行号旁闪电拉起 Activity/DeepLink、PSI 跳源码与一键 Attach 调试器。',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      connected
+                          ? Icons.verified_rounded
+                          : Icons.hub_outlined,
+                      size: 14,
+                      color: badgeFg,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      connected
+                          ? (s.isEn
+                              ? 'Connected · ${focused?.name ?? client!.ideName}'
+                              : '已连接 · ${focused?.name ?? client!.ideName}')
+                          : (s.isEn
+                              ? 'Not connected · Local bridge port ${bridge.port ?? "-"}'
+                              : '未连接 · 本地 Bridge 端口 ${bridge.port ?? "-"} 已就绪'),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: badgeFg,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              if (bundledPluginVer != null && bundledPluginVer.isNotEmpty)
+                Text(
+                  'v$bundledPluginVer',
+                  style: AppTypography.mono(
+                    context,
+                    fontSize: 11,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: () => showStudioCompanionDialog(context),
+                icon: Icon(
+                  connected
+                      ? Icons.tune_rounded
+                      : Icons.download_done_rounded,
+                  size: 17,
+                ),
+                label: Text(
+                  connected
+                      ? (s.isEn
+                          ? 'Manage Connected IDE & Plugin'
+                          : '查看联动工程 / 管理插件')
+                      : (s.isEn
+                          ? 'One-Click Install Guide'
+                          : '打开一键安装插件引导'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

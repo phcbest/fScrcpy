@@ -19,6 +19,8 @@ import '../core/scrcpy/mirror_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
 import '../core/update/app_update_models.dart';
 import '../features/apps/device_apps_tab.dart';
+import '../features/bridge/companion_bridge_notifier.dart';
+import '../features/bridge/studio_companion_dialog.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/devices/wireless_connect_dialog.dart';
 import '../features/files/device_files_tab.dart';
@@ -444,6 +446,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
     final envAsync = ref.watch(environmentStatusProvider);
     final sessionsMap = ref.watch(mirrorSessionsProvider);
     final timeMachine = ref.watch(crashTimeMachineProvider);
+    final ideBridge = ref.watch(companionBridgeProvider);
     final selected = registry.selectedDevice;
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -453,6 +456,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
         final rec = next.latestRecord!;
         if (!mounted) return;
         final strings = AppStrings.of(context);
+        final ideConnected = ref.read(companionBridgeProvider).isIdeConnected;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -460,13 +464,34 @@ class _ShellPageState extends ConsumerState<ShellPage>
             ),
             duration: const Duration(seconds: 6),
             action: SnackBarAction(
-              label: strings.timeMachineOpenFolderAction,
-              onPressed: () => unawaited(
-                ref
-                    .read(crashTimeMachineProvider.notifier)
-                    .openRecordFolder(rec.folderPath),
-              ),
+              label: ideConnected
+                  ? (strings.isEn ? 'Inspect / PSI Jump' : '查看 / 跳源码')
+                  : strings.timeMachineOpenFolderAction,
+              onPressed: () {
+                if (ideConnected) {
+                  unawaited(_showCrashTimeMachineDialog());
+                } else {
+                  unawaited(
+                    ref
+                        .read(crashTimeMachineProvider.notifier)
+                        .openRecordFolder(rec.folderPath),
+                  );
+                }
+              },
             ),
+          ),
+        );
+      }
+    });
+
+    ref.listen<CompanionBridgeState>(companionBridgeProvider, (prev, next) {
+      if (next.lastEventSeq > (prev?.lastEventSeq ?? 0) &&
+          next.lastEventSummary != null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(next.lastEventSummary!),
+            duration: const Duration(seconds: 3),
           ),
         );
       }
@@ -796,9 +821,11 @@ class _ShellPageState extends ConsumerState<ShellPage>
             adbEndpoint: activeEndpoint,
             sessions: sessionsMap.values.toList(growable: false),
             timeMachine: timeMachine,
+            ideBridge: ideBridge,
             consoleExpanded: _consoleExpanded,
             onOpenSettings: () => _openSettings(SettingsSection.runtime),
             onOpenAdbServerSettings: () => _openSettings(SettingsSection.paths),
+            onIdeBridgeTap: () => unawaited(_showIdeBridgeDialog()),
             onToggleConsole: _toggleConsole,
             onTileWindows: () => unawaited(
               ref.read(mirrorSessionsProvider.notifier).tileActiveWindows(),
@@ -806,11 +833,15 @@ class _ShellPageState extends ConsumerState<ShellPage>
             onTimeMachineTap: () {
               final latest = timeMachine.latestRecord;
               if (latest != null) {
-                unawaited(
-                  ref
-                      .read(crashTimeMachineProvider.notifier)
-                      .openRecordFolder(latest.folderPath),
-                );
+                if (ideBridge.isIdeConnected) {
+                  unawaited(_showCrashTimeMachineDialog());
+                } else {
+                  unawaited(
+                    ref
+                        .read(crashTimeMachineProvider.notifier)
+                        .openRecordFolder(latest.folderPath),
+                  );
+                }
               } else {
                 _openSettings(SettingsSection.capture);
               }
@@ -818,6 +849,157 @@ class _ShellPageState extends ConsumerState<ShellPage>
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _showIdeBridgeDialog() async {
+    await showStudioCompanionDialog(context);
+  }
+
+  Future<void> _showCrashTimeMachineDialog() async {
+    final s = AppStrings.of(context);
+    final records = ref.read(crashTimeMachineProvider).records;
+    if (records.isEmpty) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.history_rounded, color: cs.error, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  s.isEn
+                      ? 'Crash Time Machine (${records.length})'
+                      : '崩溃时光机记录（${records.length} 条 · 点击堆栈 PSI 跳源码）',
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 640,
+            height: 440,
+            child: ListView.separated(
+              itemCount: records.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (ctx, idx) {
+                final rec = records[idx];
+                return Material(
+                  color: cs.surfaceContainerLow,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(color: cs.outlineVariant),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${rec.packageName} · ${rec.deviceName}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                textStyle: const TextStyle(fontSize: 11.5),
+                              ),
+                              onPressed: () => unawaited(
+                                ref
+                                    .read(crashTimeMachineProvider.notifier)
+                                    .openRecordFolder(rec.folderPath),
+                              ),
+                              icon: const Icon(
+                                Icons.folder_open_rounded,
+                                size: 14,
+                              ),
+                              label: Text(s.isEn ? 'Open Folder' : '打开目录'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          rec.summary,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: cs.error),
+                        ),
+                        if (rec.stackFrames.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              for (final frame in rec.stackFrames.take(8))
+                                ActionChip(
+                                  visualDensity: VisualDensity.compact,
+                                  avatar: Icon(
+                                    Icons.code_rounded,
+                                    size: 13.5,
+                                    color: frame.isLikelyFrameworkFrame
+                                        ? cs.onSurfaceVariant
+                                        : cs.primary,
+                                  ),
+                                  label: Text(
+                                    frame.displayLabel,
+                                    style: AppTypography.mono(ctx, fontSize: 11),
+                                  ),
+                                  onPressed: () async {
+                                    final res = await ref
+                                        .read(companionBridgeProvider.notifier)
+                                        .openSymbolInIde(
+                                          className: frame.className,
+                                          fileName: frame.fileName,
+                                          lineNumber: frame.lineNumber,
+                                          packageName: rec.packageName,
+                                        );
+                                    if (!mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          res.ok
+                                              ? (s.isEn
+                                                  ? 'Jumped in Android Studio (${res.projectName ?? ""})'
+                                                  : '已在 Android Studio 定位源码${res.projectName != null ? "（${res.projectName}）" : ""}')
+                                              : (res.message ?? 'Jump failed'),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(s.close),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -2642,9 +2824,11 @@ class _BottomStatusBar extends StatelessWidget {
     required this.adbEndpoint,
     required this.sessions,
     required this.timeMachine,
+    required this.ideBridge,
     required this.consoleExpanded,
     required this.onOpenSettings,
     required this.onOpenAdbServerSettings,
+    required this.onIdeBridgeTap,
     required this.onToggleConsole,
     required this.onTileWindows,
     required this.onTimeMachineTap,
@@ -2655,9 +2839,11 @@ class _BottomStatusBar extends StatelessWidget {
   final AdbServerEndpoint adbEndpoint;
   final List<MirrorSessionRecord> sessions;
   final CrashTimeMachineState timeMachine;
+  final CompanionBridgeState ideBridge;
   final bool consoleExpanded;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenAdbServerSettings;
+  final VoidCallback onIdeBridgeTap;
   final VoidCallback onToggleConsole;
   final VoidCallback onTileWindows;
   final VoidCallback onTimeMachineTap;
@@ -2696,7 +2882,13 @@ class _BottomStatusBar extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Tooltip(
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Tooltip(
               message: s.adbStatusTooltip(adbEndpoint),
               child: InkWell(
                 borderRadius: BorderRadius.circular(4),
@@ -2856,13 +3048,75 @@ class _BottomStatusBar extends StatelessWidget {
                 ),
               ),
             ],
+            const SizedBox(width: 6),
+            Tooltip(
+              message: ideBridge.isIdeConnected
+                  ? (s.isEn
+                      ? 'Android Studio Companion connected (${ideBridge.focusedProject?.name ?? ideBridge.primaryClient!.ideName}). Click for details.'
+                      : '已连接 Android Studio 插件（${ideBridge.focusedProject?.name ?? ideBridge.primaryClient!.ideName}），点击查看多项目联动详情。')
+                  : (s.isEn
+                      ? 'Android Studio Companion bridge ready (port ${ideBridge.port ?? "-"}). Click to one-click install the AS plugin.'
+                      : 'Android Studio 插件未连接（本地端口 ${ideBridge.port ?? "-"} 已就绪），点击打开一键安装引导。'),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: onIdeBridgeTap,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ideBridge.isIdeConnected
+                        ? colorScheme.primaryContainer.withValues(alpha: 0.75)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.hub_rounded,
+                        size: 12.5,
+                        color: ideBridge.isIdeConnected
+                            ? colorScheme.primary
+                            : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                      ),
+                      const SizedBox(width: 4),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 190),
+                        child: Text(
+                          ideBridge.isIdeConnected
+                              ? 'AS: ${ideBridge.focusedProject?.name ?? "Connected"}${ideBridge.focusedProject?.gitBranch != null ? " (${ideBridge.focusedProject!.gitBranch})" : ""}'
+                              : 'AS',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: ideBridge.isIdeConnected
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                            color: ideBridge.isIdeConnected
+                                ? colorScheme.onPrimaryContainer
+                                : colorScheme.onSurfaceVariant
+                                    .withValues(alpha: 0.75),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(width: 8),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                     if (env?.adbAlignment?.hasConflictOrMismatch == true) ...[
                       Builder(
                         builder: (context) {
@@ -2970,13 +3224,12 @@ class _BottomStatusBar extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
-              ],
-            ),
-          ),
-        );
-      }
-    }
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _WorkspaceDragOverlay extends StatelessWidget {
   const _WorkspaceDragOverlay({

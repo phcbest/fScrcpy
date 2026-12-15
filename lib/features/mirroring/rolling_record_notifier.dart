@@ -270,9 +270,23 @@ class RollingRecordNotifier
         p.join(captureRoot.path, 'TimeMachineClip_${safeName}_$stamp'),
       );
 
+      final ideProj = ref.read(companionBridgeProvider).focusedProject;
+      final ideMetaLines = <String>[
+        if (ideProj != null) ...[
+          'IDE Project: ${ideProj.name}',
+          if (ideProj.activeVariant != null)
+            'Build Variant: ${ideProj.activeVariant}',
+          if (ideProj.gitBranch != null) 'Git Branch: ${ideProj.gitBranch}',
+          if (ideProj.gitCommit != null) 'Git Commit: ${ideProj.gitCommit}',
+          if (ideProj.primaryApplicationId != null)
+            'ApplicationId: ${ideProj.primaryApplicationId}',
+        ],
+      ];
+
       final result = await runner.ring.exportSnapshot(
         outputDir: exportDir,
         logcatContent: recentLogcat,
+        extraMetadataLines: ideMetaLines,
         tryConcatMp4: _tryFfmpegLosslessConcat,
       );
 

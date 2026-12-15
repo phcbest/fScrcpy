@@ -45,6 +45,7 @@ class _DeviceShortcutsTabState extends ConsumerState<DeviceShortcutsTab>
   bool _runningDeepLink = false;
   bool _sendingQuickText = false;
   bool _quickTextAppendEnter = false;
+  bool _runningIdeAction = false;
   QuickTextCategory? _quickTextFilter;
   final Set<String> _revealedSecretIds = <String>{};
   String _consoleOutput = '';
@@ -467,6 +468,57 @@ class _DeviceShortcutsTabState extends ConsumerState<DeviceShortcutsTab>
     return '${raw.substring(0, 2)}••••${raw.substring(raw.length - 2)}';
   }
 
+  Future<void> _jumpForegroundInIde() async {
+    final activity = _devState.foregroundActivity;
+    if (activity == null || _runningIdeAction) return;
+    final s = AppStrings.of(context);
+    setState(() => _runningIdeAction = true);
+    try {
+      final res = await ref
+          .read(companionBridgeProvider.notifier)
+          .openSymbolInIde(
+            className: activity,
+            packageName: _devState.foregroundPackage,
+          );
+      if (!mounted) return;
+      _showSnack(
+        res.ok
+            ? (s.isEn
+                ? 'Opened in Android Studio${res.projectName != null ? " (${res.projectName})" : ""}'
+                : '已在 Android Studio 打开源码${res.projectName != null ? "（${res.projectName}）" : ""}')
+            : (res.message ?? (s.isEn ? 'Failed to open in IDE' : '跳源码失败')),
+      );
+    } finally {
+      if (mounted) setState(() => _runningIdeAction = false);
+    }
+  }
+
+  Future<void> _attachDebuggerInIde() async {
+    final pkg = _devState.foregroundPackage;
+    if (pkg == null || pkg.isEmpty || _runningIdeAction) return;
+    final s = AppStrings.of(context);
+    setState(() => _runningIdeAction = true);
+    try {
+      final res = await ref
+          .read(companionBridgeProvider.notifier)
+          .attachDebuggerInIde(
+            serial: widget.device.serial,
+            packageName: pkg,
+          );
+      if (!mounted) return;
+      _showSnack(
+        res.ok
+            ? (s.isEn
+                ? 'Attached Android Studio debugger to $pkg'
+                : '已触发 Android Studio 附加调试器到 $pkg')
+            : (res.message ??
+                (s.isEn ? 'Attach Debugger failed' : '附加调试器失败')),
+      );
+    } finally {
+      if (mounted) setState(() => _runningIdeAction = false);
+    }
+  }
+
   void _showSnack(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -480,6 +532,7 @@ class _DeviceShortcutsTabState extends ConsumerState<DeviceShortcutsTab>
     final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final settings = ref.watch(appSettingsProvider).value ?? const AppSettings();
+    final ideBridge = ref.watch(companionBridgeProvider);
     final ready = widget.device.state.isReady;
     final hasActiveMirror = ref
             .watch(mirrorSessionsProvider)
@@ -542,7 +595,56 @@ class _DeviceShortcutsTabState extends ConsumerState<DeviceShortcutsTab>
                           style: AppTypography.mono(context, fontSize: 12),
                         ),
                       ),
-                      if (_devState.foregroundActivity != null)
+                      if (_devState.foregroundActivity != null) ...[
+                        if (ideBridge.isIdeConnected) ...[
+                          Tooltip(
+                            message: s.isEn
+                                ? 'Open foreground Activity via Android Studio PSI index'
+                                : '通过 Android Studio 插件 PSI 索引精准跳转当前页面源码',
+                            child: TextButton.icon(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 4,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                textStyle: const TextStyle(fontSize: 11.5),
+                              ),
+                              onPressed:
+                                  _runningIdeAction ? null : _jumpForegroundInIde,
+                              icon: const Icon(Icons.code_rounded, size: 15),
+                              label: Text(s.isEn ? 'Open in AS' : '跳源码'),
+                            ),
+                          ),
+                          if (_devState.foregroundPackage != null)
+                            Tooltip(
+                              message: s.isEn
+                                  ? 'Attach Android Studio debugger to ${_devState.foregroundPackage}'
+                                  : '一键让 Android Studio 附加调试器到 ${_devState.foregroundPackage}',
+                              child: TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  textStyle: const TextStyle(fontSize: 11.5),
+                                ),
+                                onPressed: _runningIdeAction
+                                    ? null
+                                    : _attachDebuggerInIde,
+                                icon: const Icon(
+                                  Icons.bug_report_outlined,
+                                  size: 15,
+                                ),
+                                label: Text(s.isEn ? 'Attach' : '附加调试'),
+                              ),
+                            ),
+                        ],
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
@@ -561,6 +663,7 @@ class _DeviceShortcutsTabState extends ConsumerState<DeviceShortcutsTab>
                             );
                           },
                         ),
+                      ],
                     ],
                   ),
                 ),

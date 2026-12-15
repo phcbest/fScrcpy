@@ -176,6 +176,9 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
       }
     } catch (_) {}
     try {
+      await ref.read(companionBridgeProvider.notifier).stop();
+    } catch (_) {}
+    try {
       await ref.read(rollingRecordProvider.notifier).stopAll();
     } catch (_) {}
     try {
