@@ -53,6 +53,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
   String? _consoleFocusedSessionId;
   bool _showSettingsCenter = false;
   SettingsSection _settingsSection = SettingsSection.general;
+  bool _ideBannerDismissed = false;
 
   // Main control-center workspace drag-and-drop state (active on tabs other
   // than Apps/Files, which provide their own specialized drop handlers).
@@ -523,6 +524,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
                   registry: registry,
                   env: envAsync.value,
                   adbEndpoint: activeEndpoint,
+                  ideBridge: ideBridge,
                   activeMirrorSerials: activeSerials,
                   settingsSelected: _showSettingsCenter,
                   onSelectDevice: (serial) {
@@ -538,6 +540,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
                   onDisconnectWireless: _disconnectWireless,
                   onRemoveOfflineDevice: _removeOfflineDevice,
                   onOpenWireless: _openWirelessConnect,
+                  onOpenIdeBridge: _showIdeBridgeDialog,
                   onOpenSettings: () => _openSettings(SettingsSection.general),
                   onReconnect: () => ref
                       .read(deviceRegistryProvider.notifier)
@@ -588,7 +591,9 @@ class _ShellPageState extends ConsumerState<ShellPage>
                                     ? _EmptyWorkspace(
                                         registry: registry,
                                         env: envAsync.value,
+                                        ideBridge: ideBridge,
                                         onOpenWireless: _openWirelessConnect,
+                                        onOpenIdeBridge: _showIdeBridgeDialog,
                                         onOpenSettings: () => _openSettings(
                                           SettingsSection.runtime,
                                         ),
@@ -724,6 +729,19 @@ class _ShellPageState extends ConsumerState<ShellPage>
                                                       _DeviceOverviewTab(
                                                         device: selected,
                                                         env: envAsync.value,
+                                                        ideBridge: ideBridge,
+                                                        showIdeInstallBanner:
+                                                            !ideBridge
+                                                                .isIdeConnected &&
+                                                            !_ideBannerDismissed,
+                                                        onOpenIdeBridge:
+                                                            _showIdeBridgeDialog,
+                                                        onDismissIdeBanner: () =>
+                                                            setState(
+                                                          () =>
+                                                              _ideBannerDismissed =
+                                                                  true,
+                                                        ),
                                                         onOpenSettings: () =>
                                                             _openSettings(
                                                           SettingsSection
@@ -1043,6 +1061,7 @@ class _DeviceSidebar extends StatefulWidget {
     required this.registry,
     required this.env,
     required this.adbEndpoint,
+    required this.ideBridge,
     required this.activeMirrorSerials,
     required this.settingsSelected,
     required this.onSelectDevice,
@@ -1050,6 +1069,7 @@ class _DeviceSidebar extends StatefulWidget {
     required this.onDisconnectWireless,
     required this.onRemoveOfflineDevice,
     required this.onOpenWireless,
+    required this.onOpenIdeBridge,
     required this.onOpenSettings,
     required this.onReconnect,
   });
@@ -1057,6 +1077,7 @@ class _DeviceSidebar extends StatefulWidget {
   final DeviceRegistryState registry;
   final EnvironmentStatus? env;
   final AdbServerEndpoint adbEndpoint;
+  final CompanionBridgeState ideBridge;
   final Set<String> activeMirrorSerials;
   final bool settingsSelected;
   final ValueChanged<String> onSelectDevice;
@@ -1064,6 +1085,7 @@ class _DeviceSidebar extends StatefulWidget {
   final ValueChanged<String> onDisconnectWireless;
   final ValueChanged<ManagedDevice> onRemoveOfflineDevice;
   final VoidCallback onOpenWireless;
+  final VoidCallback onOpenIdeBridge;
   final VoidCallback onOpenSettings;
   final VoidCallback onReconnect;
 
@@ -1393,6 +1415,62 @@ class _DeviceSidebarState extends State<_DeviceSidebar> {
                     ),
             ),
             Divider(height: 1, color: colorScheme.outlineVariant),
+            Builder(
+              builder: (context) {
+                final ide = widget.ideBridge;
+                final connected = ide.isIdeConnected;
+                final focused = ide.focusedProject;
+                return ListTile(
+                  dense: true,
+                  leading: Icon(
+                    Icons.hub_rounded,
+                    size: 18,
+                    color: connected ? Colors.green : colorScheme.primary,
+                  ),
+                  title: Text(
+                    s.isEn ? 'AS Companion Plugin' : 'Android Studio 插件',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    connected
+                        ? (s.isEn
+                            ? 'Connected · ${focused?.name ?? ide.primaryClient!.ideName}'
+                            : '已连接 · ${focused?.name ?? ide.primaryClient!.ideName}')
+                        : (s.isEn
+                            ? '1-click install · PSI jump & debug'
+                            : '一键安装 · 投屏/跳源码/调试'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: connected
+                          ? Colors.green.shade600
+                          : colorScheme.primary,
+                    ),
+                  ),
+                  trailing: connected
+                      ? Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: Colors.green,
+                            shape: BoxShape.circle,
+                          ),
+                        )
+                      : Icon(
+                          Icons.download_done_rounded,
+                          size: 16,
+                          color: colorScheme.primary,
+                        ),
+                  onTap: widget.onOpenIdeBridge,
+                );
+              },
+            ),
+            Divider(
+              height: 1,
+              color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+            ),
             ListTile(
               dense: true,
               selected: settingsSelected,
@@ -2365,12 +2443,20 @@ class _DeviceOverviewTab extends StatelessWidget {
   const _DeviceOverviewTab({
     required this.device,
     required this.env,
+    required this.ideBridge,
+    required this.showIdeInstallBanner,
+    required this.onOpenIdeBridge,
+    required this.onDismissIdeBanner,
     required this.onOpenSettings,
     required this.onInspectSessionLogs,
   });
 
   final ManagedDevice device;
   final EnvironmentStatus? env;
+  final CompanionBridgeState ideBridge;
+  final bool showIdeInstallBanner;
+  final VoidCallback onOpenIdeBridge;
+  final VoidCallback onDismissIdeBanner;
   final VoidCallback onOpenSettings;
   final ValueChanged<String> onInspectSessionLogs;
 
@@ -2413,6 +2499,87 @@ class _DeviceOverviewTab extends StatelessWidget {
                 trailing: FilledButton.tonal(
                   onPressed: onOpenSettings,
                   child: Text(s.installRuntimeBtn),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (showIdeInstallBanner) ...[
+            Material(
+              color: colorScheme.primaryContainer.withValues(alpha: 0.35),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                  color: colorScheme.primary.withValues(alpha: 0.32),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Icon(
+                        Icons.hub_rounded,
+                        size: 18,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.isEn
+                                ? 'Android Studio Companion Plugin (87 KB · Offline 1-Click Install)'
+                                : 'Android Studio 伴生插件联动（内置 87 KB · 一键安装）',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            s.isEn
+                                ? 'Unlock AS toolbar 1-click high-FPS mirror, editor gutter Activity/DeepLink launch, PSI jump-to-source, and 1-click Attach Debugger.'
+                                : '安装后即解锁 AS 工具栏一键独立高帧投屏、代码行旁拉起 Activity/DeepLink、跨项目 PSI 精准跳源码与一键附加调试器。',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton.tonalIcon(
+                      onPressed: onOpenIdeBridge,
+                      icon: const Icon(Icons.download_done_rounded, size: 16),
+                      label: Text(
+                        s.isEn ? '1-Click Install' : '一键安装',
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: s.isEn ? 'Dismiss for now' : '暂时收起',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: onDismissIdeBanner,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 17,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -2578,14 +2745,18 @@ class _EmptyWorkspace extends StatelessWidget {
   const _EmptyWorkspace({
     required this.registry,
     required this.env,
+    required this.ideBridge,
     required this.onOpenWireless,
+    required this.onOpenIdeBridge,
     required this.onOpenSettings,
     required this.onReconnect,
   });
 
   final DeviceRegistryState registry;
   final EnvironmentStatus? env;
+  final CompanionBridgeState ideBridge;
   final VoidCallback onOpenWireless;
+  final VoidCallback onOpenIdeBridge;
   final VoidCallback onOpenSettings;
   final VoidCallback onReconnect;
 
@@ -2596,10 +2767,10 @@ class _EmptyWorkspace extends StatelessWidget {
     final adbMissing = env != null && !env!.adb.isAvailable;
 
     return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -2652,6 +2823,103 @@ class _EmptyWorkspace extends StatelessWidget {
                       label: Text(s.reconnectAdb),
                     ),
                 ],
+              ),
+              const SizedBox(height: 22),
+              Material(
+                color: ideBridge.isIdeConnected
+                    ? colorScheme.primaryContainer.withValues(alpha: 0.35)
+                    : colorScheme.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: ideBridge.isIdeConnected
+                        ? colorScheme.primary.withValues(alpha: 0.45)
+                        : colorScheme.outlineVariant,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onOpenIdeBridge,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: ideBridge.isIdeConnected
+                                ? Colors.green.withValues(alpha: 0.16)
+                                : colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Icon(
+                            Icons.hub_rounded,
+                            size: 18,
+                            color: ideBridge.isIdeConnected
+                                ? Colors.green
+                                : colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                ideBridge.isIdeConnected
+                                    ? (s.isEn
+                                        ? 'Android Studio Connected · ${ideBridge.focusedProject?.name ?? ideBridge.primaryClient!.ideName}'
+                                        : 'Android Studio 已联动 · ${ideBridge.focusedProject?.name ?? ideBridge.primaryClient!.ideName}')
+                                    : (s.isEn
+                                        ? 'Android Studio Companion Plugin'
+                                        : 'Android Studio 插件一键安装'),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                ideBridge.isIdeConnected
+                                    ? (s.isEn
+                                        ? 'Click to inspect synced projects or manage plugin installations.'
+                                        : '点击查看已同步的多项目上下文、一键对齐 ADB 或管理插件。')
+                                    : (s.isEn
+                                        ? '1-click offline install for toolbar mirror, gutter DeepLink, PSI jump & Attach Debugger.'
+                                        : '离线一键装进本机 AS：工具栏高帧投屏、行号旁拉起页面、PSI 跳源码、一键调试。'),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(
+                          onPressed: onOpenIdeBridge,
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                          ),
+                          child: Text(
+                            ideBridge.isIdeConnected
+                                ? (s.isEn ? 'Manage' : '查看')
+                                : (s.isEn ? 'Install' : '去安装'),
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
