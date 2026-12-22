@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-22
+
+### Highlights / 版本亮点
+
+- **UHID Physical Keyboard Input & Windows Host IME Suppression / 投屏键盘输入体验全面优化（UHID + Windows 获焦防外部输入法抢键）**
+  - Added selectable **Keyboard Input Mode** in the mirroring panel (`UHID Physical` default on `scrcpy >= 2.4`, `SDK Inject` with optional `--prefer-text`, and `AOA Hardware` for USB) plus automatic stderr diagnosis with one-click fallback to SDK mode on unsupported kernels.
+  - Added native Windows IMM32 IME suppression (`ImmGetDefaultIMEWnd` + `WM_IME_CONTROL`) when a `scrcpy` mirroring window gains focus so external Chinese IMEs (Microsoft Pinyin, Sogou, WeChat IME) no longer hijack keystrokes away from the phone, while leaving other desktop apps untouched.
+  - Added **Force Soft Keyboard** (`keepSoftKeyboard`, enabled by default) to automatically apply `show_ime_with_hard_keyboard = 1` on session launch — preserving the full on-screen virtual keyboard height for QA layout testing (`adjustResize` / `imePadding`) instead of collapsing to a floating Pinyin strip — with live toggle support and automatic restoration on disconnect, plus a one-click shortcut to Android Physical Keyboard settings (`Alt+K`).
+  - 新增投屏「键盘输入模式」（默认升级为 `UHID 实体键盘`，可选 `SDK 注入` / `AOA 硬件键盘` 并支持不支持内核一键降级）；Windows 原生侧在投屏窗口获焦时自动将宿主机输入法切为英文半角，彻底杜绝外部中文输入法抢焦点；默认开启「强制保留手机虚拟键盘」以保持真实软键盘高度便于测试界面布局（支持实时切换，退出投屏自动还原手机原设置）。
+
 ## [1.1.0] - 2026-12-15
 
 ### Highlights / 版本亮点
