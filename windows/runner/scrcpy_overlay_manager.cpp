@@ -5,6 +5,7 @@
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
+#include <imm.h>
 #include <objbase.h>
 #include <ole2.h>
 #include <shellapi.h>
@@ -43,6 +44,23 @@ constexpr UINT kTrayCallbackMsg = WM_APP + 101;
 constexpr UINT kRecordExitedMsg = WM_APP + 102;
 constexpr UINT kTrayIconId = 1;
 constexpr UINT kTrayCmdShow = 1001;
+constexpr WPARAM kImcSetConversionMode = 0x0002;
+constexpr WPARAM kImcSetOpenStatus = 0x0006;
+
+// Switches the host Windows IME associated with a scrcpy window to English /
+// alphanumeric mode so external Chinese IMEs (Microsoft Pinyin, Sogou, WeChat
+// IME, etc.) do not hijack keystrokes away from the mirrored Android device.
+void SuppressHostImeForWindow(HWND target_hwnd) {
+  if (target_hwnd == nullptr || !::IsWindow(target_hwnd)) return;
+  HWND ime_hwnd = ::ImmGetDefaultIMEWnd(target_hwnd);
+  if (ime_hwnd == nullptr || !::IsWindow(ime_hwnd)) return;
+  DWORD_PTR result = 0;
+  ::SendMessageTimeoutW(ime_hwnd, WM_IME_CONTROL, kImcSetOpenStatus, 0,
+                        SMTO_ABORTIFHUNG | SMTO_NORMAL, 80, &result);
+  ::SendMessageTimeoutW(ime_hwnd, WM_IME_CONTROL, kImcSetConversionMode,
+                        IME_CMODE_ALPHANUMERIC,
+                        SMTO_ABORTIFHUNG | SMTO_NORMAL, 80, &result);
+}
 constexpr UINT kTrayCmdExit = 1002;
 constexpr UINT kTrayCmdHide = 1003;
 
@@ -3184,6 +3202,7 @@ bool ScrcpyOverlayManager::FocusSession(const std::string& session_id) {
     ::SetForegroundWindow(s->scrcpy_hwnd);
   }
 
+  SuppressHostImeForWindow(s->scrcpy_hwnd);
   s->SyncPositionAndVisibility();
   return true;
 }
@@ -3874,7 +3893,11 @@ void CALLBACK ScrcpyOverlayManager::WinEventProc(HWINEVENTHOOK hook,
 
   if (event == EVENT_SYSTEM_FOREGROUND) {
     for (const auto& kv : mgr->sessions_) {
-      kv.second->SyncPositionAndVisibility();
+      auto* s = kv.second.get();
+      if (hwnd != nullptr && s->scrcpy_hwnd == hwnd) {
+        SuppressHostImeForWindow(hwnd);
+      }
+      s->SyncPositionAndVisibility();
     }
     return;
   }
@@ -3934,6 +3957,9 @@ LRESULT CALLBACK ScrcpyOverlayManager::ToolbarWndProc(HWND hwnd, UINT message,
             s->scrcpy_hwnd = found;
             s->ApplyCustomIconToScrcpy();
             s->AttachHookIfNeeded();
+            if (::GetForegroundWindow() == found) {
+              SuppressHostImeForWindow(found);
+            }
             s->SyncPositionAndVisibility();
             ::KillTimer(hwnd, kDiscoveryTimerId);
           } else if (s->discovery_attempts >= kMaxDiscoveryAttempts) {

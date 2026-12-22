@@ -4,6 +4,7 @@ enum ScrcpyQuickFixAction {
   fallbackToH264,
   disableAudio,
   enableAdbForward,
+  fallbackKeyboardToSdk,
 }
 
 /// Human-readable diagnosis extracted from scrcpy stderr logs.
@@ -72,6 +73,23 @@ class ScrcpyErrorDiagnoser {
         title: 'ADB 反向隧道建立失败',
         suggestion: '可能是本地端口冲突或设备不支持 adb reverse，建议开启 --force-adb-forward 重试。',
         quickFix: ScrcpyQuickFixAction.enableAdbForward,
+      );
+    }
+
+    if (text.contains('/dev/uhid') ||
+        text.contains('uhid') &&
+            (text.contains('error') ||
+                text.contains('failed') ||
+                text.contains('permission') ||
+                text.contains('could not')) ||
+        text.contains('aoa') &&
+            (text.contains('error') ||
+                text.contains('failed') ||
+                text.contains('usb'))) {
+      return const ScrcpyDiagnosis(
+        title: '物理键盘模拟初始化失败',
+        suggestion: '当前设备内核不支持 UHID 或无线模式不支持 AOA 键盘，建议一键切换为 SDK 键盘注入模式重试。',
+        quickFix: ScrcpyQuickFixAction.fallbackKeyboardToSdk,
       );
     }
 

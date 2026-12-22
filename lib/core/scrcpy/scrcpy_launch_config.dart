@@ -16,6 +16,30 @@ enum ScrcpyVideoCodec {
   }
 }
 
+/// How scrcpy delivers PC keyboard input to the Android device.
+enum ScrcpyKeyboardMode {
+  /// Physical HID keyboard over Linux UHID (scrcpy 2.4+, USB & Wi-Fi).
+  /// Allows native Chinese/CJK input via the phone's own IME and bypasses
+  /// MIUI/ColorOS/OriginOS `INJECT_EVENTS` restrictions.
+  uhid('uhid', 'UHID 实体键盘（推荐）'),
+
+  /// Android SDK key/text injection (`INJECT_EVENTS`). Supports direct ASCII
+  /// typing plus `Ctrl+V` clipboard paste for CJK text.
+  sdk('sdk', 'SDK 注入（兼容模式）'),
+
+  /// USB AOAv2 hardware keyboard fallback (USB-only, for older kernels without `/dev/uhid`).
+  aoa('aoa', 'AOA 硬件键盘（仅 USB）');
+
+  const ScrcpyKeyboardMode(this.cliValue, this.label);
+  final String cliValue;
+  final String label;
+
+  static ScrcpyKeyboardMode parse(String? raw) {
+    return values.where((v) => v.cliValue == raw).firstOrNull ??
+        ScrcpyKeyboardMode.uhid;
+  }
+}
+
 /// Curated `--mouse-bind` presets mapping secondary mouse buttons to Android
 /// navigation actions (primary clicks : Shift+clicks).
 enum ScrcpyMouseBindPreset {
@@ -46,6 +70,9 @@ class ScrcpyLaunchConfig {
     this.videoBitRateMbps = 12,
     this.maxFps = 60,
     this.videoCodec = ScrcpyVideoCodec.h264,
+    this.keyboardMode = ScrcpyKeyboardMode.uhid,
+    this.preferText = false,
+    this.keepSoftKeyboard = true,
     this.enableAudio = true,
     this.turnScreenOff = false,
     this.stayAwake = true,
@@ -108,6 +135,9 @@ class ScrcpyLaunchConfig {
   final int videoBitRateMbps;
   final int maxFps;
   final ScrcpyVideoCodec videoCodec;
+  final ScrcpyKeyboardMode keyboardMode;
+  final bool preferText;
+  final bool keepSoftKeyboard;
   final bool enableAudio;
   final bool turnScreenOff;
   final bool stayAwake;
@@ -143,6 +173,9 @@ class ScrcpyLaunchConfig {
     int? videoBitRateMbps,
     int? maxFps,
     ScrcpyVideoCodec? videoCodec,
+    ScrcpyKeyboardMode? keyboardMode,
+    bool? preferText,
+    bool? keepSoftKeyboard,
     bool? enableAudio,
     bool? turnScreenOff,
     bool? stayAwake,
@@ -171,6 +204,9 @@ class ScrcpyLaunchConfig {
       videoBitRateMbps: videoBitRateMbps ?? this.videoBitRateMbps,
       maxFps: maxFps ?? this.maxFps,
       videoCodec: videoCodec ?? this.videoCodec,
+      keyboardMode: keyboardMode ?? this.keyboardMode,
+      preferText: preferText ?? this.preferText,
+      keepSoftKeyboard: keepSoftKeyboard ?? this.keepSoftKeyboard,
       enableAudio: enableAudio ?? this.enableAudio,
       turnScreenOff: turnScreenOff ?? this.turnScreenOff,
       stayAwake: stayAwake ?? this.stayAwake,
@@ -229,9 +265,13 @@ class ScrcpyLaunchConfig {
         autoHideOnTopEdge;
   }
 
-  /// Applies a built-in preset while preserving the device's remembered window geometry.
+  /// Applies a built-in preset while preserving the device's remembered window geometry
+  /// and the user's preferred keyboard input mode.
   ScrcpyLaunchConfig applyPresetPreservingWindow(ScrcpyLaunchConfig preset) {
     return preset.copyWith(
+      keyboardMode: keyboardMode,
+      preferText: preferText,
+      keepSoftKeyboard: keepSoftKeyboard,
       initialWindowHeight: initialWindowHeight,
       rememberWindowBounds: rememberWindowBounds,
       showSideToolbar: showSideToolbar,
@@ -249,6 +289,9 @@ class ScrcpyLaunchConfig {
         'videoBitRateMbps': videoBitRateMbps,
         'maxFps': maxFps,
         'videoCodec': videoCodec.cliValue,
+        'keyboardMode': keyboardMode.cliValue,
+        'preferText': preferText,
+        'keepSoftKeyboard': keepSoftKeyboard,
         'enableAudio': enableAudio,
         'turnScreenOff': turnScreenOff,
         'stayAwake': stayAwake,
@@ -280,6 +323,11 @@ class ScrcpyLaunchConfig {
       videoBitRateMbps: asInt(json['videoBitRateMbps']) ?? 12,
       maxFps: asInt(json['maxFps']) ?? 60,
       videoCodec: ScrcpyVideoCodec.parse(json['videoCodec']?.toString()),
+      keyboardMode: ScrcpyKeyboardMode.parse(json['keyboardMode']?.toString()),
+      preferText: json['preferText'] == true,
+      keepSoftKeyboard: json['keepSoftKeyboard'] is bool
+          ? json['keepSoftKeyboard'] as bool
+          : true,
       enableAudio:
           json['enableAudio'] is bool ? json['enableAudio'] as bool : true,
       turnScreenOff: json['turnScreenOff'] == true,
@@ -382,8 +430,16 @@ class ScrcpyArgsBuilder {
     if (config.powerOffOnClose) args.add('--power-off-on-close');
     if (config.forceAdbForward) args.add('--force-adb-forward');
     if (config.noControl) args.add('--no-control');
-    if (capability.supportsMouseBind && !config.noControl) {
-      args.add('--mouse-bind=${mouseBindPreset.cliValue}');
+    if (!config.noControl) {
+      if (capability.supportsMouseBind) {
+        args.add('--mouse-bind=${mouseBindPreset.cliValue}');
+      }
+      if (capability.supportsUhidKeyboard) {
+        args.add('--keyboard=${config.keyboardMode.cliValue}');
+      }
+      if (config.keyboardMode == ScrcpyKeyboardMode.sdk && config.preferText) {
+        args.add('--prefer-text');
+      }
     }
 
     if (capability.supportsNewDisplay && config.useNewDisplay) {

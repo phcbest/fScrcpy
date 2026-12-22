@@ -124,6 +124,7 @@ class _MirrorShortcutsGuideDialogState
       ('Alt + R', isEn ? 'Rotate Screen' : '旋转屏幕'),
       ('Alt + ↑ / ↓', isEn ? 'Volume + / -' : '音量加 / 减'),
       ('Alt + N', isEn ? 'Notifications' : '展开通知栏'),
+      ('Alt + K', isEn ? 'Physical Keyboard Settings' : '手机实体键盘设置'),
       ('Ctrl + C / V', isEn ? 'Sync Clipboard' : '电脑手机双向剪贴板'),
     ];
 
@@ -388,6 +389,46 @@ class _MirrorShortcutsGuideDialogState
                             ),
                           ),
                       ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.secondaryContainer
+                            .withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: colorScheme.outlineVariant
+                              .withValues(alpha: 0.65),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.keyboard_alt_outlined,
+                            size: 17,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              isEn
+                                  ? 'Chinese/CJK Typing Tip: UHID Physical Keyboard mode is enabled by default. On Windows, focusing the mirror window automatically switches the host IME to English so external IMEs will not hijack keys — type directly with your phone IME (press Alt+K to configure layout). Need the on-screen soft keyboard for adjustResize / imePadding layout testing? Toggle "Keep Soft Keyboard" live in the Mirroring panel without restarting.'
+                                  : '中文打字与布局测试提示：默认已启用「UHID 实体键盘」模式。Windows 下点击投屏窗口会自动把电脑输入法切为英文防止外部中文输入法抢键，按键直达手机由手机输入法打中/英文（按 Alt+K 可设置手机实体键盘布局）；如需弹出手机屏幕虚拟键盘测试 adjustResize / imePadding 布局变化，直接在投屏配置面板打开「保留手机虚拟键盘」即可实时生效，无需重启投屏。',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                height: 1.45,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),

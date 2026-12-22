@@ -70,6 +70,8 @@ class MirrorSessionRecord {
         config.videoBitRateMbps != latest.videoBitRateMbps ||
         config.maxFps != latest.maxFps ||
         config.videoCodec != latest.videoCodec ||
+        config.keyboardMode != latest.keyboardMode ||
+        config.preferText != latest.preferText ||
         config.enableAudio != latest.enableAudio ||
         config.turnScreenOff != latest.turnScreenOff ||
         config.stayAwake != latest.stayAwake ||
@@ -143,6 +145,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
   final Map<String, _PendingReconnect> _pendingReconnects =
       <String, _PendingReconnect>{};
   final Map<String, Timer> _reconnectTimers = <String, Timer>{};
+  final Map<String, bool> _savedShowImeBySerial = <String, bool>{};
   StreamSubscription<MirrorToolbarActionEvent>? _overlayActionSub;
   StreamSubscription<MirrorFilesDroppedEvent>? _overlayFileDropSub;
   int _seq = 0;
@@ -179,6 +182,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       _attachedOverlaySessions.clear();
       _userStoppedSessionIds.clear();
       _busyDropSessions.clear();
+      _savedShowImeBySerial.clear();
     });
     return const <String, MirrorSessionRecord>{};
   }
@@ -792,6 +796,17 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     // Cancel any pending auto-reconnect once a fresh session is explicitly launched.
     _cancelPendingReconnect(device.deviceUid);
 
+    // When using UHID/AOA physical keyboard, apply the user's `keepSoftKeyboard`
+    // preference before launching scrcpy so Android shows the full on-screen
+    // virtual keyboard (preserving real keyboard height for layout testing)
+    // instead of collapsing to a floating Pinyin strip.
+    if (!config.noControl && config.keyboardMode != ScrcpyKeyboardMode.sdk) {
+      await _applySoftKeyboardPolicyForSession(
+        device.serial,
+        keepSoftKeyboard: config.keepSoftKeyboard,
+      );
+    }
+
     final sessionId =
         'session_${DateTime.now().millisecondsSinceEpoch}_${++_seq}';
     final windowTitle = config.useNewDisplay && config.startApp.trim().isNotEmpty
@@ -929,6 +944,54 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     await ref.read(mirrorDriverProvider).stop(sessionId);
   }
 
+  Future<void> _applySoftKeyboardPolicyForSession(
+    String serial, {
+    required bool keepSoftKeyboard,
+  }) async {
+    try {
+      final shortcuts = ref.read(deviceShortcutsServiceProvider);
+      if (!_savedShowImeBySerial.containsKey(serial)) {
+        final orig = await shortcuts.getShowImeWithHardKeyboard(serial);
+        _savedShowImeBySerial[serial] = orig;
+      }
+      await shortcuts.setShowImeWithHardKeyboard(serial, keepSoftKeyboard);
+    } catch (_) {
+      // Non-fatal: mirroring proceeds even if settings command fails.
+    }
+  }
+
+  Future<void> _restoreSoftKeyboardPolicyIfUnused(String serial) async {
+    final hasOtherHardKbSession = state.values.any(
+      (s) =>
+          s.deviceSerial == serial &&
+          s.isActive &&
+          !s.config.noControl &&
+          s.config.keyboardMode != ScrcpyKeyboardMode.sdk,
+    );
+    if (hasOtherHardKbSession) return;
+    final original = _savedShowImeBySerial.remove(serial);
+    if (original == null) return;
+    try {
+      await ref
+          .read(deviceShortcutsServiceProvider)
+          .setShowImeWithHardKeyboard(serial, original);
+    } catch (_) {}
+  }
+
+  Future<void> _restoreAllSoftKeyboardPolicies() async {
+    final entries = _savedShowImeBySerial.entries.toList(growable: false);
+    _savedShowImeBySerial.clear();
+    if (entries.isEmpty) return;
+    final shortcuts = ref.read(deviceShortcutsServiceProvider);
+    await Future.wait(
+      entries.map((entry) async {
+        try {
+          await shortcuts.setShowImeWithHardKeyboard(entry.key, entry.value);
+        } catch (_) {}
+      }),
+    );
+  }
+
   Future<void> stopAllSessions() async {
     _userStoppedSessionIds.addAll(state.keys);
     _clearAllPendingReconnects();
@@ -939,6 +1002,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     _attachedOverlaySessions.clear();
     await ref.read(mirrorOverlayBridgeProvider).detachAll();
     await ref.read(mirrorDriverProvider).stopAll();
+    await _restoreAllSoftKeyboardPolicies();
   }
 
   void dismissSession(String sessionId) {
@@ -981,6 +1045,11 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
         nextConfig = nextConfig.copyWith(
           presetName: '自定义',
           forceAdbForward: true,
+        );
+      case ScrcpyQuickFixAction.fallbackKeyboardToSdk:
+        nextConfig = nextConfig.copyWith(
+          presetName: '自定义',
+          keyboardMode: ScrcpyKeyboardMode.sdk,
         );
       case ScrcpyQuickFixAction.none:
         break;
@@ -1066,6 +1135,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
         );
       }
       unawaited(_finalizeBoundsOnExit(event.sessionId));
+      unawaited(_restoreSoftKeyboardPolicyIfUnused(current.deviceSerial));
       if (!wasUserStopped) {
         _maybeScheduleAutoReconnect(current, event.state, nextLogs);
       }

@@ -104,6 +104,70 @@ void main() {
       expect(rememberedArgs, containsAllInOrder(['--window-height', '844']));
       expect(rememberedArgs, containsAllInOrder(['--window-x', '420']));
       expect(rememberedArgs, containsAllInOrder(['--window-y', '110']));
+      expect(rememberedArgs, contains('--keyboard=uhid'));
+    });
+
+    test('emits version-safe --keyboard and --prefer-text flags', () {
+      const cap5 = ScrcpyCapability(
+        major: 5,
+        minor: 1,
+        patch: 0,
+        rawVersion: 'scrcpy 5.1',
+      );
+      const cap23 = ScrcpyCapability(
+        major: 2,
+        minor: 3,
+        patch: 0,
+        rawVersion: 'scrcpy 2.3',
+      );
+
+      final uhidArgs = ScrcpyArgsBuilder.build(
+        config: ScrcpyLaunchConfig.dailyDev(),
+        serial: 'dev1',
+        windowTitle: 'Dev1',
+        capability: cap5,
+      );
+      expect(uhidArgs, contains('--keyboard=uhid'));
+      expect(uhidArgs, isNot(contains('--prefer-text')));
+
+      final sdkPreferArgs = ScrcpyArgsBuilder.build(
+        config: ScrcpyLaunchConfig.dailyDev().copyWith(
+          keyboardMode: ScrcpyKeyboardMode.sdk,
+          preferText: true,
+        ),
+        serial: 'dev1',
+        windowTitle: 'Dev1',
+        capability: cap5,
+      );
+      expect(sdkPreferArgs, contains('--keyboard=sdk'));
+      expect(sdkPreferArgs, contains('--prefer-text'));
+
+      final legacyArgs = ScrcpyArgsBuilder.build(
+        config: ScrcpyLaunchConfig.dailyDev(),
+        serial: 'dev1',
+        windowTitle: 'Dev1',
+        capability: cap23,
+      );
+      expect(legacyArgs.any((a) => a.startsWith('--keyboard=')), isFalse);
+
+      final noControlArgs = ScrcpyArgsBuilder.build(
+        config: ScrcpyLaunchConfig.dailyDev().copyWith(noControl: true),
+        serial: 'dev1',
+        windowTitle: 'Dev1',
+        capability: cap5,
+      );
+      expect(noControlArgs.any((a) => a.startsWith('--keyboard=')), isFalse);
+
+      // Default config keeps full on-screen virtual keyboard height for QA testing.
+      final defaultCfg = ScrcpyLaunchConfig.dailyDev();
+      expect(defaultCfg.keepSoftKeyboard, isTrue);
+      final roundTrip = ScrcpyLaunchConfig.fromJson(
+        defaultCfg.copyWith(keepSoftKeyboard: false).toJson(),
+      );
+      expect(roundTrip.keepSoftKeyboard, isFalse);
+      final legacyJson = Map<String, dynamic>.from(defaultCfg.toJson())
+        ..remove('keepSoftKeyboard');
+      expect(ScrcpyLaunchConfig.fromJson(legacyJson).keepSoftKeyboard, isTrue);
     });
   });
 
@@ -122,6 +186,14 @@ void main() {
       ]);
       expect(diagnosis, isNotNull);
       expect(diagnosis!.quickFix, ScrcpyQuickFixAction.enableAdbForward);
+    });
+
+    test('diagnoses UHID keyboard failures with SDK fallback quick fix', () {
+      final diagnosis = ScrcpyErrorDiagnoser.diagnose(const [
+        '[stderr] ERROR: Could not open /dev/uhid: Permission denied',
+      ]);
+      expect(diagnosis, isNotNull);
+      expect(diagnosis!.quickFix, ScrcpyQuickFixAction.fallbackKeyboardToSdk);
     });
   });
 

@@ -433,6 +433,28 @@ class DeviceShortcutsService {
     return _adbClient.shell(serial, 'am kill ${shellSingleQuote(pkg)}');
   }
 
+  /// Reads whether Android keeps showing the on-screen soft keyboard while a
+  /// physical / UHID / AOA keyboard is connected (`show_ime_with_hard_keyboard`).
+  Future<bool> getShowImeWithHardKeyboard(String serial) async {
+    final raw = await _adbClient.shell(
+      serial,
+      'settings get secure show_ime_with_hard_keyboard',
+      timeout: const Duration(seconds: 4),
+    );
+    return raw.trim() == '1';
+  }
+
+  /// Controls whether Android shows the on-screen virtual keyboard while a
+  /// physical / UHID / AOA keyboard is attached (takes effect immediately
+  /// without restarting scrcpy — ideal for testing `adjustResize` / `imePadding`).
+  Future<void> setShowImeWithHardKeyboard(String serial, bool enabled) async {
+    await _adbClient.shell(
+      serial,
+      'settings put secure show_ime_with_hard_keyboard ${enabled ? 1 : 0}',
+      timeout: const Duration(seconds: 4),
+    );
+  }
+
   /// Applies global HTTP proxy (`host:port`) on the Android device.
   Future<void> setHttpProxy(String serial, String hostPort) async {
     final normalized = hostPort.trim();

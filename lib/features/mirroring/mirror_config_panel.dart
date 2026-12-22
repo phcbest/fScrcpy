@@ -41,6 +41,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
   late final FocusNode _startAppFocus;
   bool _capturingScreenshot = false;
   bool _restartingSession = false;
+  bool _togglingSoftKeyboard = false;
 
   @override
   void initState() {
@@ -49,6 +50,54 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
     _startAppController = TextEditingController();
     _displaySpecFocus = FocusNode();
     _startAppFocus = FocusNode();
+  }
+
+  Future<void> _toggleSoftKeyboardWithHardKeyboard(
+    ScrcpyLaunchConfig config,
+    bool enabled,
+  ) async {
+    if (_togglingSoftKeyboard) return;
+    final s = AppStrings.of(context);
+    setState(() => _togglingSoftKeyboard = true);
+    try {
+      await _updateConfig(config.copyWith(keepSoftKeyboard: enabled));
+      if (widget.device.state.isReady) {
+        await ref
+            .read(deviceShortcutsServiceProvider)
+            .setShowImeWithHardKeyboard(widget.device.serial, enabled);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            enabled
+                ? (s.isEn
+                    ? 'On-screen soft keyboard forced ON (full keyboard height preserved for layout testing, applied live).'
+                    : '已开启：强制保留手机完整虚拟键盘高度（方便测试布局，实时生效）。')
+                : (s.isEn
+                    ? 'On-screen soft keyboard hidden while UHID/AOA keyboard is active (applied live).'
+                    : '已关闭：实体键盘模式下收起手机虚拟键盘以腾出画面空间（实时生效）。'),
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.actionFailedMsg(
+              s.isEn ? 'Soft Keyboard Toggle' : '切换手机虚拟键盘',
+              e,
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _togglingSoftKeyboard = false);
+      }
+    }
   }
 
   @override
@@ -659,6 +708,52 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     }
                   },
                 ),
+                _LabeledDropdown<ScrcpyKeyboardMode>(
+                  label: s.isEn ? 'Keyboard Input' : '键盘输入模式',
+                  width: 215,
+                  value: config.keyboardMode,
+                  items: [
+                    DropdownMenuItem(
+                      value: ScrcpyKeyboardMode.uhid,
+                      child: Text(
+                        s.isEn
+                            ? 'UHID Physical (Recommended)'
+                            : 'UHID 实体键盘（推荐）',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    DropdownMenuItem(
+                      value: ScrcpyKeyboardMode.sdk,
+                      child: Text(
+                        s.isEn
+                            ? 'SDK Inject (Compat)'
+                            : 'SDK 注入（兼容模式）',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    DropdownMenuItem(
+                      value: ScrcpyKeyboardMode.aoa,
+                      child: Text(
+                        s.isEn
+                            ? 'AOA Hardware (USB)'
+                            : 'AOA 硬件键盘（仅 USB）',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                  onChanged: cap.supportsUhidKeyboard || !scrcpyReady
+                      ? (v) {
+                          if (v != null) {
+                            _updateConfig(
+                              config.copyWith(keyboardMode: v),
+                            );
+                          }
+                        }
+                      : null,
+                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -767,6 +862,63 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     config.copyWith(presetName: '自定义', forceAdbForward: v),
                   ),
                 ),
+                if (config.keyboardMode == ScrcpyKeyboardMode.sdk)
+                  FilterChip(
+                    label: Text(
+                      s.isEn ? 'Prefer Text Input' : '优先文本注入',
+                    ),
+                    selected: config.preferText,
+                    onSelected: (v) => _updateConfig(
+                      config.copyWith(preferText: v),
+                    ),
+                  ),
+                if (config.keyboardMode != ScrcpyKeyboardMode.sdk) ...[
+                  Tooltip(
+                    message: s.isEn
+                        ? 'Force Android to show the full on-screen virtual keyboard (preserving real keyboard height for adjustResize / imePadding layout testing) instead of collapsing to a floating Pinyin bar. Auto-restores phone setting on disconnect.'
+                        : '强制开启手机屏幕完整虚拟键盘（保留真实键盘高度，避免变成小条浮动拼音，方便测试 adjustResize / imePadding 布局变化）；退出投屏自动还原手机原设置。',
+                    child: FilterChip(
+                      avatar: const Icon(Icons.keyboard_outlined, size: 15),
+                      label: Text(
+                        s.isEn ? 'Force Soft Keyboard' : '强制保留手机虚拟键盘',
+                      ),
+                      selected: config.keepSoftKeyboard,
+                      onSelected: _togglingSoftKeyboard
+                          ? null
+                          : (v) => _toggleSoftKeyboardWithHardKeyboard(
+                                config,
+                                v,
+                              ),
+                    ),
+                  ),
+                  if (widget.device.state.isReady)
+                    Tooltip(
+                      message: s.isEn
+                          ? 'Open Android Physical Keyboard settings to configure phone IME for UHID typing (or press Alt+K in mirror window).'
+                          : '打开手机「实体键盘」设置，配置 UHID 实体键盘的中文/英文输入法（投屏窗口内按 Alt+K 也可直达）。',
+                      child: ActionChip(
+                        avatar: const Icon(Icons.keyboard_alt_outlined, size: 15),
+                        label: Text(
+                          s.isEn ? 'Phone Keyboard Settings' : '手机实体键盘设置',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onPressed: () => _runQuickAction(
+                          s.isEn ? 'Phone Keyboard Settings' : '打开实体键盘设置',
+                          () async {
+                            await ref
+                                .read(deviceShortcutsServiceProvider)
+                                .runShellCommand(
+                                  widget.device.serial,
+                                  'am start -a android.settings.HARD_KEYBOARD_SETTINGS',
+                                );
+                            return s.isEn
+                                ? 'Opened Physical Keyboard settings on ${widget.device.displayName}.'
+                                : '已在 ${widget.device.displayName} 打开「实体键盘」设置。';
+                          },
+                        ),
+                      ),
+                    ),
+                ],
               ],
             ),
             const Divider(height: 24),
