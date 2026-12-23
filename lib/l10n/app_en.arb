@@ -1,0 +1,3057 @@
+{
+  "@@locale": "en",
+  "coreOpenFolder": "Open Folder",
+  "coreTimeMachineSavedCrashFor": "Time Machine saved crash for {pkg} ({activityCount} Activity events)",
+  "@coreTimeMachineSavedCrashFor": {
+    "placeholders": {
+      "pkg": {
+        "type": "Object"
+      },
+      "activityCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreCrashTimeMachineActiveOn": "Crash Time Machine active on {watchedDevices} device(s) (click to configure)",
+  "@coreCrashTimeMachineActiveOn": {
+    "placeholders": {
+      "watchedDevices": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreTimeMachineActiveDeviceS": "Time Machine active ({watchedDevices} device(s)) · Latest crash: {latestPackage} (click to open folder)",
+  "@coreTimeMachineActiveDeviceS": {
+    "placeholders": {
+      "watchedDevices": {
+        "type": "Object"
+      },
+      "latestPackage": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreTimeMachine": "Time Machine",
+  "coreTimeMachine2": "Time Machine ({capturedCount})",
+  "@coreTimeMachine2": {
+    "placeholders": {
+      "capturedCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreFiltersOutUnrelatedBackgroundSystem": "Filters out unrelated background system or OEM daemon crashes so only crashes of the app you are currently using are recorded.",
+  "coreActiveForegroundApplicationOnly": "Active foreground application only",
+  "coreEnableAutomaticCrashRecording": "Enable automatic crash recording",
+  "coreContinuouslyRecordsActivityLifecycleTrails": "Continuously records Activity lifecycle trails over ADB Server TCP. Whenever the active Android application crashes or hits ANR, automatically saves a full report (stack trace, Activity timeline, Task/Fragment dump, logcat & screenshot) into the same capture folder.",
+  "coreCrashTimeMachine": "Crash Time Machine",
+  "coreAutoReconnectWithin20sAfter": "Auto-reconnect within 20s after unexpected disconnect",
+  "coreAutomaticallyRelaunchMirroringIfA": "Automatically relaunch mirroring if a USB cable loosens or Wi-Fi drops and the same device returns online within 20 seconds (manual window close will not trigger).",
+  "coreAutoReconnectMirroring": "Auto-Reconnect Mirroring",
+  "coreArrangeAllActiveMirrorWindows": "Arrange all active mirror windows side-by-side without overlap",
+  "coreTile": "Tile",
+  "coreTileWindows": "Tile Windows",
+  "coreSettingsChangedSinceThisMirror": "Settings changed since this mirror started — click to apply immediately while preserving window geometry",
+  "coreApplyRestart": "Apply & Restart",
+  "coreGamepad3X": "Gamepad (3.x+)",
+  "coreStartApp3X": "Start App (3.x+)",
+  "coreVirtualDisplay3X": "Virtual Display (3.x+)",
+  "coreCamera": "Camera",
+  "coreAudio": "Audio",
+  "coreOnline": "Online",
+  "coreOffline": "Offline",
+  "coreActivate": "Activate",
+  "coreActive": "Active",
+  "coreNoAdditionalScrcpyVersionsDownloaded": "No additional scrcpy versions downloaded to the app data directory yet.",
+  "coreCurrentlyUsingBuiltInRuntime": "Currently using built-in runtime ({dir}).",
+  "@coreCurrentlyUsingBuiltInRuntime": {
+    "placeholders": {
+      "dir": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreUseSystemPath": "Use System PATH",
+  "coreUseBuiltIn": "Use Built-in",
+  "coreInstalledIsolatedVersionsRollbackReady": "Installed Isolated Versions (Rollback Ready)",
+  "coreReinstall": "Reinstall",
+  "coreDownloadHotUpdate": "Download & Hot-Update",
+  "coreCancelDownload": "Cancel Download",
+  "coreImportOfflineArchiveZipTar": "Import Offline Archive (.zip / .tar.gz)",
+  "coreCheckUpdates": "Check Updates",
+  "coreLeaveBlankForOfficialGithub": "Leave blank for official GitHub Releases",
+  "coreCustomManifestJsonOptional": "Custom Manifest JSON (optional)",
+  "coreEGHttpsGhProxy": "e.g. https://gh-proxy.com/",
+  "coreGithubMirrorPrefixOptional": "GitHub Mirror Prefix (optional)",
+  "coreLookupOrderCustomPathApp": "Lookup order: Custom Path > App Data Dir > Built-in > System PATH. Downloaded versions are isolated in the app data directory for safe rollback.",
+  "coreScrcpyRuntimeUpdateOfflineImport": "scrcpy Runtime Update & Offline Import",
+  "coreCustomizePrimaryAccentColorsAcross": "Customize primary accent colors across buttons, tabs, and highlights.",
+  "coreAccentColorScheme": "Accent Color Scheme",
+  "coreDark": "Dark",
+  "coreLight": "Light",
+  "coreSystem": "System",
+  "coreSwitchBetweenLightDarkOr": "Switch between light, dark, or system theme. Companion toolbar adapts automatically.",
+  "coreThemeMode": "Theme Mode",
+  "coreExitApplicationDirectly": "Exit application directly",
+  "coreMinimizeToSystemTrayHide": "Minimize to system tray (hide taskbar)",
+  "coreAskEveryTime": "Ask every time",
+  "coreControlWhetherClickingTheClose": "Control whether clicking the close button asks, minimizes to tray, or exits directly.",
+  "coreWhenClosingControlCenter": "When Closing Control Center",
+  "coreFollowSystem": "Follow System",
+  "coreSwitchInterfaceLanguageImmediatelyWithout": "Switch interface language immediately without restarting.",
+  "coreDisplayLanguage": "Display Language",
+  "coreContainerFormat": "Container Format",
+  "coreDisableIfYourDeviceIs": "Disable if your device is below Android 11 or you only need silent video.",
+  "coreRecordDeviceAudioAndroid11": "Record Device Audio (Android 11+)",
+  "coreUsesHeadlessScrcpyRecordingWith": "Uses headless scrcpy recording with graceful trailer finalization. Inherits the device bitrate, resolution, and FPS settings.",
+  "coreScreenRecordingOptions": "Screen Recording Options",
+  "coreWhenEnabledCapturingAScreenshot": "When enabled, capturing a screenshot saves the PNG file and copies the image directly to the system clipboard (Ctrl+V ready).",
+  "coreCopyScreenshotToClipboard": "Copy Screenshot to Clipboard",
+  "coreCaptureSaveDirectorySaved": "Capture save directory saved",
+  "coreDefaultDesktop": "Default (Desktop)",
+  "coreBrowseFolder": "Browse Folder...",
+  "coreActiveSavePath": "Active save path: {path}",
+  "@coreActiveSavePath": {
+    "placeholders": {
+      "path": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreCustomSaveFolderBlankDesktop": "Custom save folder (blank = Desktop/fScrcpy)",
+  "coreLeaveEmptyToSaveInto": "Leave empty to save into the Desktop/fScrcpy folder with formatted timestamps (YYYY-MM-DD_HH-mm-ss).",
+  "coreCaptureSaveDirectory": "Capture Save Directory",
+  "corePreviewGuide": "Preview Guide",
+  "coreAutomaticallyShownOnlyOnYour": "Automatically shown only on your first mirror session. You can reopen it here anytime.",
+  "coreFirstTimeMirroringGuide": "First-Time Mirroring Guide",
+  "coreAppliesUniformlyToAllDevices": "Applies uniformly to all devices via native scrcpy --mouse-bind. Changes take effect on the next mirror launch.",
+  "coreGlobalMouseNavigationMapping": "Global Mouse Navigation Mapping",
+  "coreAdbPaths": "ADB & Paths",
+  "coreRuntimeUpdates": "Runtime & Updates",
+  "coreAppearanceColor": "Appearance & Color",
+  "coreShortcutsControls": "Shortcuts & Controls",
+  "coreCaptureRecord": "Capture & Record",
+  "coreGeneralWindow": "General & Window",
+  "coreRememberMyChoiceChangeableAnytime": "Remember my choice (changeable anytime in Settings Center)",
+  "coreStopManagedScrcpySessionsAnd": "Stop managed scrcpy sessions and close fScrcpy (ADB server stays alive)",
+  "coreExitApplication": "Exit Application",
+  "coreHideFromTaskbarAndStay": "Hide from taskbar and stay in system tray; click tray icon to restore",
+  "coreMinimizeToSystemTray": "Minimize to System Tray",
+  "coreCloseFscrcpy": "Close fScrcpy",
+  "coreMirrorLogsError": "Mirror Logs (Error)",
+  "coreActiveMirrors": "Active Mirrors",
+  "coreMirrorLogs": "Mirror Logs",
+  "coreOnline2": "Online",
+  "coreAdbServerClickToConfigure": "ADB Server: {address} ({source}) · Click to configure",
+  "@coreAdbServerClickToConfigure": {
+    "placeholders": {
+      "address": {
+        "type": "Object"
+      },
+      "source": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreAutoFallback": "Auto-Fallback",
+  "coreCustom": "Custom",
+  "coreEnvAndroidAdbServerPort": "Env (ANDROID_ADB_SERVER_PORT)",
+  "coreDefault": "Default",
+  "coreAdbDisconnected": "ADB {endpoint} Disconnected",
+  "@coreAdbDisconnected": {
+    "placeholders": {
+      "endpoint": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreReconnectingAdb": "Reconnecting ADB {endpoint}...",
+  "@coreReconnectingAdb": {
+    "placeholders": {
+      "endpoint": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreConnectingAdb": "Connecting ADB {endpoint}...",
+  "@coreConnectingAdb": {
+    "placeholders": {
+      "endpoint": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreAdbConnected": "ADB {endpoint} Connected",
+  "@coreAdbConnected": {
+    "placeholders": {
+      "endpoint": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreConnect": "Connect",
+  "coreDeviceAddress": "Device Address",
+  "coreConnectDirectlyViaAdbServer": "Connect directly via ADB Server protocol (defaults to port 5555 when omitted).",
+  "corePairDevice": "Pair Device",
+  "coreEG1921681": "e.g. 192.168.1.25:41589",
+  "coreWirelessDebugPortOptionalAuto": "Wireless Debug Port (optional auto-connect)",
+  "coreEG482910": "e.g. 482910",
+  "core6DigitPairingCode": "6-Digit Pairing Code",
+  "coreEG19216812": "e.g. 192.168.1.25:37123",
+  "corePairingIpPort": "Pairing IP & Port",
+  "coreRefreshQrCode": "Refresh QR Code",
+  "coreWaitingForPhoneBroadcastAdb": "Waiting for phone broadcast (_adb-tls-pairing._tcp)...",
+  "coreOnPhoneDeveloperOptionsWireless": "On phone: Developer Options -> Wireless Debugging -> Pair device with QR code",
+  "coreDirectIp": "Direct IP",
+  "corePairingCode": "Pairing Code",
+  "coreQrPair11": "QR Pair (11+)",
+  "coreWirelessAdbConnectPairing": "Wireless ADB Connect & Pairing",
+  "coreWaitingForScrcpyOutput": "Waiting for scrcpy output...",
+  "coreCollapseConsole": "Collapse console",
+  "coreClearFinishedSessions": "Clear finished sessions",
+  "coreMirrorLogsCopied": "Mirror logs copied",
+  "coreCopySessionLogs": "Copy session logs",
+  "coreAutoScrollPaused": "Auto-scroll paused",
+  "coreAutoScrollEnabled": "Auto-scroll enabled",
+  "coreStopAll": "Stop All",
+  "coreStop": "Stop",
+  "coreNoMirroringSessionsYetLive": "No mirroring sessions yet. Live scrcpy logs will stream here once started.",
+  "coreQuickFixRetry": "Quick Fix & Retry",
+  "coreViewLogs": "View Logs",
+  "coreTotalActiveMirrors": "Total active mirrors: {count}",
+  "@coreTotalActiveMirrors": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreEGComAndroidSettings": "e.g. +com.android.settings",
+  "coreStartAppPackageOptional": "Start App Package (optional)",
+  "coreBlankForAutoOrE": "Blank for auto, or e.g. 1080x2400/420",
+  "coreVirtualDisplaySpecOptional": "Virtual Display Spec (optional)",
+  "coreCurrentScrcpyVersionIsBelow": "Current scrcpy version is below 3.0. Upgrade in Settings Center -> Runtime & Updates.",
+  "coreLaunchAnAppInsideAn": "Launch an app inside an isolated virtual display without disturbing the main phone screen.",
+  "coreVirtualDisplayAppWindowScrcpy": "Virtual Display / App Window (scrcpy 3.x+)",
+  "coreForceAdbForward": "Force adb forward",
+  "corePowerOffOnClose": "Power Off on Close",
+  "coreBorderless": "Borderless",
+  "coreAlwaysOnTop": "Always on Top",
+  "coreShowTouchesT": "Show Touches (-t)",
+  "coreStayAwakeW": "Stay Awake (-w)",
+  "coreTurnScreenOffS": "Turn Screen Off (-S)",
+  "coreAudioForwarding": "Audio Forwarding",
+  "coreResetRememberedWindowSizePosition": "Reset remembered window size & position",
+  "coreSaved": "Saved {w}×{h}",
+  "@coreSaved": {
+    "placeholders": {
+      "w": {
+        "type": "Object"
+      },
+      "h": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreRememberWindowBounds": "Remember Window Bounds",
+  "coreTopEdgeAutoHide": "Top-Edge Auto-Hide",
+  "coreRightSideToolbar": "Right Side Toolbar",
+  "coreUnlimitedNative": "Unlimited (Native)",
+  "coreLarge1000Px": "Large (1000 px)",
+  "coreStandard800Px": "Standard (800 px)",
+  "coreCompact640Px": "Compact (640 px)",
+  "coreAutoFit72Height": "Auto-fit (~72% height)",
+  "coreHideQuickHintBar": "Hide quick hint bar",
+  "coreGotIt": "Got It",
+  "coreKeyboardShortcutsInsideMirrorWindow": "Keyboard Shortcuts (Inside Mirror Window)",
+  "coreWindowCompanionBarTricks": "Window & Companion Bar Tricks",
+  "coreMouseNavigationZeroLatencyNative": "Mouse Navigation (Zero-Latency Native)",
+  "coreQuickTipForYourFirst": "Quick tip for your first mirror session — adjust anytime in Settings Center -> Shortcuts & Controls.",
+  "coreMirroringControlsMouseShortcuts": "Mirroring Controls & Mouse Shortcuts",
+  "coreControlsGuide": "Controls Guide",
+  "corePassthroughGamesShiftNav": "Passthrough (Games / Shift+Nav)",
+  "core3ButtonRBackM": "3-Button (R:Back · M:Recents)",
+  "coreStandardRBackMHome": "Standard (R:Back · M:Home)",
+  "coreMouseShortcuts": "Mouse Shortcuts",
+  "coreInitialWindowSize": "Initial Window Size",
+  "coreVideoCodec": "Video Codec",
+  "coreMaxFps": "Max FPS",
+  "coreVideoBitrate": "Video Bitrate",
+  "coreNativeResolution": "Native Resolution",
+  "coreMaxSize": "Max Size",
+  "coreBatterySaver12804mOff": "Battery Saver (1280 · 4M · Off)",
+  "coreHighQualityNative16mH": "High Quality (Native · 16M · H.265)",
+  "coreDailyDev192012m": "Daily Dev (1920 · 12M)",
+  "corePresets": "Presets:",
+  "coreFailed": "{label} failed: {e}",
+  "@coreFailed": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      },
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreRecordingFailed": "Recording failed: {err}",
+  "@coreRecordingFailed": {
+    "placeholders": {
+      "err": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreRecordingSaved": "Recording saved: {path}",
+  "@coreRecordingSaved": {
+    "placeholders": {
+      "path": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreRecordingStarted": "Recording started: {path}",
+  "@coreRecordingStarted": {
+    "placeholders": {
+      "path": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreOpenCaptureFolder": "Open capture folder",
+  "coreCopyToClipboard": "Copy to Clipboard",
+  "coreSaving": "Saving...",
+  "coreStop2": "Stop ({duration})",
+  "@coreStop2": {
+    "placeholders": {
+      "duration": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreRecord": "Record",
+  "coreCopied": "Copied",
+  "coreSaved2": "Saved",
+  "coreCapturing": "Capturing...",
+  "coreScreenshot": "Screenshot",
+  "coreRotateScreen": "Rotate Screen",
+  "corePhoneScreenIsOffClick": "Phone screen is off · Click to wake phone display",
+  "coreTurnPhoneScreenOffWhile": "Turn phone screen off while keeping mirroring active",
+  "coreScreenOff": "Screen Off",
+  "corePowerWake": "Power / Wake",
+  "coreVolume": "Volume -",
+  "coreVolume2": "Volume +",
+  "coreNotifications": "Notifications",
+  "coreRecents": "Recents",
+  "coreHome": "Home",
+  "coreBack": "Back",
+  "coreQuickRemote": "Quick Remote:",
+  "coreInstallScrcpyFirst": "Install scrcpy First",
+  "coreStartMirroring": "Start Mirroring",
+  "coreStopPid": "Stop (PID {pid})",
+  "@coreStopPid": {
+    "placeholders": {
+      "pid": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreGlobalProfileWindowBoundsSaved": "Global profile (window bounds saved per device)",
+  "coreMirroringConfigPresets": "Mirroring Config & Presets",
+  "coreOneClickHttpCaptureProxy": "One-click HTTP capture proxy toggle, hardware control bar, and custom ADB shell command snippets.",
+  "coreShortcutsSnippetsSprint4": "Shortcuts & Snippets (Sprint 4)",
+  "coreFixedSizeRingBufferWith": "Fixed-size ring buffer with throttled UI refresh, package-to-PID auto tracking, level and regex filtering.",
+  "coreLiveLogcatViewerSprint3": "Live Logcat Viewer (Sprint 3)",
+  "coreBuiltOnAdbSyncBinary": "Built on ADB sync binary protocol with directory browsing, drag-and-drop transfers, live byte progress, and cancellation.",
+  "coreVisualFileExplorerSprint3": "Visual File Explorer (Sprint 3)",
+  "corePackageSearchDragAndDrop": "Package search, drag-and-drop APK / Split APKs installation, APK export, and foreground Activity inspector.",
+  "coreAppManagerSprint3": "App Manager (Sprint 3)",
+  "coreInspectionWarning": "Inspection warning: {err}",
+  "@coreInspectionWarning": {
+    "placeholders": {
+      "err": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreTransport": "Transport",
+  "coreNormalizedUid": "Normalized UID",
+  "coreDisplay": "Display",
+  "coreAndroid": "Android",
+  "coreModel": "Model",
+  "coreManufacturer": "Manufacturer",
+  "coreConnectionIdentity": "Connection & Identity",
+  "coreHardwareSystem": "Hardware & System",
+  "coreInstallRuntime": "Install Runtime",
+  "coreDownloadTheLatestOfficialScrcpy": "Download the latest official scrcpy or import a local zip archive in Settings Center.",
+  "coreScrcpyRuntimeNotInstalled": "scrcpy Runtime Not Installed",
+  "coreShellCommandsAreCurrentlyUnavailable": "Shell commands are currently unavailable. Check your USB cable or Wi-Fi connection.",
+  "corePleaseTapAllowUsbDebugging": "Please tap \"Allow USB debugging\" on your Android device to continue.",
+  "coreDeviceStatus": "Device status: {stateLabel}",
+  "@coreDeviceStatus": {
+    "placeholders": {
+      "stateLabel": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreCopied2": "Copied {label}: {val}",
+  "@coreCopied2": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      },
+      "val": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreFailedToLaunchMirror": "Failed to launch mirror: {e}",
+  "@coreFailedToLaunchMirror": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreDisconnectFailed": "Disconnect failed: {e}",
+  "@coreDisconnectFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreSwitchToWiFiFailed": "Switch to Wi-Fi failed: {e}",
+  "@coreSwitchToWiFiFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreDisconnected": "Disconnected {addr}",
+  "@coreDisconnected": {
+    "placeholders": {
+      "addr": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreConnectedTo": "Connected to {addr}",
+  "@coreConnectedTo": {
+    "placeholders": {
+      "addr": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreEnablingTcpip5555ForAnd": "Enabling tcpip 5555 for {name} and connecting to {ip}:5555...",
+  "@coreEnablingTcpip5555ForAnd": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "ip": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreNoWlanIpDetectedConnect": "No WLAN IP detected. Connect the phone to the same Wi-Fi and refresh device details.",
+  "coreDeviceAlias": "Device Alias",
+  "coreAliasBindsToNormalizedHardware": "Alias binds to normalized hardware UID ({uid}) and persists across USB / Wi-Fi. Leave empty to restore default model name.",
+  "@coreAliasBindsToNormalizedHardware": {
+    "placeholders": {
+      "uid": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreSetDeviceAlias": "Set Device Alias",
+  "coreRefreshDeviceDetails": "Refresh device details",
+  "coreRenameDeviceAlias": "Rename device alias",
+  "coreDirectUsbCableConnectionSerial": "Direct USB cable connection\nSerial: {serial}",
+  "@coreDirectUsbCableConnectionSerial": {
+    "placeholders": {
+      "serial": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreDirectTcpIpWirelessConnection": "Direct TCP/IP wireless connection\nAddress: {serial}",
+  "@coreDirectTcpIpWirelessConnection": {
+    "placeholders": {
+      "serial": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreAutoDiscoveredViaAndroidWireless": "Auto-discovered via Android Wireless Debugging (mDNS TLS)\nADB ID: {serial}",
+  "@coreAutoDiscoveredViaAndroidWireless": {
+    "placeholders": {
+      "serial": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreAutoDiscoveredMdnsTls": "Auto-discovered (mDNS TLS)",
+  "coreAutoMdns": "Auto mDNS",
+  "coreWiFiIp": "Wi-Fi IP",
+  "coreAutoDiscovered": "Auto-discovered",
+  "coreExpandCollapseConnections": "Expand / collapse connections",
+  "coreCopyDeviceId": "Copy Device ID",
+  "coreRemovedOfflineDevice": "Removed offline device: {name}",
+  "@coreRemovedOfflineDevice": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreRemoveOfflineDevice": "Remove Offline Device",
+  "coreDisconnectThisWiFiChannel": "Disconnect this Wi-Fi channel",
+  "coreLinks": "{count} links",
+  "@coreLinks": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreDisconnect": "Disconnect",
+  "coreSwitchToWiFi": "Switch to Wi-Fi",
+  "coreLive": "Live",
+  "coreInstallScrcpy": "Install scrcpy",
+  "coreStopMirroring": "Stop Mirroring",
+  "coreMirrorNow": "Mirror Now",
+  "coreReconnectAdbServer": "Reconnect ADB Server",
+  "coreOpenRuntimeSettings": "Open Runtime Settings",
+  "coreInstallTheBundledOnlineScrcpy": "Install the bundled/online scrcpy runtime (includes adb) in Settings Center, or configure a custom adb path.",
+  "coreAdbEnvironmentNotFound": "ADB Environment Not Found",
+  "corePlugInAUsbDevice": "Plug in a USB device with debugging enabled, or pair wirelessly via QR code / pairing code.",
+  "coreWaitingForAndroidDevices": "Waiting for Android Devices",
+  "coreWaitingForAdbServer": "Waiting for ADB Server...",
+  "coreNoDevicesDetectedConnectVia": "No devices detected\nConnect via USB debugging or use wireless pairing above",
+  "coreRetry": "Retry",
+  "coreConnectingToAdbServer": "Connecting to ADB Server...",
+  "coreConnectedDirectlyToAdbServer": "Connected directly to ADB Server ({endpoint})",
+  "@coreConnectedDirectlyToAdbServer": {
+    "placeholders": {
+      "endpoint": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreShortcuts": "Shortcuts",
+  "coreFiles": "Files",
+  "coreApps": "Apps",
+  "coreOverviewMirror": "Overview & Mirror",
+  "coreH264BestCompat": "H.264 (Best Compat)",
+  "coreUnknown": "Unknown",
+  "coreAuthorizing": "Authorizing",
+  "coreUnauthorized": "Unauthorized",
+  "coreOffline2": "Offline",
+  "coreOnline3": "Online",
+  "coreMissing": "Missing",
+  "coreSystemPath": "System PATH",
+  "coreBuiltIn": "Built-in",
+  "coreAppDataDir": "App Data Dir",
+  "coreCustomPath": "Custom Path",
+  "coreNotReady": "Not ready",
+  "coreNotFound": "Not found",
+  "coreNotInstalled": "Not installed",
+  "coreDetecting": "Detecting...",
+  "coreBrowse": "Browse...",
+  "coreClear": "Clear",
+  "coreDismiss": "Dismiss",
+  "coreCopy": "Copy",
+  "coreSave": "Save",
+  "coreCancel": "Cancel",
+  "coreClose": "Close",
+  "coreBackToDevices": "Back to Devices",
+  "coreSettingsCenter": "Settings Center",
+  "coreDoubleClickToCast": "Double-click to cast",
+  "coreDevices": "Devices",
+  "coreWirelessQrPair": "Wireless / QR Pair",
+  "coreScreenshotCopiedSaved": "Screenshot copied to clipboard & saved: {path}",
+  "@coreScreenshotCopiedSaved": {
+    "placeholders": {
+      "path": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreScreenshotSaved": "Screenshot saved: {path}",
+  "@coreScreenshotSaved": {
+    "placeholders": {
+      "path": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreCloseDialogBodyActive": "There are {activeMirrors} active mirroring session(s). Choose whether to minimize to the system tray (keeping mirroring alive) or exit completely.",
+  "@coreCloseDialogBodyActive": {
+    "placeholders": {
+      "activeMirrors": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreCloseDialogBodyIdle": "Choose how fScrcpy should behave when closing the main control center:",
+  "coreBatteryLevel": "Battery {level}%",
+  "@coreBatteryLevel": {
+    "placeholders": {
+      "level": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreLatestReleaseUpdateAvailable": "Latest: scrcpy v{ver} (Update available)",
+  "@coreLatestReleaseUpdateAvailable": {
+    "placeholders": {
+      "ver": {
+        "type": "Object"
+      }
+    }
+  },
+  "coreLatestReleaseUpToDate": "Latest: scrcpy v{ver} (Up to date)",
+  "@coreLatestReleaseUpToDate": {
+    "placeholders": {
+      "ver": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellDropApkFilesOrRegular": "Drop .apk files or regular files to send to {deviceName}.",
+  "@shellDropApkFilesOrRegular": {
+    "placeholders": {
+      "deviceName": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellNothingToTransfer": "Nothing to transfer",
+  "shellDiscoversApkFilesInsideDropped": "Discovers .apk files inside dropped folder(s) for {deviceName}.",
+  "@shellDiscoversApkFilesInsideDropped": {
+    "placeholders": {
+      "deviceName": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellDropToScanFolderS": "Drop to scan {directoryCount} folder(s) for APKs",
+  "@shellDropToScanFolderS": {
+    "placeholders": {
+      "directoryCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellPushToSdcardDownloadPure": "Push to {deviceName} · /sdcard/Download (pure ADB sync)",
+  "@shellPushToSdcardDownloadPure": {
+    "placeholders": {
+      "deviceName": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellDropToSendFiles": "Drop to send {regularFileCount} files",
+  "@shellDropToSendFiles": {
+    "placeholders": {
+      "regularFileCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellDropToSend": "Drop to send {firstRegularFileName}",
+  "@shellDropToSend": {
+    "placeholders": {
+      "firstRegularFileName": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellTargetDeviceRDOverwrite": "Target device: {deviceName} (-r -d overwrite & downgrade)",
+  "@shellTargetDeviceRDOverwrite": {
+    "placeholders": {
+      "deviceName": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellDropToInstallApkFiles": "Drop to install {apkCount} APK files",
+  "@shellDropToInstallApkFiles": {
+    "placeholders": {
+      "apkCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellDropToInstall": "Drop to install {firstApkName}",
+  "@shellDropToInstall": {
+    "placeholders": {
+      "firstApkName": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellTargetDeviceFilesSdcardDownload": "Target device: {deviceName} · files -> /sdcard/Download",
+  "@shellTargetDeviceFilesSdcardDownload": {
+    "placeholders": {
+      "deviceName": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellDropToInstallApkS": "Drop to install {apkCount} APK(s) & send {regularFileCount} file(s)",
+  "@shellDropToInstallApkS": {
+    "placeholders": {
+      "apkCount": {
+        "type": "Object"
+      },
+      "regularFileCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellApkFilesInstallAutomaticallyOther": ".apk files install automatically · other files push to /sdcard/Download",
+  "shellPleaseWaitUntilTheActive": "Please wait until the active install or transfer completes.",
+  "shellProcessingDroppedItems": "Processing dropped items...",
+  "shellAlignAsAdb": "Align AS ADB",
+  "shellAdbConflict": "ADB Conflict",
+  "shellAdbDiffersFromAndroidStudio": "ADB differs from Android Studio ({activeVer} vs {studioVer}).\nClick to open Settings and align with one click.",
+  "@shellAdbDiffersFromAndroidStudio": {
+    "placeholders": {
+      "activeVer": {
+        "type": "Object"
+      },
+      "studioVer": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellAndroidStudioCompanionBridgeReady": "Android Studio Companion bridge ready (port {port}). Click to one-click install the AS plugin.",
+  "@shellAndroidStudioCompanionBridgeReady": {
+    "placeholders": {
+      "port": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellAndroidStudioCompanionConnectedClick": "Android Studio Companion connected ({ideName}). Click for details.",
+  "@shellAndroidStudioCompanionConnectedClick": {
+    "placeholders": {
+      "ideName": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellDismiss": "Dismiss",
+  "shellDetails": "Details",
+  "shellDownload": "Download",
+  "shellRestartUpdate": "Restart & Update",
+  "shellOpenPackage": "Open Package",
+  "shellRestartingToApplyV": "Restarting to apply v{version}...",
+  "@shellRestartingToApplyV": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellFscrcpyVIsReadyRestart": "fScrcpy v{version} is ready — restart to swap in-place.",
+  "@shellFscrcpyVIsReadyRestart": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellStagingInstallFreeUpdateV": "Staging install-free update v{version}...",
+  "@shellStagingInstallFreeUpdateV": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellVerifyingSha256ForV": "Verifying SHA-256 for v{version}...",
+  "@shellVerifyingSha256ForV": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellDownloadingFscrcpyV": "Downloading fScrcpy v{version}... {pct}",
+  "@shellDownloadingFscrcpyV": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      },
+      "pct": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellInstall": "Install",
+  "shellManage": "Manage",
+  "shell1ClickOfflineInstallFor": "1-click offline install for toolbar mirror, gutter DeepLink, PSI jump & Attach Debugger.",
+  "shellClickToInspectSyncedProjects": "Click to inspect synced projects or manage plugin installations.",
+  "shellAndroidStudioCompanionPlugin": "Android Studio Companion Plugin",
+  "shellAndroidStudioConnected": "Android Studio Connected · {ideName}",
+  "@shellAndroidStudioConnected": {
+    "placeholders": {
+      "ideName": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellDismissForNow": "Dismiss for now",
+  "shell1ClickInstall": "1-Click Install",
+  "shellUnlockAsToolbar1Click": "Unlock AS toolbar 1-click high-FPS mirror, editor gutter Activity/DeepLink launch, PSI jump-to-source, and 1-click Attach Debugger.",
+  "shellAndroidStudioCompanionPlugin87": "Android Studio Companion Plugin (87 KB · Offline 1-Click Install)",
+  "shell1ClickInstallPsiJump": "1-click install · PSI jump & debug",
+  "shellConnected": "Connected · {ideName}",
+  "@shellConnected": {
+    "placeholders": {
+      "ideName": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellAsCompanionPlugin": "AS Companion Plugin",
+  "shellCrashTimeMachine": "Crash Time Machine ({length})",
+  "@shellCrashTimeMachine": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellInspectPsiJump": "Inspect / PSI Jump",
+  "shellText": "; ",
+  "shellCompleted": "Completed",
+  "shellFailed": "{length} failed ({first})",
+  "@shellFailed": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "first": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellSentFileSToSdcard": "sent {pushedFiles} file(s) to /sdcard/Download",
+  "@shellSentFileSToSdcard": {
+    "placeholders": {
+      "pushedFiles": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellInstalledApkS": "installed {installedApks} APK(s)",
+  "@shellInstalledApkS": {
+    "placeholders": {
+      "installedApks": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellInstallingApk": "Installing APK ({v0}/{length}): {name}...",
+  "@shellInstallingApk": {
+    "placeholders": {
+      "v0": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      },
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellInstallingSplitApks": "Installing {length} Split APKs...",
+  "@shellInstallingSplitApks": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellInstalling": "Installing {first}...",
+  "@shellInstalling": {
+    "placeholders": {
+      "first": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellTransferringSdcardDownload": "Transferring ({v0}/{length}): {name} -> /sdcard/Download...",
+  "@shellTransferringSdcardDownload": {
+    "placeholders": {
+      "v0": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      },
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "shellPreparingDroppedFiles": "Preparing dropped files...",
+  "shellNoInstallableApksOrUploadable": "No installable APKs or uploadable files found.",
+  "shellADragAndDropTransfer": "A drag-and-drop transfer is already in progress.",
+  "settingsProbeFailed": "Probe failed",
+  "settingsReScan": "Re-scan",
+  "settingsRestoreAutoAdb": "Restore Auto ADB",
+  "settingsAlignWithAndroidStudioAdb": "Align with Android Studio ADB",
+  "settingsAndroidStudioSdkAdb": "Android Studio SDK ADB",
+  "settingsFscrcpyActiveAdb": "fScrcpy Active ADB",
+  "settingsPreventsAdbServerVersionMismatch": "Prevents \"adb server version mismatch; killing...\" from dropping Android Studio debugger, Logcat, and Profiler sessions.",
+  "settingsAndroidStudioAdbAlignmentGuard": "Android Studio ADB Alignment Guard",
+  "settingsNotAvailable": "Not available",
+  "settingsNoLocalAndroidStudioSdk": "No local Android Studio SDK detected",
+  "settingsScanningAndroidStudioSdk": "Scanning Android Studio SDK...",
+  "settingsVersionsMatchDifferentBinaryPath": "Versions Match (Different Binary Path)",
+  "settingsPlatformToolsVersionDiffersRecommended": "Platform-Tools Version Differs (Recommended to Align)",
+  "settingsProtocolConflictWillKillShared": "Protocol Conflict (Will Kill Shared ADB Server)",
+  "settingsAlignedWithAndroidStudioConflict": "Aligned with Android Studio (Conflict-Free)",
+  "settingsOneClickInstallGuide": "One-Click Install Guide",
+  "settingsManageConnectedIdePlugin": "Manage Connected IDE & Plugin",
+  "settingsNotConnectedLocalBridgePort": "Not connected · Local bridge port {port}",
+  "@settingsNotConnectedLocalBridgePort": {
+    "placeholders": {
+      "port": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsLightweight87KbIdeCompanion": "Lightweight 87 KB IDE companion for multi-project auto-sync, toolbar 1-click high-FPS mirror, Activity/DeepLink gutter launch, PSI jump-to-source, and 1-click Attach Debugger.",
+  "settingsAndroidStudioCompanionPlugin": "Android Studio Companion Plugin",
+  "settingsSaveReProbe": "Save & Re-probe",
+  "settingsCustomScrcpyPath": "Custom scrcpy path",
+  "settingsCustomAdbPath": "Custom adb path",
+  "settingsLeaveBlankToResolveAutomatically": "Leave blank to resolve automatically: App Data Dir -> Built-in -> System PATH.",
+  "settingsExecutablePathOverrides": "Executable Path Overrides",
+  "settingsResetDefault5037": "Reset Default (5037)",
+  "settingsTestConnection": "Test Connection",
+  "settingsSaveReconnect": "Save & Reconnect",
+  "settingsReusesHealthyAdbServersLike": "Reuses healthy ADB servers (like Android Studio) automatically; only switches to 5038+ when a non-ADB process squats on the port.",
+  "settingsAutoSwitchToAFree": "Auto-switch to a free port if local port is occupied",
+  "settingsAdbServerPort165535": "ADB Server Port (1-65535)",
+  "settingsAdbServerHostOptional": "ADB Server Host (optional)",
+  "settingsActiveEndpoint": "Active endpoint: {address} ({source})",
+  "@settingsActiveEndpoint": {
+    "placeholders": {
+      "address": {
+        "type": "Object"
+      },
+      "source": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsLeaveBlankToInheritAndroid": "Leave blank to inherit ANDROID_ADB_SERVER_PORT (or default 127.0.0.1:5037). Automatically propagated to adb CLI, scrcpy mirroring, and screen recording.",
+  "settingsAdbServerHostPort": "ADB Server Host & Port",
+  "settingsSyncClipboard": "Sync Clipboard",
+  "settingsNotifications": "Notifications",
+  "settingsVolume": "Volume + / -",
+  "settingsToggleFullscreen": "Toggle Fullscreen",
+  "settingsWakePhoneScreen": "Wake Phone Screen",
+  "settingsPhoneScreenOff": "Phone Screen Off",
+  "settingsRecents": "Recents",
+  "settingsRecentsAppSwitch": "Recents / App Switch",
+  "settingsShiftSide4": "Shift + Side 4",
+  "settingsHome": "Home",
+  "settingsShiftMiddleClick": "Shift + Middle Click",
+  "settingsBack": "Back",
+  "settingsShiftRightClick": "Shift + Right Click",
+  "settingsForwardDirectlyToAndroidApp": "Forward directly to Android app/game",
+  "settingsRightMiddleClick": "Right / Middle Click",
+  "settingsExpandNotifications": "Expand Notifications",
+  "settingsShiftMiddleSide5": "Shift + Middle / Side 5",
+  "settingsShiftRightSide4": "Shift + Right / Side 4",
+  "settingsRecentsAppSwitch2": "Recents / App Switch",
+  "settingsMiddleClick": "Middle Click",
+  "settingsBackOrWakeScreen": "Back (or wake screen)",
+  "settingsRightClick": "Right Click",
+  "settingsSavesIntoTimemachineDevicePackage": "Saves into timemachine_<Device>_<Package>_<Time>/ inside the capture folder above",
+  "settingsWindowsSupportsUniversalCfDib": "Windows supports universal CF_DIB + lossless PNG paste",
+  "settingsSavePath": "Save Path",
+  "settingsHandingOffToUpdaterRestarting": "Handing off to updater & restarting...",
+  "settingsExtractingIntoIsolatedStagingDirectory": "Extracting into isolated staging directory...",
+  "settingsVerifyingSha256Checksum": "Verifying SHA-256 checksum...",
+  "settingsDownloadingMb": "Downloading... {rxMb} / {totalMb} MB ({pct}%)",
+  "@settingsDownloadingMb": {
+    "placeholders": {
+      "rxMb": {
+        "type": "Object"
+      },
+      "totalMb": {
+        "type": "Object"
+      },
+      "pct": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsViewReleaseNotesOnGithub": "View Release Notes on GitHub",
+  "settingsDownloadUpdate": "Download Update",
+  "settingsRestartUpdate": "Restart & Update",
+  "settingsCheckForUpdates": "Check for Updates",
+  "settingsReceiveEarlyAccessToBeta": "Receive early access to -beta and -rc tags published on GitHub Releases.",
+  "settingsIncludeBetaPreReleaseBuilds": "Include Beta / Pre-release builds",
+  "settingsCheckForUpdatesAutomaticallyOn": "Check for updates automatically on startup",
+  "settingsAlreadyUpToDate": "Already up to date",
+  "settingsCurrent": "Current: {display} · {modeBadge}",
+  "@settingsCurrent": {
+    "placeholders": {
+      "display": {
+        "type": "Object"
+      },
+      "modeBadge": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsDownloadsTheVerifiedPortableRelease": "Downloads the verified portable release archive with SHA-256 check, swaps files in-place on restart (preserving portable.flag & portable_data/), and rolls back automatically on error.",
+  "settingsAppAutoUpdateInstallFree": "App Auto-Update (Install-Free)",
+  "settingsReadOnlyDirFallback": "Read-Only Dir Fallback",
+  "settingsInstallFreeInPlaceSwap": "Install-Free In-Place Swap",
+  "settingsCannotReachAdbServerAt": "Cannot reach ADB Server at {address}: {e}",
+  "@settingsCannotReachAdbServerAt": {
+    "placeholders": {
+      "address": {
+        "type": "Object"
+      },
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsConnectedToAdbServerAt": "Connected to ADB Server at {address} (protocol v{version})",
+  "@settingsConnectedToAdbServerAt": {
+    "placeholders": {
+      "address": {
+        "type": "Object"
+      },
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsInvalidPortNumber165535": "Invalid port number (1-65535).",
+  "settingsAdbServerEndpointSavedReconnecting": "ADB Server endpoint saved ({address}), reconnecting...",
+  "@settingsAdbServerEndpointSavedReconnecting": {
+    "placeholders": {
+      "address": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsInvalidPortNumberPleaseEnter": "Invalid port number. Please enter an integer between 1 and 65535.",
+  "settingsRestoredAutomaticAdbResolution": "Restored automatic ADB resolution.",
+  "settingsAlignedWithAndroidStudioAdb": "Aligned with Android Studio ADB: {studioAdbPath}",
+  "@settingsAlignedWithAndroidStudioAdb": {
+    "placeholders": {
+      "studioAdbPath": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsPressEnterAutomaticallyAfterInput": "Press Enter automatically after input",
+  "toolsMaskValueInListClick": "Mask value in list (click eye icon to reveal)",
+  "toolsPasswordOptionalEnablesOneClick": "Password (optional, enables one-click Account -> Tab -> Password)",
+  "toolsSupportsAsciiChineseEmojiAnd": "Supports ASCII, Chinese, Emoji, and multi-line text",
+  "toolsTextContent": "Text Content",
+  "toolsAccountPhoneEmail": "Account / Phone / Email",
+  "toolsEGChineseAddressJson": "e.g. Chinese Address / JSON Payload",
+  "toolsEGQaMainAccount": "e.g. QA Main Account",
+  "toolsTemplateName": "Template Name",
+  "toolsEditTemplate": "Edit Template",
+  "toolsAddTestTextAccount": "Add Test Text / Account",
+  "toolsAdbShellCommand": "ADB Shell Command",
+  "toolsEGClearAppCache": "e.g. Clear App Cache",
+  "toolsSnippetName": "Snippet Name",
+  "toolsSaveShellSnippet": "Save Shell Snippet",
+  "toolsDelete": "Delete",
+  "toolsEdit": "Edit",
+  "toolsCopiedToClipboard": "Copied to clipboard",
+  "toolsCopyToPcClipboard": "Copy to PC Clipboard",
+  "toolsReveal": "Reveal",
+  "toolsHide": "Hide",
+  "toolsInput": "Input",
+  "toolsPass": "Pass",
+  "toolsUser": "User",
+  "toolsFillBoth": "Fill Both",
+  "toolsChineseText": "Chinese Text",
+  "toolsOtp884888": "OTP 884888",
+  "toolsQuickSamples": "Quick Samples:",
+  "toolsNoTemplatesInThisCategory": "No templates in this category.",
+  "toolsAll": "All",
+  "toolsTipStartMirroringForAutomatic": "Tip: Start mirroring for automatic Chinese/Emoji paste",
+  "toolsSaveAsTemplate": "Save as Template",
+  "toolsClearPhoneField": "Clear Phone Field",
+  "toolsAutoEnter": "Auto Enter",
+  "toolsSend": "Send",
+  "toolsTestAccountPhoneChineseText": "Test account, phone, Chinese text, JSON, or URL...",
+  "toolsInstantInputTypeSendTo": "Instant Input (type & send to focused phone field)",
+  "toolsAddTemplate": "Add Template",
+  "toolsTypeAsciiPasswordsDirectlyEven": "Type ASCII/passwords directly (even in paste-blocked fields) or auto-paste Chinese/Emoji via active mirroring clipboard.",
+  "toolsQuickTestTextAccountLibrary": "Quick Test Text & Account Library",
+  "toolsOutputCopied": "Output copied",
+  "toolsCopyOutput": "Copy Output",
+  "toolsOutput": "Output",
+  "toolsRun": "Run",
+  "toolsSaveSnippet": "Save Snippet",
+  "toolsExecuteShellCommandsDirectlyOver": "Execute shell commands directly over ADB 5037 and save reusable snippets.",
+  "toolsAdbShellCustomSnippets": "ADB Shell & Custom Snippets",
+  "toolsLaunch": "Launch",
+  "toolsDispatchCustomSchemeOrHttps": "Dispatch custom scheme or HTTPS App Links directly to the phone.",
+  "toolsDeeplinkIntentLauncher": "DeepLink / Intent Launcher",
+  "toolsAutoClearManagedDeviceProxies": "Auto-clear managed device proxies when fScrcpy exits",
+  "toolsClear": "Clear",
+  "toolsApply": "Apply",
+  "toolsPort": "Port",
+  "toolsProxyHostIp": "Proxy Host IP",
+  "toolsPortPresets": "Port Presets:",
+  "toolsHostLanIp": "Host LAN IP:",
+  "toolsDirect": "Direct",
+  "toolsActive": "Active",
+  "toolsSetsDeviceGlobalHttpProxy": "Sets device global HTTP proxy with host LAN IP detection and optional auto-clear on app exit.",
+  "toolsSafeHttpCaptureProxy": "Safe HTTP Capture Proxy",
+  "toolsAnimation": "Animation:",
+  "toolsAuto": "Auto",
+  "toolsDarkMode": "Dark Mode:",
+  "toolsKillForegroundStateRestoreTest": "Kill Foreground (State Restore Test)",
+  "toolsForceRtlLayout": "Force RTL Layout",
+  "toolsShowTouches": "Show Touches",
+  "toolsPointerLocation": "Pointer Location",
+  "toolsGpuOverdraw": "GPU Overdraw",
+  "toolsLayoutBounds": "Layout Bounds",
+  "toolsOneClickUiDebuggingLifecycle": "One-click UI debugging & lifecycle testing over ADB 5037.",
+  "toolsDeveloperOptionsQuickMatrix": "Developer Options Quick Matrix",
+  "toolsRefresh": "Refresh",
+  "toolsCopyActivity": "Copy Activity",
+  "toolsAttach": "Attach",
+  "toolsAttachAndroidStudioDebuggerTo": "Attach Android Studio debugger to {foregroundPackage}",
+  "@toolsAttachAndroidStudioDebuggerTo": {
+    "placeholders": {
+      "foregroundPackage": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsOpenInAs": "Open in AS",
+  "toolsOpenForegroundActivityViaAndroid": "Open foreground Activity via Android Studio PSI index",
+  "toolsUnknown": "Unknown",
+  "toolsForeground": "Foreground: ",
+  "toolsDeviceIsNotReady": "Device is not ready ({label}).",
+  "@toolsDeviceIsNotReady": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsAttachDebuggerFailed": "Attach Debugger failed",
+  "toolsAttachedAndroidStudioDebuggerTo": "Attached Android Studio debugger to {pkg}",
+  "@toolsAttachedAndroidStudioDebuggerTo": {
+    "placeholders": {
+      "pkg": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsFailedToOpenInIde": "Failed to open in IDE",
+  "toolsUrl": "URL",
+  "toolsCodeToken": "Code / Token",
+  "toolsText": "Text",
+  "toolsAccount": "Account",
+  "toolsSentSelectAllDeleteTo": "Sent select-all & delete to focused input",
+  "toolsCopiedToPcClipboardStart": "Copied to PC clipboard. Start mirroring to auto-paste Unicode credentials.",
+  "toolsFilledCredentialsAccountTabPassword": "Filled credentials \"{name}\" (Account -> Tab -> Password)",
+  "@toolsFilledCredentialsAccountTabPassword": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsCopiedToPcClipboardUnicode": "Copied {tag} to PC clipboard (Unicode needs active mirroring to auto-paste; start mirroring or press Ctrl+V in mirror window)",
+  "@toolsCopiedToPcClipboardUnicode": {
+    "placeholders": {
+      "tag": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsSyncedViaActiveMirroringPasted": "Synced via active mirroring & pasted {tag}",
+  "@toolsSyncedViaActiveMirroringPasted": {
+    "placeholders": {
+      "tag": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsPastedViaAndroidClipboard": "Pasted {tag} via Android clipboard",
+  "@toolsPastedViaAndroidClipboard": {
+    "placeholders": {
+      "tag": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsSentViaDirectAdbInput": "Sent {tag} via direct ADB input",
+  "@toolsSentViaDirectAdbInput": {
+    "placeholders": {
+      "tag": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsSentToBackgroundKilledProcess": "Sent {pkg} to background & killed process. Reopen from Recents to test restore.",
+  "@toolsSentToBackgroundKilledProcess": {
+    "placeholders": {
+      "pkg": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsNoForegroundPackageDetectedRefresh": "No foreground package detected. Refresh first.",
+  "toolsDeeplinkDispatched": "DeepLink dispatched",
+  "toolsHttpProxyClearedDirectConnection": "HTTP proxy cleared (direct connection)",
+  "toolsHttpProxyApplied": "HTTP proxy applied: {endpoint}",
+  "@toolsHttpProxyApplied": {
+    "placeholders": {
+      "endpoint": {
+        "type": "Object"
+      }
+    }
+  },
+  "toolsPleaseEnterAValidProxy": "Please enter a valid proxy host and port (1-65535).",
+  "appsInternalDir": "Internal Dir",
+  "appsExternalDir": "External Dir",
+  "appsLoadingPackageMetadata": "Loading package metadata...",
+  "appsAllGrantedPermissions": "All Granted Permissions ({length})",
+  "@appsAllGrantedPermissions": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsSystemFixed": "System Fixed",
+  "appsRevokeAll": "Revoke All",
+  "appsGrantAll": "Grant All",
+  "appsRuntimePermissions": "Runtime Permissions ({length}/{length1})",
+  "@appsRuntimePermissions": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "length1": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsSupportsSingleApkSplitApks": "Supports single APK, Split APKs, and batch installation.",
+  "appsDropToInstallApkS": "Drop to install {apkCount} APK(s) + {directoryCount} folder(s)",
+  "@appsDropToInstallApkS": {
+    "placeholders": {
+      "apkCount": {
+        "type": "Object"
+      },
+      "directoryCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsAutomaticallyDiscoversApkFilesInside": "Automatically discovers .apk files inside the dropped folder(s).",
+  "appsAutoDetectsSplitApksVs": "Auto-detects Split APKs vs batch sequential install.",
+  "appsInstallsImmediatelyWithOverwriteDowngrade": "Installs immediately with overwrite & downgrade (-r -d).",
+  "appsNonApkFileSWill": "{otherCount} non-APK file(s) will be ignored automatically.",
+  "@appsNonApkFileSWill": {
+    "placeholders": {
+      "otherCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsSupportsSingleApkSplitApks2": "Supports single APK, Split APKs, batch APKs, or APK folders.",
+  "appsDropToInstallApk": "Drop to install APK",
+  "appsDropApkFileSOr": "Drop .apk file(s) or a folder containing .apk files.",
+  "appsUnsupportedFileType": "Unsupported file type",
+  "appsWaitForTheActiveInstall": "Wait for the active install to finish before dropping new files.",
+  "appsInstallationInProgress": "Installation in progress",
+  "appsNoMatchingPackages": "No matching packages",
+  "appsClearData": "Clear Data",
+  "appsForceStop": "Force Stop",
+  "appsBrowse": "Browse...",
+  "appsDragDropApkFilesSplit": "Drag & drop .apk files, Split APKs, or an APK folder anywhere here to install",
+  "appsRefresh": "Refresh",
+  "appsInstallApk": "Install APK",
+  "appsPickOrDragAndDrop": "Pick or drag-and-drop .apk / Split APKs anywhere onto this tab",
+  "appsGridView": "Grid view",
+  "appsListView": "List view",
+  "appsSystem": "System",
+  "appsUser": "User",
+  "appsSearchAppNamePackageOr": "Search app name, package or APK path ({length}/{length1})...",
+  "@appsSearchAppNamePackageOr": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "length1": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsDeviceIsNotReady": "Device is not ready ({label}).",
+  "@appsDeviceIsNotReady": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsUninstall": "Uninstall",
+  "appsClearData2": "Clear Data",
+  "appsCopyPackage": "Copy Package",
+  "appsInternalDirDebugRoot": "Internal Dir (Debug/Root)",
+  "appsExternalDataDir": "External Data Dir",
+  "appsCopied": "Copied",
+  "appsMoreActions": "More actions",
+  "appsPackageInfo": "Package Info",
+  "appsExportApk": "Export APK",
+  "appsForceStop2": "Force Stop",
+  "appsLaunchApp": "Launch App",
+  "appsUser2": "User",
+  "appsSystem2": "System",
+  "appsTop": "TOP",
+  "appsUninstall2": "Uninstall",
+  "appsInternalDataDirDebugRoot": "Internal Data Dir (Debug / Root)",
+  "appsExternalDataDir2": "External Data Dir",
+  "appsOpenAppDirectory": "Open App Directory",
+  "appsForceStopped": "Force-stopped {pkg}",
+  "@appsForceStopped": {
+    "placeholders": {
+      "pkg": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsLaunched": "Launched {pkg}",
+  "@appsLaunched": {
+    "placeholders": {
+      "pkg": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsUninstalled": "Uninstalled {pkg}",
+  "@appsUninstalled": {
+    "placeholders": {
+      "pkg": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsUninstall3": "Uninstall",
+  "appsUninstallFrom": "Uninstall \"{pkg}\" from {displayName}?",
+  "@appsUninstallFrom": {
+    "placeholders": {
+      "pkg": {
+        "type": "Object"
+      },
+      "displayName": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsUninstallApp": "Uninstall App",
+  "appsClearedDataFor": "Cleared data for {pkg}",
+  "@appsClearedDataFor": {
+    "placeholders": {
+      "pkg": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsClearData3": "Clear Data",
+  "appsClearAllLocalStorageAnd": "Clear all local storage and cache for \"{pkg}\"?",
+  "@appsClearAllLocalStorageAnd": {
+    "placeholders": {
+      "pkg": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsClearAppData": "Clear App Data",
+  "appsExportFailed": "Export failed: {e}",
+  "@appsExportFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsExportedApkMb": "Exported {packageName}.apk ({mb} MB)",
+  "@appsExportedApkMb": {
+    "placeholders": {
+      "packageName": {
+        "type": "Object"
+      },
+      "mb": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsExportingApk": "Exporting {packageName}.apk...",
+  "@appsExportingApk": {
+    "placeholders": {
+      "packageName": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsApkInstallErrors": "APK Install Errors",
+  "appsInstallFinishedSucceededFailed": "Install finished: {succeeded} succeeded, {length} failed.",
+  "@appsInstallFinishedSucceededFailed": {
+    "placeholders": {
+      "succeeded": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsBatchInstallFinishedApkS": "Batch install finished: {succeeded} APK(s) installed!{ignoredNote}",
+  "@appsBatchInstallFinishedApkS": {
+    "placeholders": {
+      "succeeded": {
+        "type": "Object"
+      },
+      "ignoredNote": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsInstalledSplitApksSuccessfully": "Installed {length} Split APKs successfully!{ignoredNote}",
+  "@appsInstalledSplitApksSuccessfully": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "ignoredNote": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsInstalledSuccessfully": "Installed {first} successfully!{ignoredNote}",
+  "@appsInstalledSuccessfully": {
+    "placeholders": {
+      "first": {
+        "type": "Object"
+      },
+      "ignoredNote": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsIgnoredNonApk": " (ignored {ignoredCount} non-APK)",
+  "@appsIgnoredNonApk": {
+    "placeholders": {
+      "ignoredCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsStreaming": "Streaming {label}...",
+  "@appsStreaming": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsStreaming2": "Streaming {label} · {pct}% ({sentBytes}/{totalBytes}{speed})",
+  "@appsStreaming2": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      },
+      "pct": {
+        "type": "Object"
+      },
+      "sentBytes": {
+        "type": "Object"
+      },
+      "totalBytes": {
+        "type": "Object"
+      },
+      "speed": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsVerifyingInstallingConfirmOnPhone": "Verifying & installing {label} (confirm on phone if prompted)...",
+  "@appsVerifyingInstallingConfirmOnPhone": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsInstalling1": "Installing (1/{length}): {first}...",
+  "@appsInstalling1": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "first": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsInstallingSplitApks": "Installing {length} Split APKs...",
+  "@appsInstallingSplitApks": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsStartInstall": "Start Install",
+  "appsIgnoredNonApkItemS": "Ignored {length} non-APK item(s).",
+  "@appsIgnoredNonApkItemS": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsUsesAdbInstallRD": "Uses `adb install -r -d` to install each APK sequentially.",
+  "appsUsesAdbInstallMultipleR": "Uses `adb install-multiple -r -d` to install all splits as one app.",
+  "appsInstallApkFiles": "Install {length} APK Files",
+  "@appsInstallApkFiles": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "appsNoInstallableApkFilesFound": "No installable .apk files found. Drop .apk file(s) or a folder containing APKs.",
+  "appsAnApkInstallationIsAlready": "An APK installation is already in progress. Please wait.",
+  "filesPaneNew": "NEW",
+  "filesPaneRename": "Rename",
+  "filesPaneCopyPath": "Copy Path",
+  "filesPaneDownloadToPc": "Download to PC",
+  "filesPaneSelect": "Select",
+  "filesPaneDeselect": "Deselect",
+  "filesPaneQuickPreview": "Quick Preview",
+  "filesPaneViewEdit": "View / Edit",
+  "filesPanePlayVideo": "Play Video",
+  "filesPanePathCopied": "Path copied",
+  "filesPaneActions": "Actions",
+  "filesPaneDragSelectedItemSTo": "Drag selected item(s) to opposite pane",
+  "filesPaneDropOnOppositePaneCopy": "Drop on opposite pane (Copy / Cut)",
+  "filesPaneItems": "{count} items",
+  "@filesPaneItems": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneDropPcFiles": "Drop PC files → {paneName}",
+  "@filesPaneDropPcFiles": {
+    "placeholders": {
+      "paneName": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneDropToUploadFileS": "Drop to upload {totalFiles} file(s) → {paneName}",
+  "@filesPaneDropToUploadFileS": {
+    "placeholders": {
+      "totalFiles": {
+        "type": "Object"
+      },
+      "paneName": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneDropFilesNotFolders": "Drop files (not folders)",
+  "filesPaneTransferInProgress": "Transfer in progress",
+  "filesPaneRightPane": "Right Pane",
+  "filesPaneLeftPane": "Left Pane",
+  "filesPaneHoldShiftToMove": "  ·  Hold Shift to Move",
+  "filesPaneDropToCopyItemS": "Drop to COPY {count} item(s) to {paneName}",
+  "@filesPaneDropToCopyItemS": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      },
+      "paneName": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneDropToCutMoveItem": "Drop to CUT & MOVE {count} item(s) to {paneName}",
+  "@filesPaneDropToCutMoveItem": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      },
+      "paneName": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneDoubleClickOpenDragTo": "Double-click open · Drag to select",
+  "filesPaneFoldersFiles": "{dirs} folders · {files} files",
+  "@filesPaneFoldersFiles": {
+    "placeholders": {
+      "dirs": {
+        "type": "Object"
+      },
+      "files": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneClearSelectionEsc": "Clear selection (Esc)",
+  "filesPaneDeleteSelected": "Delete Selected",
+  "filesPaneDownloadToPc2": "Download to PC",
+  "filesPaneMove": "Move",
+  "filesPaneAll": "All",
+  "filesPaneClear": "Clear",
+  "filesPaneSelected": "{length} selected",
+  "@filesPaneSelected": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneEmptyFolder": "Empty folder",
+  "filesPaneNoMatchingItems": "No matching items",
+  "filesPaneExternal": "External",
+  "filesPaneDescending": "Descending",
+  "filesPaneAscending": "Ascending",
+  "filesPaneModifiedTime": "Modified Time",
+  "filesPaneSize": "Size",
+  "filesPaneName": "Name",
+  "filesPaneSortBy": "Sort by",
+  "filesPaneToggleHidden": "Toggle hidden",
+  "filesPaneClearSelectionEsc2": "Clear selection (Esc)",
+  "filesPaneFilter": "Filter ({length})...",
+  "@filesPaneFilter": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneRefresh": "Refresh",
+  "filesPaneUploadPcFilesHere": "Upload PC files here",
+  "filesPaneNewFolder": "New Folder",
+  "filesPaneSyncLeftPaneToThis": "Sync left pane to this folder",
+  "filesPaneSyncRightPaneToThis": "Sync right pane to this folder",
+  "filesPaneEditPath": "Edit Path",
+  "filesPaneParentFolder": "Parent folder",
+  "filesPaneBack": "Back",
+  "filesPaneRight": "Right",
+  "filesPaneLeft": "Left",
+  "filesPaneCopyToLeft": "Copy to Left",
+  "filesPaneCopyToRight": "Copy to Right",
+  "filesPaneMoveToLeft": "Move to Left",
+  "filesPaneMoveToRight": "Move to Right",
+  "filesPaneDeletedItemS": "Deleted {deleted} item(s)",
+  "@filesPaneDeletedItemS": {
+    "placeholders": {
+      "deleted": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneDeletedError": "Deleted {deleted}/{length}. Error: {lastErr}",
+  "@filesPaneDeletedError": {
+    "placeholders": {
+      "deleted": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      },
+      "lastErr": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneDeleteAll": "Delete All",
+  "filesPanePermanentlyDeleteSelectedItemS": "Permanently delete {length} selected item(s)?",
+  "@filesPanePermanentlyDeleteSelectedItemS": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneBatchDelete": "Batch Delete",
+  "filesPaneDeleted": "Deleted {name}",
+  "@filesPaneDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneDelete": "Delete",
+  "filesPanePermanentlyDelete": "Permanently delete \"{fullPath}\"?",
+  "@filesPanePermanentlyDelete": {
+    "placeholders": {
+      "fullPath": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneDeleteItem": "Delete Item",
+  "filesPaneNewName": "New Name",
+  "filesPaneFolderName": "Folder Name",
+  "filesPaneMoreOpenFolderToBrowse": "+{maxItems} more (open folder to browse)",
+  "@filesPaneMoreOpenFolderToBrowse": {
+    "placeholders": {
+      "maxItems": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneNoSubfolders": "No subfolders",
+  "filesPaneCannotList": "Cannot list {parentDir}: {e}",
+  "@filesPaneCannotList": {
+    "placeholders": {
+      "parentDir": {
+        "type": "Object"
+      },
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneAndroidBlocksInternalStorageFor": "Android blocks internal storage ({clean}) for release apps on non-rooted devices.",
+  "@filesPaneAndroidBlocksInternalStorageFor": {
+    "placeholders": {
+      "clean": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneLargeFolderYouCanGo": "Large folder. You can go back or switch anytime.",
+  "filesPaneOpening": "Opening \"{name}\"",
+  "@filesPaneOpening": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPaneReadingFolderContents": "Reading folder contents...",
+  "filesPaneReadItems": "Read {loadedCount} items...",
+  "@filesPaneReadItems": {
+    "placeholders": {
+      "loadedCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesGuidePrevNextPhoto": "Prev / next photo",
+  "filesGuideSaveEditToPhone": "Save edit to phone",
+  "filesGuideVideosStreamIntoALocal": "Videos stream into a local cache via high-speed ADB sync and auto-launch your system hardware video player.",
+  "filesGuidePhotosRenderLazyThumbnailsDouble": "Photos render lazy thumbnails; double-click to zoom & flip with ← / → keys (HEIC/AVIF/SVG can open in your system viewer).",
+  "filesGuideDoubleClickJsonXmlYaml": "Double-click JSON, XML, YAML, Kotlin, Dart, logs, or config files for syntax-colored preview with line numbers, JSON pretty-format, and live editing saved directly back to the phone.",
+  "filesGuideVideoCache": "Video Cache",
+  "filesGuideGallery": "Gallery ← →",
+  "filesGuideSyntaxHighlightedCodeEditorRich": "Syntax-highlighted code editor & rich media preview",
+  "filesGuidePreviewEdit": "Preview & Edit",
+  "filesGuideMove": "Move",
+  "filesGuidePaste": "Paste",
+  "filesGuideCut": "Cut",
+  "filesGuideNewlyUploadedCopiedMovedOr": "Newly uploaded, copied, moved, or created files glow in emerald with a NEW badge and auto-scroll into view.",
+  "filesGuideDragFilesFromWindowsMacos": "Drag files from Windows/macOS/Linux Explorer directly over the Left or Right pane to upload straight into that exact folder.",
+  "filesGuideSelectItemsFirstClickOr": "Select items first (click or marquee box), then drag highlighted items to the opposite pane: upper zone to Copy, bottom strip (or hold Shift) to Cut & Move on-device.",
+  "filesGuideBottomStripCutMove": "Bottom Strip: CUT & MOVE",
+  "filesGuideUpperZoneCopyHoldShift": "Upper Zone: COPY\n(Hold Shift = Move)",
+  "filesGuideNewAutoScroll": "NEW · Auto-scroll",
+  "filesGuideDropPcFilesToLeft": "Drop PC files\nto Left or Right",
+  "filesGuideDragBetweenPanesToCopy": "Drag between panes to Copy/Cut, or drop PC files directly",
+  "filesGuideDragDrop": "Drag & Drop",
+  "filesGuideClear": "Clear",
+  "filesGuideDeleteConfirm": "Delete (confirm)",
+  "filesGuideRange": "Range",
+  "filesGuideToggle": "Toggle",
+  "filesGuideSelectedItemsShowAClean": "Selected items show a clean highlight and grab handle; the fixed bottom footer switches in-place to batch actions so double-clicking any row never shifts or overlaps.",
+  "filesGuidePressAndDragAnywhereOver": "Press and drag anywhere over unselected rows or empty space to draw a marquee box (never triggers accidental drag; auto-scrolls at edges).",
+  "filesGuideMarqueeBox": "Marquee Box",
+  "filesGuideDesktopNativeMultiSelectMarquee": "Desktop-native multi-select & marquee box selection",
+  "filesGuideSelect": "Select",
+  "filesGuideBackUp": "Back / Up",
+  "filesGuideOpenPreview": "Open / preview",
+  "filesGuideDoubleClick": "Double-click",
+  "filesGuideDragTheLeftRailEdge": "Drag the left rail edge to expand/collapse icons, or drag the center handle to resize Left/Right panes.",
+  "filesGuideClickAnyBreadcrumbSegmentTo": "Click any breadcrumb segment to jump up, or click the \">\" separator next to it to drop down sibling/subfolders.",
+  "filesGuideUseEachPaneSSync": "Use each pane's Sync button to mirror its folder to the other pane, or click Swap Panes on the top bar.",
+  "filesGuideClickEitherPaneToMake": "Click either pane to make it Active (highlighted border). Bookmarks in the left Places Rail navigate the active pane.",
+  "filesGuideDrag": "Drag",
+  "filesGuideLeftActive": "Left · Active",
+  "filesGuideTwoIndependentAndroidFoldersSide": "Two independent Android folders side by side",
+  "filesGuideDualPane": "Dual Pane",
+  "filesGuideNext": "Next",
+  "filesGuideGotIt": "Got It",
+  "filesGuidePrevious": "Previous",
+  "filesGuideSkip": "Skip",
+  "filesGuide4QuickTipsToMaster": "4 quick tips to master dual-pane transfers & editing",
+  "filesGuideFileManagerQuickGuide": "File Manager Quick Guide",
+  "filesGuideWelcomeToMtDualPane": "Welcome to MT Dual-Pane Files",
+  "filesFoldersFiles": "{activeFolders} folders · {activeFiles} files",
+  "@filesFoldersFiles": {
+    "placeholders": {
+      "activeFolders": {
+        "type": "Object"
+      },
+      "activeFiles": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesActiveRight": "Active · Right",
+  "filesActiveLeft": "Active · Left",
+  "filesDeveloper": "DEVELOPER",
+  "filesStorage": "STORAGE",
+  "filesCollapseToIconRailOr": "Collapse to icon rail (or drag edge)",
+  "filesExpandSidebarOrDragEdge": "Expand sidebar (or drag edge)",
+  "filesPlaces": "PLACES",
+  "filesQuickGuideShortcuts": "Quick Guide & Shortcuts",
+  "filesSwapPanes": "Swap Panes",
+  "filesClearClipboard": "Clear clipboard",
+  "filesMtDualPaneExplorerCopy": "MT Dual-Pane Explorer · Copy & Move directly on device",
+  "filesStorage2": "Storage",
+  "filesDeviceIsNotReady": "Device is not ready ({label}).",
+  "@filesDeviceIsNotReady": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesCopyingItemS": "Copying {length} item(s) → {dstDir}",
+  "@filesCopyingItemS": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "dstDir": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesMovingItemS": "Moving {length} item(s) → {dstDir}",
+  "@filesMovingItemS": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "dstDir": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesSourceAndDestinationFoldersAre": "Source and destination folders are the same ({dstDir}).",
+  "@filesSourceAndDestinationFoldersAre": {
+    "placeholders": {
+      "dstDir": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesDownloadFailed": "Download failed: {e}",
+  "@filesDownloadFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesDownloadCancelled": "Download cancelled",
+  "filesDownloadedFileSTo": "Downloaded {done} file(s) to {targetDir}",
+  "@filesDownloadedFileSTo": {
+    "placeholders": {
+      "done": {
+        "type": "Object"
+      },
+      "targetDir": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesDownloading": "Downloading {name}",
+  "@filesDownloading": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesDownloading2": "Downloading ({v0}/{length}) {name}",
+  "@filesDownloading2": {
+    "placeholders": {
+      "v0": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      },
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPleaseSelectAtLeastOne": "Please select at least one file (folder download not supported yet).",
+  "filesDownloaded": "Downloaded {name} ({bytes})",
+  "@filesDownloaded": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "bytes": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesUploadFailed": "Upload failed: {e}",
+  "@filesUploadFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesUploadCancelled": "Upload cancelled",
+  "filesUploadedFileSTo": "Uploaded {length} file(s) to {targetDir}{skippedNote}",
+  "@filesUploadedFileSTo": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "targetDir": {
+        "type": "Object"
+      },
+      "skippedNote": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesSkippedFolderS": " (skipped {skippedDirs} folder(s))",
+  "@filesSkippedFolderS": {
+    "placeholders": {
+      "skippedDirs": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesUploading": "Uploading {name} → {targetDir}",
+  "@filesUploading": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "targetDir": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesUploading2": "Uploading ({v0}/{length}) {name} → {targetDir}",
+  "@filesUploading2": {
+    "placeholders": {
+      "v0": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      },
+      "name": {
+        "type": "Object"
+      },
+      "targetDir": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesCopiedItemSFocusDestination": "Copied {length} item(s). Focus destination pane and press {mod}+V.",
+  "@filesCopiedItemSFocusDestination": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "mod": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesCutItemSFocusDestination": "Cut {length} item(s). Focus destination pane and press {mod}+V.",
+  "@filesCutItemSFocusDestination": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "mod": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesFolderUploadIsNotSupported": "Folder upload is not supported directly yet. Please drop files.",
+  "filesAFileOperationIsAlready": "A file operation is already in progress. Please wait.",
+  "filesPreviewSaveAs": "Save As...",
+  "filesPreviewShowCache": "Show Cache",
+  "filesPreviewPlayAgain": "Play Again",
+  "filesPreviewCachedLocallySoReopeningThis": "Cached locally so reopening this video is instant.",
+  "filesPreviewOpenedInYourSystemVideo": "Opened in your system video player",
+  "filesPreviewCachingVideoForPlayback": "Caching video for playback...",
+  "filesPreviewOpenWithSystemViewer": "Open with System Viewer",
+  "filesPreviewBuiltInRendererDoesNot": "Built-in renderer does not decode {ext} directly. Open it cleanly with your system image viewer.",
+  "@filesPreviewBuiltInRendererDoesNot": {
+    "placeholders": {
+      "ext": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPreviewImageCachedLocally": "{ext} image cached locally",
+  "@filesPreviewImageCachedLocally": {
+    "placeholders": {
+      "ext": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPreviewDownload": "Download",
+  "filesPreviewOpenInSystemApp": "Open in System App",
+  "filesPreviewNext": "Next (→)",
+  "filesPreviewPrevious": "Previous (←)",
+  "filesPreviewLoadingImage": "Loading image ({rxBytes} / {totalBytes})...",
+  "@filesPreviewLoadingImage": {
+    "placeholders": {
+      "rxBytes": {
+        "type": "Object"
+      },
+      "totalBytes": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPreviewSaveCtrlS": "Save (Ctrl+S)",
+  "filesPreviewContentCopied": "Content copied",
+  "filesPreviewRevert": "Revert",
+  "filesPreviewFormatJson": "Format JSON",
+  "filesPreviewLargeFile260KbSyntax": "Large file (>260 KB): syntax coloring paused to keep scrolling & editing at 60fps.",
+  "filesPreviewBinaryBytesDetectedEditingIs": "Binary bytes detected — editing is disabled to prevent file corruption.",
+  "filesPreviewView": "View",
+  "filesPreviewEnableWordWrap": "Enable word wrap",
+  "filesPreviewDisableWordWrap": "Disable word wrap",
+  "filesPreviewSyntaxHighlighting": "Syntax highlighting",
+  "filesPreviewLines": "lines",
+  "filesPreviewModified": "Modified",
+  "filesPreviewDiscard": "Discard",
+  "filesPreviewDiscardYourEditsTo": "Discard your edits to \"{name}\"?",
+  "@filesPreviewDiscardYourEditsTo": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPreviewUnsavedChanges": "Unsaved Changes",
+  "filesPreviewInvalidJson": "Invalid JSON: {e}",
+  "@filesPreviewInvalidJson": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPreviewSaveFailed": "Save failed: {e}",
+  "@filesPreviewSaveFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "filesPreviewSavedToDevice": "Saved {name} to device",
+  "@filesPreviewSavedToDevice": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatJumpToBottom": "Jump to bottom",
+  "logcatLatest": "Latest (+{unseenWhileScrolledUp})",
+  "@logcatLatest": {
+    "placeholders": {
+      "unseenWhileScrolledUp": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatFullLogLineCopied": "Full log line copied",
+  "logcatWaitingForLogcatOutput": "Waiting for Logcat output...",
+  "logcatInvalidRegularExpression": "Invalid regular expression",
+  "logcatExportLog": "Export .log",
+  "logcatClearDeviceLogcatLogcatC": "Clear device logcat (logcat -c)",
+  "logcatClearView": "Clear view",
+  "logcatAutoScroll": "Auto-scroll",
+  "logcatWrap": "Wrap",
+  "logcatPause": "Pause",
+  "logcatResume": "Resume",
+  "logcatReconnect": "Reconnect",
+  "logcatLimit": "Limit {maxCapacity}",
+  "@logcatLimit": {
+    "placeholders": {
+      "maxCapacity": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatLines": "{cap} lines ({cap1})",
+  "@logcatLines": {
+    "placeholders": {
+      "cap": {
+        "type": "Object"
+      },
+      "cap1": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatAdjustLogcatBufferLineLimit": "Adjust Logcat buffer line limit",
+  "logcatUseRegex": "Use Regex",
+  "logcatInvalidRegularExpression2": "Invalid regular expression",
+  "logcatFilterByTagOrMessage": "Filter by tag or message...",
+  "logcatRegexFilter": "Regex filter...",
+  "logcatDeviceIsNotReady": "Device is not ready ({label}).",
+  "@logcatDeviceIsNotReady": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatNoLogEntriesToExport": "No log entries to export",
+  "logcatClearedDeviceLogcatBuffer": "Cleared device logcat buffer",
+  "logcatLockForegroundApp": "Lock foreground app",
+  "logcatClearAppFilter": "Clear app filter",
+  "logcatAllAppsPickByName": "All apps (pick by name)...",
+  "logcatClickToSelectAnApp": "Click to select an app by name or package",
+  "logcatOffline": " · offline",
+  "logcatTrackingPackage": "Tracking package: {pkg}",
+  "@logcatTrackingPackage": {
+    "placeholders": {
+      "pkg": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatTracking": "Tracking: {shownName} ({pkg})",
+  "@logcatTracking": {
+    "placeholders": {
+      "shownName": {
+        "type": "Object"
+      },
+      "pkg": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatNoForegroundAppDetected": "No foreground app detected",
+  "logcatCopyAll": "Copy All",
+  "logcatCopiedLines": "Copied {length} lines",
+  "@logcatCopiedLines": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatLogContextLinesFreeMulti": "Log Context ({length} lines · Free Multi-Line Select)",
+  "@logcatLogContextLinesFreeMulti": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatInspectContext40Lines": "Inspect context (±40 lines)",
+  "logcatFilterByTag": "Filter by tag \"{tag}\"",
+  "@logcatFilterByTag": {
+    "placeholders": {
+      "tag": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatCopyFullLine": "Copy full line",
+  "logcatCopySelectionCtrlC": "Copy selection (Ctrl+C)",
+  "logcatSelectionCopied": "Selection copied",
+  "logcatCopiedSelectedLines": "Copied {lineCount} selected lines",
+  "@logcatCopiedSelectedLines": {
+    "placeholders": {
+      "lineCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatPickerSys": "SYS",
+  "logcatPickerFg": "FG",
+  "logcatPickerIndexingAppNames": "Indexing app names ({hydrateDone}/{hydrateTotal})...",
+  "@logcatPickerIndexingAppNames": {
+    "placeholders": {
+      "hydrateDone": {
+        "type": "Object"
+      },
+      "hydrateTotal": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatPickerTrackCustomPackageProcess": "Track custom package/process: \"{query}\"",
+  "@logcatPickerTrackCustomPackageProcess": {
+    "placeholders": {
+      "query": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatPickerTrackDirectly": "Track \"{query}\" directly",
+  "@logcatPickerTrackDirectly": {
+    "placeholders": {
+      "query": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatPickerSearchAllApps": "Search All Apps",
+  "logcatPickerNoMatchingApps": "No matching apps",
+  "logcatPickerNoMatchInCurrentTab": "No match in current tab. Try \"All ({allCount})\"?",
+  "@logcatPickerNoMatchInCurrentTab": {
+    "placeholders": {
+      "allCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatPickerLoadingInstalledApps": "Loading installed apps...",
+  "logcatPickerForeground": "Foreground:",
+  "logcatPickerAllApps": "All apps",
+  "logcatPickerAll": "All ({allCount})",
+  "@logcatPickerAll": {
+    "placeholders": {
+      "allCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatPickerRunning": "Running ({runningCount})",
+  "@logcatPickerRunning": {
+    "placeholders": {
+      "runningCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatPickerUser": "User ({userCount})",
+  "@logcatPickerUser": {
+    "placeholders": {
+      "userCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "logcatPickerSearchAppNameOrPackage": "Search app name or package (Enter to pick)...",
+  "logcatPickerRefreshAppList": "Refresh app list",
+  "logcatPickerSearchByAppDisplayName": "Search by app display name or package name · running apps pinned first",
+  "logcatPickerFilterLogcatByApp": "Filter Logcat by App",
+  "mirrorGuideChangesToMouseMappingApply": "Changes to mouse mapping apply to the next mirror session.",
+  "mirrorGuideChineseCjkTypingTipUhid": "Chinese/CJK Typing Tip: UHID Physical Keyboard mode is enabled by default. On Windows, focusing the mirror window automatically switches the host IME to English so external IMEs will not hijack keys — type directly with your phone IME (press Alt+K to configure layout). Need the on-screen soft keyboard for adjustResize / imePadding layout testing? Toggle \"Keep Soft Keyboard\" live in the Mirroring panel without restarting.",
+  "mirrorGuideClickTheMoonButtonOr": "Click the Moon button or press Alt+O to turn off only the phone backlight while keeping mirroring live.",
+  "mirrorGuideScreenOffMirroring": "Screen-Off Mirroring",
+  "mirrorGuidePushWindowToScreenTop": "Push window to screen top to tuck away like classic QQ; touch top edge to slide out.",
+  "mirrorGuideTopEdgeAutoHide": "Top-Edge Auto-Hide",
+  "mirrorGuideGamePassthrough": "Game Passthrough",
+  "mirrorGuide3ButtonMRecents": "3-Button (M=Recents)",
+  "mirrorGuideStandard": "Standard",
+  "mirrorGuideNativeScrcpyMouseKeyboardShortcuts": "Native scrcpy mouse & keyboard shortcuts with zero latency",
+  "mirrorGuidePhysicalKeyboardSettings": "Physical Keyboard Settings",
+  "mirrorGuideRecentsAppSwitch": "Recents / App Switch",
+  "mirrorPanel30sBuffer": "30s Buffer",
+  "mirrorPanelKeepALowOverhead30s": "Keep a low-overhead 30s rolling video buffer so you can retroactively save sporadic bugs",
+  "mirrorPanelStop30sTimeMachineRolling": "Stop 30s Time Machine rolling buffer",
+  "mirrorPanelSave30sS": "Save 30s ({secs}s)",
+  "@mirrorPanelSave30sS": {
+    "placeholders": {
+      "secs": {
+        "type": "Object"
+      }
+    }
+  },
+  "mirrorPanelSaving30s": "Saving 30s...",
+  "mirrorPanelSaveTheLast30sRolling": "Save the last ~30s rolling clip + synchronized logcat",
+  "mirrorPanelOpenedPhysicalKeyboardSettingsOn": "Opened Physical Keyboard settings on {displayName}.",
+  "@mirrorPanelOpenedPhysicalKeyboardSettingsOn": {
+    "placeholders": {
+      "displayName": {
+        "type": "Object"
+      }
+    }
+  },
+  "mirrorPanelPhoneKeyboardSettings": "Phone Keyboard Settings",
+  "mirrorPanelPhoneKeyboardSettings2": "Phone Keyboard Settings",
+  "mirrorPanelOpenAndroidPhysicalKeyboardSettings": "Open Android Physical Keyboard settings to configure phone IME for UHID typing (or press Alt+K in mirror window).",
+  "mirrorPanelForceSoftKeyboard": "Force Soft Keyboard",
+  "mirrorPanelForceAndroidToShowThe": "Force Android to show the full on-screen virtual keyboard (preserving real keyboard height for adjustResize / imePadding layout testing) instead of collapsing to a floating Pinyin bar. Auto-restores phone setting on disconnect.",
+  "mirrorPanelPreferTextInput": "Prefer Text Input",
+  "mirrorPanelAoaHardwareUsb": "AOA Hardware (USB)",
+  "mirrorPanelSdkInjectCompat": "SDK Inject (Compat)",
+  "mirrorPanelUhidPhysicalRecommended": "UHID Physical (Recommended)",
+  "mirrorPanelKeyboardInput": "Keyboard Input",
+  "mirrorPanelSavedSClipLogcat": "Saved ~{estimatedDurationSeconds}s clip + logcat: {outputDir}",
+  "@mirrorPanelSavedSClipLogcat": {
+    "placeholders": {
+      "estimatedDurationSeconds": {
+        "type": "Object"
+      },
+      "outputDir": {
+        "type": "Object"
+      }
+    }
+  },
+  "mirrorPanelSaveLast30s": "Save Last 30s",
+  "mirrorPanel30sTimeMachineRollingBuffer": "30s Time Machine rolling buffer started (15s rolling segments)",
+  "mirrorPanelStopped30sRollingBufferAnd": "Stopped 30s rolling buffer and cleaned temp clips",
+  "mirrorPanel30sTimeMachineBuffer": "30s Time Machine Buffer",
+  "mirrorPanelSoftKeyboardToggle": "Soft Keyboard Toggle",
+  "mirrorPanelOnScreenSoftKeyboardHidden": "On-screen soft keyboard hidden while UHID/AOA keyboard is active (applied live).",
+  "mirrorPanelOnScreenSoftKeyboardForced": "On-screen soft keyboard forced ON (full keyboard height preserved for layout testing, applied live).",
+  "bridgeDialogUninstallPlugin": "Uninstall plugin",
+  "bridgeDialogOpenPluginsFolder": "Open plugins folder",
+  "bridgeDialogRunning": "Running",
+  "bridgeDialogInstalledV": "Installed v{installedVersion}",
+  "@bridgeDialogInstalledV": {
+    "placeholders": {
+      "installedVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogDisabledInIde": "Disabled in IDE",
+  "bridgeDialogAfterRestartingAndroidStudioThis": "After restarting Android Studio, this dialog and the bottom AS badge will automatically turn active within 3 seconds.",
+  "bridgeDialogConnectedSwitchBetweenMultipleAndroid": "Connected! Switch between multiple Android Studio windows anytime.",
+  "bridgeDialogRestartAndroidStudioToAuto": "Restart Android Studio to Auto-Connect",
+  "bridgeDialogSelectAll": "Select All",
+  "bridgeDialogDeselectAll": "Deselect All",
+  "bridgeDialogOneClickInstallToAndroid": "One-Click Install to Android Studio ({length})",
+  "@bridgeDialogOneClickInstallToAndroid": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogReinstallRepair": "Reinstall / Repair ({length})",
+  "@bridgeDialogReinstallRepair": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogExtractsFscrcpyAndroidStudioCompanion": "Extracts fscrcpy-android-studio-companion directly into the selected plugins folder.",
+  "bridgeDialogOneClickInstall": "One-Click Install",
+  "bridgeDialogNoStandardAndroidStudioConfig": "No standard Android Studio config directory was found automatically. Click \"Export Plugin ZIP\" below, then open Android Studio -> Settings -> Plugins -> gear icon -> Install Plugin from Disk...",
+  "bridgeDialogSelectTargetIdeVersionS": "Select target IDE version(s) to install the bundled 87 KB plugin offline.",
+  "bridgeDialogDetectedLocalAndroidStudio": "Detected Local Android Studio",
+  "bridgeDialogAttachDebugger": "Attach Debugger",
+  "bridgeDialogPsiJumpToSource": "PSI Jump to Source",
+  "bridgeDialogGutterActivityDeeplink": "Gutter Activity/DeepLink",
+  "bridgeDialog1ClickMirror": "1-Click Mirror",
+  "bridgeDialogAlignedWithAndroidStudioAdb": "Aligned with Android Studio ADB: {studioAdb}",
+  "@bridgeDialogAlignedWithAndroidStudioAdb": {
+    "placeholders": {
+      "studioAdb": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogOpenProjects": "Open Projects ({length})",
+  "@bridgeDialogOpenProjects": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogExportPluginZip": "Export Plugin ZIP",
+  "bridgeDialogPluginInstallationMultiIdeManagement": "Plugin installation & multi-IDE management",
+  "bridgeDialogRescanAndroidStudio": "Rescan Android Studio",
+  "bridgeDialogConnectedToWs1270": "Connected to {ideName} {ideVersion} · ws://127.0.0.1:{port}",
+  "@bridgeDialogConnectedToWs1270": {
+    "placeholders": {
+      "ideName": {
+        "type": "Object"
+      },
+      "ideVersion": {
+        "type": "Object"
+      },
+      "port": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogAndroidStudioCompanion": "Android Studio Companion",
+  "bridgeDialogExportFailed": "Export failed: {e}",
+  "@bridgeDialogExportFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogExportedPluginZipToIn": "Exported plugin ZIP to {path}. In Android Studio: Settings -> Plugins -> gear icon -> Install Plugin from Disk...",
+  "@bridgeDialogExportedPluginZipToIn": {
+    "placeholders": {
+      "path": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogCannotUninstallWhileIsRunning": "Cannot uninstall while {displayName} is running and locking the JAR. Close it first and retry.",
+  "@bridgeDialogCannotUninstallWhileIsRunning": {
+    "placeholders": {
+      "displayName": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogRemovedPluginFromRestartAndroid": "Removed plugin from {displayName}. Restart Android Studio to take effect.",
+  "@bridgeDialogRemovedPluginFromRestartAndroid": {
+    "placeholders": {
+      "displayName": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogOneClickInstallFailed": "One-click install failed: {e}",
+  "@bridgeDialogOneClickInstallFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "bridgeDialogCouldNotOverwritePluginWhile": "Could not overwrite plugin while Android Studio is locking the old JAR. Close Android Studio and retry, or click \"Export Plugin ZIP\".",
+  "diagUnauthorizedTitle": "Device USB debugging not authorized",
+  "diagUnauthorizedSuggestion": "Tap \"Allow USB debugging\" on your phone screen, then retry mirroring.",
+  "diagDeviceNotFoundTitle": "Target ADB device not found",
+  "diagDeviceNotFoundSuggestion": "The device may have disconnected. Check the USB cable or wireless connection.",
+  "diagCodecUnsupportedTitle": "Device video encoder does not support these settings",
+  "diagCodecUnsupportedSuggestion": "Some devices do not support H.265/AV1 or high resolutions. Try switching to H.264 with a lower max size.",
+  "diagAudioFailedTitle": "Audio forwarding initialization failed",
+  "diagAudioFailedSuggestion": "Android 10 or older and some ROMs do not support native audio forwarding. Disable audio and retry.",
+  "diagReverseFailedTitle": "ADB reverse tunnel failed",
+  "diagReverseFailedSuggestion": "A local port conflict occurred or the device does not support adb reverse. Enable --force-adb-forward and retry.",
+  "diagKeyboardInitFailedTitle": "Physical keyboard emulation failed to initialize",
+  "diagKeyboardInitFailedSuggestion": "The device kernel does not support UHID or wireless mode does not support AOA keyboard. Switch to SDK keyboard injection and retry.",
+  "accentCobalt": "Cobalt Blue",
+  "accentEmerald": "Emerald",
+  "accentIndigo": "Indigo",
+  "accentCyan": "Cyan",
+  "accentAmber": "Amber",
+  "accentRose": "Rose",
+  "accentSlate": "Slate",
+  "wirelessFoundPairingService": "Found pairing service {address}, pairing...",
+  "@wirelessFoundPairingService": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "wirelessPairedWaitingConnect": "Paired! Waiting for wireless debug connect port...",
+  "wirelessPairingFailed": "Pairing failed: {detail}",
+  "@wirelessPairingFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "wirelessConnectedTarget": "Connected: {target}",
+  "@wirelessConnectedTarget": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "wirelessEnterIpPort": "Please enter device IP:Port (e.g. 192.168.1.25:5555)",
+  "wirelessConnectionRequestSent": "Connection request sent",
+  "wirelessEnterPairIpAndCode": "Please enter pairing IP:Port and 6-digit code",
+  "wirelessPairFailedVerify": "Pairing failed. Verify code and port are still valid.",
+  "wirelessPairedAndConnected": "Paired & connected: {detail}",
+  "@wirelessPairedAndConnected": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "wirelessPairedManualConnectHint": "Paired! If device does not appear automatically, connect via Direct IP tab.",
+  "mirrorToastDropBusy": "Transfer or APK install already running...",
+  "mirrorToastDropEmpty": "No installable APK or uploadable file found",
+  "mirrorToastSendingInit": "Sending {label} (0%)...",
+  "@mirrorToastSendingInit": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorToastSendingProgress": "Sending {label} · {pct}%{speedEta}",
+  "@mirrorToastSendingProgress": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "pct": {
+        "type": "int"
+      },
+      "speedEta": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorToastVerifyingInstall": "Verifying & installing {label} (confirm on phone if prompted)...",
+  "@mirrorToastVerifyingInstall": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorToastStreamingInit": "Streaming {label} (0%)...",
+  "@mirrorToastStreamingInit": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorToastStreamingProgress": "Streaming {label} · {pct}%{speedEta}",
+  "@mirrorToastStreamingProgress": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "pct": {
+        "type": "int"
+      },
+      "speedEta": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorToastSplitApks": "{count} Split APKs",
+  "@mirrorToastSplitApks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorToastInstalledApks": "Installed {count} APK(s)",
+  "@mirrorToastInstalledApks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorToastSentFiles": "Sent {count} file(s) -> /sdcard/Download",
+  "@mirrorToastSentFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorToastFailedItems": "{count} failed ({firstError})",
+  "@mirrorToastFailedItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "firstError": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorToastDone": "✓ Done",
+  "mirrorToastEta": "ETA {eta}",
+  "@mirrorToastEta": {
+    "placeholders": {
+      "eta": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorToastInstallingApk": "Installing {name}...",
+  "@mirrorToastInstallingApk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorToastApkInstalled": "✓ APK installed successfully",
+  "mirrorToastSendingFile": "Sending {name}...",
+  "@mirrorToastSendingFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorToastFilePushed": "✓ File pushed to device",
+  "mirrorToastTransferFailed": "✕ Transfer/install failed: {detail}",
+  "@mirrorToastTransferFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "recordToastSaved": "Recording saved: {fileName}",
+  "@recordToastSaved": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "recordToastFailed": "Recording failed: {error}",
+  "@recordToastFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "recordErrTooShort": "Recording too short; no video frames captured yet.",
+  "recordErrAbnormalExit": "scrcpy recording exited abnormally (exitCode={exitCode})",
+  "@recordErrAbnormalExit": {
+    "placeholders": {
+      "exitCode": {
+        "type": "int"
+      }
+    }
+  },
+  "timeMachineToastSaved": "Crash snapshot saved: {packageName}",
+  "@timeMachineToastSaved": {
+    "placeholders": {
+      "packageName": {
+        "type": "String"
+      }
+    }
+  },
+  "shellJumpedInAs": "Jumped in Android Studio ({project})",
+  "@shellJumpedInAs": {
+    "placeholders": {
+      "project": {
+        "type": "String"
+      }
+    }
+  },
+  "shellJumpedInAsSimple": "Jumped in Android Studio",
+  "shellNewVersionAvailable": "fScrcpy v{version} is available (install-free update).",
+  "@shellNewVersionAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "shellNewVersionBetaAvailable": "fScrcpy v{version} (Beta) is available (install-free update).",
+  "@shellNewVersionBetaAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "shellDropInstallOrSendTo": "Drop to install APK or send files to {deviceName}",
+  "@shellDropInstallOrSendTo": {
+    "placeholders": {
+      "deviceName": {
+        "type": "String"
+      }
+    }
+  },
+  "appsBatchInstallRecommended": "Batch (Recommended)",
+  "appsBatchInstallIndependent": "Batch (Independent)",
+  "appsSplitApksRecommended": "Split APKs (Recommended)",
+  "appsSplitApksSingleApp": "Split APKs (Single App)",
+  "appsSkippedProtectedPermissions": "Skipped system-protected permissions: {permissions}",
+  "@appsSkippedProtectedPermissions": {
+    "placeholders": {
+      "permissions": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeInstalledSuccess": "Installed v{version} into {names}. Restart Android Studio to activate automatic handshake!",
+  "@bridgeInstalledSuccess": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeInstalledSuccessReEnabled": "Installed v{version} into {names} and re-enabled it from disabled_plugins.txt. Restart Android Studio to activate automatic handshake!",
+  "@bridgeInstalledSuccessReEnabled": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeInstalledPartialLocked": "Installed to {okCount}/{totalCount} IDE(s). Close running Android Studio to update locked JARs or export ZIP.",
+  "@bridgeInstalledPartialLocked": {
+    "placeholders": {
+      "okCount": {
+        "type": "int"
+      },
+      "totalCount": {
+        "type": "int"
+      }
+    }
+  },
+  "bridgeInstalledPartialError": "Installed to {okCount}/{totalCount} IDE(s). {error}",
+  "@bridgeInstalledPartialError": {
+    "placeholders": {
+      "okCount": {
+        "type": "int"
+      },
+      "totalCount": {
+        "type": "int"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeLocalReady": "Local Bridge ready (127.0.0.1:{port})",
+  "@bridgeLocalReady": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeLocalReadyWithBundled": "Local Bridge ready (127.0.0.1:{port}) · Bundled Plugin v{version}",
+  "@bridgeLocalReadyWithBundled": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeAlignAsAdb": "Align with AS ADB ({name})",
+  "@bridgeAlignAsAdb": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeUpdateAvailableOld": "Update available ({version})",
+  "@bridgeUpdateAvailableOld": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeOldVersionFallback": "old",
+  "filesPaneSelectAllShortcut": "Select all ({shortcut})",
+  "@filesPaneSelectAllShortcut": {
+    "placeholders": {
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
+  "filesPaneDropCutMoveTo": "Drop here to CUT & MOVE {count} item(s) to {paneName}",
+  "@filesPaneDropCutMoveTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "paneName": {
+        "type": "String"
+      }
+    }
+  },
+  "filesBookmarkStorage": "Storage",
+  "filesBookmarkDownload": "Download",
+  "filesBookmarkDcim": "DCIM",
+  "filesBookmarkPictures": "Pictures",
+  "filesBookmarkDocuments": "Documents",
+  "filesBookmarkAppData": "App Data",
+  "filesBookmarkLocalTmp": "Local tmp",
+  "filesCannotMoveIntoSelf": "Cannot move \"{name}\" into itself.",
+  "@filesCannotMoveIntoSelf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "filesCannotCopyIntoSelf": "Cannot copy \"{name}\" into itself.",
+  "@filesCannotCopyIntoSelf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "filesMovedPartial": "Moved {okCount}/{totalCount}. Error: {error}",
+  "@filesMovedPartial": {
+    "placeholders": {
+      "okCount": {
+        "type": "int"
+      },
+      "totalCount": {
+        "type": "int"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "filesCopiedPartial": "Copied {okCount}/{totalCount}. Error: {error}",
+  "@filesCopiedPartial": {
+    "placeholders": {
+      "okCount": {
+        "type": "int"
+      },
+      "totalCount": {
+        "type": "int"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "filesMovedItemsTo": "Moved {count} item(s) to {dstDir}",
+  "@filesMovedItemsTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "dstDir": {
+        "type": "String"
+      }
+    }
+  },
+  "filesCopiedItemsTo": "Copied {count} item(s) to {dstDir}",
+  "@filesCopiedItemsTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "dstDir": {
+        "type": "String"
+      }
+    }
+  },
+  "filesPasteMoveToLeft": "Move {count} → L",
+  "@filesPasteMoveToLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filesPasteMoveToRight": "Move {count} → R",
+  "@filesPasteMoveToRight": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filesPasteCopyToLeft": "Paste {count} → L",
+  "@filesPasteCopyToLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filesPasteCopyToRight": "Paste {count} → R",
+  "@filesPasteCopyToRight": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filesActiveLeftSummary": "Active (Left): {folders} folders · {files} files",
+  "@filesActiveLeftSummary": {
+    "placeholders": {
+      "folders": {
+        "type": "int"
+      },
+      "files": {
+        "type": "int"
+      }
+    }
+  },
+  "filesActiveRightSummary": "Active (Right): {folders} folders · {files} files",
+  "@filesActiveRightSummary": {
+    "placeholders": {
+      "folders": {
+        "type": "int"
+      },
+      "files": {
+        "type": "int"
+      }
+    }
+  },
+  "filesGuideShortcutsFullMac": "Supports {mod}+Click toggle, Shift+Click range, {mod}+A select all, Delete (or Cmd+Backspace) with confirmation, and Esc to clear.",
+  "@filesGuideShortcutsFullMac": {
+    "placeholders": {
+      "mod": {
+        "type": "String"
+      }
+    }
+  },
+  "filesGuideShortcutsFull": "Supports {mod}+Click toggle, Shift+Click range, {mod}+A select all, Delete (with confirmation), and Esc to clear.",
+  "@filesGuideShortcutsFull": {
+    "placeholders": {
+      "mod": {
+        "type": "String"
+      }
+    }
+  },
+  "logcatExportedLines": "Exported {count} log lines",
+  "@logcatExportedLines": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "logcatOpenContextTooltip": "Open context (±40 lines)",
+  "logcatFilterByTagTooltip": "Filter by tag \"{tag}\"",
+  "@logcatFilterByTagTooltip": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "logcatCopyFullLineTooltip": "Copy full line",
+  "settingsNewVersionAvailable": "New version available: v{version}",
+  "@settingsNewVersionAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsNewVersionPrerelease": "New version available: v{version} (Pre-release)",
+  "@settingsNewVersionPrerelease": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsMouseStandard": "Standard",
+  "settingsMouseThreeButton": "3-Button (M=Recents)",
+  "settingsMouseGamePassthrough": "Game Passthrough",
+  "settingsShortcutsKeyboardDesc": "Built-in scrcpy shortcuts active whenever the mirroring window is focused.",
+  "toolsOpenedInAs": "Opened in Android Studio ({project})",
+  "@toolsOpenedInAs": {
+    "placeholders": {
+      "project": {
+        "type": "String"
+      }
+    }
+  },
+  "toolsOpenedInAsSimple": "Opened in Android Studio",
+  "toolsProbeTopActivity": "Top Activity",
+  "toolsProbeDisplayDpi": "Display & DPI",
+  "toolsProbeWlanIp": "WLAN IP",
+  "toolsProbeBatteryInfo": "Battery Info",
+  "toolsSampleTestPhone": "Test Phone",
+  "toolsSampleOtpCode": "OTP Code",
+  "toolsSampleChineseText": "Chinese Sample Text",
+  "toolsSnippetAccountLabel": "{name} · Account",
+  "@toolsSnippetAccountLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "toolsSnippetPasswordLabel": "{name} · Password",
+  "@toolsSnippetPasswordLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorToastScreenshotSavedCopied": "Screenshot saved & copied",
+  "mirrorToastScreenshotSaved": "Screenshot saved",
+  "mirrorToastRecordingStarted": "Recording started...",
+  "mirrorToastScreenOff": "Screen off (Alt+Shift+O to wake)",
+  "mirrorToastScreenOn": "Phone screen turned on",
+  "mirrorToastActionFailed": "Action failed: {error}",
+  "@mirrorToastActionFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
+}

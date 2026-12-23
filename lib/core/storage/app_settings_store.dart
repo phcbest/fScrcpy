@@ -20,19 +20,45 @@ enum WindowCloseBehavior {
   }
 }
 
-/// Preferred UI language (`system` follows OS locale).
+/// Preferred UI language (`system` follows OS locale with English fallback).
 enum AppLanguage {
   system,
+  en,
   zh,
-  en;
+  zhHant,
+  ja,
+  ko,
+  es;
 
   Locale? toLocale() => switch (this) {
         AppLanguage.system => null,
-        AppLanguage.zh => const Locale('zh', 'CN'),
-        AppLanguage.en => const Locale('en', 'US'),
+        AppLanguage.en => const Locale('en'),
+        AppLanguage.zh => const Locale('zh'),
+        AppLanguage.zhHant => const Locale.fromSubtags(
+            languageCode: 'zh',
+            scriptCode: 'Hant',
+          ),
+        AppLanguage.ja => const Locale('ja'),
+        AppLanguage.ko => const Locale('ko'),
+        AppLanguage.es => const Locale('es'),
+      };
+
+  /// Native endonym label shown in the language selector so any user can
+  /// recognize their language immediately regardless of current UI locale.
+  String get nativeLabel => switch (this) {
+        AppLanguage.system => 'System',
+        AppLanguage.en => 'English',
+        AppLanguage.zh => '简体中文',
+        AppLanguage.zhHant => '繁體中文',
+        AppLanguage.ja => '日本語',
+        AppLanguage.ko => '한국어',
+        AppLanguage.es => 'Español',
       };
 
   static AppLanguage parse(String? raw) {
+    if (raw == 'zh_Hant' || raw == 'zh-Hant' || raw == 'zh_TW' || raw == 'zh_HK') {
+      return AppLanguage.zhHant;
+    }
     return values.where((v) => v.name == raw).firstOrNull ?? AppLanguage.system;
   }
 }

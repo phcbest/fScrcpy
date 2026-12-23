@@ -8,6 +8,8 @@ import 'package:window_manager/window_manager.dart';
 
 import '../core/storage/app_settings_store.dart';
 import '../features/settings/close_action_dialog.dart';
+import '../l10n/generated/app_localizations.dart';
+import 'app_localizations.dart';
 import 'app_typography.dart';
 import 'providers.dart';
 import 'shell_page.dart';
@@ -203,9 +205,11 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
       ThemeMode.system =>
         MediaQuery.platformBrightnessOf(context) == Brightness.dark,
     };
-    final effectiveLocale = settings.language.toLocale() ??
-        WidgetsBinding.instance.platformDispatcher.locale;
-    final isEn = effectiveLocale.languageCode.toLowerCase() == 'en';
+    final effectiveLocale = AppStrings.resolveSupportedLocale(
+      settings.language.toLocale() ??
+          WidgetsBinding.instance.platformDispatcher.locale,
+    );
+    final isEn = effectiveLocale.languageCode.toLowerCase() != 'zh';
 
     final lightTheme =
         AppTypography.buildTheme(Brightness.light, seedColor: seedColor);
@@ -249,11 +253,11 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
       title: 'fScrcpy',
       debugShowCheckedModeBanner: false,
       locale: settings.language.toLocale(),
-      supportedLocales: const [
-        Locale('zh', 'CN'),
-        Locale('en', 'US'),
-      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      localeResolutionCallback: (locale, _) =>
+          AppStrings.resolveSupportedLocale(locale),
       localizationsDelegates: const [
+        AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
