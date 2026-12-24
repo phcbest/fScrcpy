@@ -109,19 +109,21 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
 
       String banner;
       if (failed.isEmpty) {
-        final names = succeeded.map((o) => o.target.displayName).join('、');
-        banner = s.isEn
-            ? 'Installed v$bundledVer into $names.${anyReEnabled ? " Re-enabled from disabled_plugins.txt." : ""} Restart Android Studio to activate automatic handshake!'
-            : '已成功安装 v$bundledVer 到 $names${anyReEnabled ? "（并已自动解除禁用状态）" : ""}。请重启 Android Studio，重启后即可零配置自动握手！';
+        final names = succeeded.map((o) => o.target.displayName).join(', ');
+        banner = anyReEnabled
+            ? s.t.bridgeInstalledSuccessReEnabled(bundledVer, names)
+            : s.t.bridgeInstalledSuccess(bundledVer, names);
       } else if (succeeded.isNotEmpty) {
-        banner = s.isEn
-            ? 'Installed to ${succeeded.length}/${outcomes.length} IDE(s). ${anyLocked ? "Close running Android Studio to update locked JARs or export ZIP." : failed.first.message}'
-            : '已安装 ${succeeded.length}/${outcomes.length} 个版本。${anyLocked ? "部分版本正在运行并锁定了旧版插件 JAR，请先关闭 Android Studio 后重试，或使用「导出插件 ZIP」。" : failed.first.message}';
+        banner = anyLocked
+            ? s.t.bridgeInstalledPartialLocked(succeeded.length, outcomes.length)
+            : s.t.bridgeInstalledPartialError(
+                succeeded.length,
+                outcomes.length,
+                failed.first.message,
+              );
       } else {
         banner = anyLocked
-            ? (s.isEn
-                ? 'Could not overwrite plugin while Android Studio is locking the old JAR. Close Android Studio and retry, or click "Export Plugin ZIP".'
-                : '旧版插件文件正被运行中的 Android Studio 占用，请先关闭 Android Studio 后再点击安装，或点击「导出插件 ZIP」手动覆盖安装。')
+            ? (s.t.bridgeDialogCouldNotOverwritePluginWhile)
             : failed.first.message;
       }
 
@@ -137,9 +139,7 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
       setState(() {
         _installing = false;
         _statusIsError = true;
-        _statusBanner = s.isEn
-            ? 'One-click install failed: $e'
-            : '一键安装失败：$e';
+        _statusBanner = s.t.bridgeDialogOneClickInstallFailed(e);
       });
     }
   }
@@ -159,13 +159,9 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
         _installing = false;
         _statusIsError = !outcome.ok;
         _statusBanner = outcome.ok
-            ? (s.isEn
-                ? 'Removed plugin from ${target.displayName}. Restart Android Studio to take effect.'
-                : '已从 ${target.displayName} 卸载插件，重启 Android Studio 后生效。')
+            ? (s.t.bridgeDialogRemovedPluginFromRestartAndroid(target.displayName))
             : (outcome.lockedByRunningIde
-                ? (s.isEn
-                    ? 'Cannot uninstall while ${target.displayName} is running and locking the JAR. Close it first and retry.'
-                    : '${target.displayName} 正在运行并锁定插件文件，请先关闭 Android Studio 后再卸载。')
+                ? (s.t.bridgeDialogCannotUninstallWhileIsRunning(target.displayName))
                 : outcome.message);
       });
       await _scanTargets(resetSelection: false);
@@ -202,9 +198,7 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
       setState(() {
         _exporting = false;
         _statusIsError = false;
-        _statusBanner = s.isEn
-            ? 'Exported plugin ZIP to ${file.path}. In Android Studio: Settings -> Plugins -> gear icon -> Install Plugin from Disk...'
-            : '已导出插件包至 ${file.path}。在 Android Studio 打开 Settings -> Plugins -> 齿轮图标 -> Install Plugin from Disk... 选中该 ZIP 即可安装。';
+        _statusBanner = s.t.bridgeDialogExportedPluginZipToIn(file.path);
       });
       unawaited(installer.openPathInFileManager(file.path));
     } catch (e) {
@@ -212,7 +206,7 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
       setState(() {
         _exporting = false;
         _statusIsError = true;
-        _statusBanner = s.isEn ? 'Export failed: $e' : '导出插件 ZIP 失败：$e';
+        _statusBanner = s.t.bridgeDialogExportFailed(e);
       });
     }
   }
@@ -268,9 +262,7 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  s.isEn
-                      ? 'Android Studio Companion'
-                      : 'Android Studio 插件双向联动',
+                  s.t.bridgeDialogAndroidStudioCompanion,
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -279,12 +271,17 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
                 const SizedBox(height: 2),
                 Text(
                   bridge.isIdeConnected
-                      ? (s.isEn
-                          ? 'Connected to ${client!.ideName} ${client.ideVersion} · ws://127.0.0.1:${bridge.port}'
-                          : '已连接 ${client!.ideName} ${client.ideVersion} · 本地端口 ${bridge.port}')
-                      : (s.isEn
-                          ? 'Local Bridge ready (127.0.0.1:${bridge.port ?? "-"})${bundledVer.isNotEmpty ? " · Bundled Plugin v$bundledVer" : ""}'
-                          : '本地 Bridge 已就绪（127.0.0.1:${bridge.port ?? "-"}）${bundledVer.isNotEmpty ? "· 内置插件 v$bundledVer" : ""}'),
+                      ? s.t.bridgeDialogConnectedToWs1270(
+                          client!.ideName,
+                          client.ideVersion,
+                          bridge.port ?? 0,
+                        )
+                      : (bundledVer.isNotEmpty
+                          ? s.t.bridgeLocalReadyWithBundled(
+                              '${bridge.port ?? "-"}',
+                              bundledVer,
+                            )
+                          : s.t.bridgeLocalReady('${bridge.port ?? "-"}')),
                   style: AppTypography.mono(
                     context,
                     fontSize: 11,
@@ -297,7 +294,7 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
             ),
           ),
           IconButton(
-            tooltip: s.isEn ? 'Rescan Android Studio' : '重新扫描本机 Android Studio',
+            tooltip: s.t.bridgeDialogRescanAndroidStudio,
             onPressed: _scanning || _installing
                 ? null
                 : () => _scanTargets(resetSelection: false),
@@ -353,9 +350,7 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            s.isEn
-                                ? 'Plugin installation & multi-IDE management'
-                                : '插件安装管理（安装到其他 AS 版本 / 升级 / 导出 ZIP）',
+                            s.t.bridgeDialogPluginInstallationMultiIdeManagement,
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -398,7 +393,7 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
                 )
               : const Icon(Icons.archive_outlined, size: 16),
           label: Text(
-            s.isEn ? 'Export Plugin ZIP' : '导出插件 ZIP',
+            s.t.bridgeDialogExportPluginZip,
           ),
         ),
         TextButton(
@@ -422,9 +417,7 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          s.isEn
-              ? 'Open Projects (${client.projects.length})'
-              : '已同步的打开工程（${client.projects.length} 个）',
+          s.t.bridgeDialogOpenProjects(client.projects.length),
           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
         ),
         const SizedBox(height: 6),
@@ -518,18 +511,14 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    s.isEn
-                        ? 'Aligned with Android Studio ADB: $studioAdb'
-                        : '已一键对齐 AS 推送的 ADB：$studioAdb',
+                    s.t.bridgeDialogAlignedWithAndroidStudioAdb(studioAdb),
                   ),
                 ),
               );
             },
             icon: const Icon(Icons.link_rounded, size: 16),
             label: Text(
-              s.isEn
-                  ? 'Align with AS ADB (${focused?.name ?? "SDK"})'
-                  : '一键对齐 AS 推送的 SDK ADB',
+              s.t.bridgeAlignAsAdb(focused?.name ?? 'SDK'),
             ),
           ),
         ],
@@ -560,19 +549,19 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
           children: [
             _CapabilityChip(
               icon: Icons.cast_connected_rounded,
-              label: s.isEn ? '1-Click Mirror' : '工具栏一键高帧投屏',
+              label: s.t.bridgeDialog1ClickMirror,
             ),
             _CapabilityChip(
               icon: Icons.bolt_rounded,
-              label: s.isEn ? 'Gutter Activity/DeepLink' : '代码行旁拉起页面',
+              label: s.t.bridgeDialogGutterActivityDeeplink,
             ),
             _CapabilityChip(
               icon: Icons.code_rounded,
-              label: s.isEn ? 'PSI Jump to Source' : '多项目 PSI 跳源码',
+              label: s.t.bridgeDialogPsiJumpToSource,
             ),
             _CapabilityChip(
               icon: Icons.bug_report_outlined,
-              label: s.isEn ? 'Attach Debugger' : '一键附加调试器',
+              label: s.t.bridgeDialogAttachDebugger,
             ),
           ],
         ),
@@ -582,12 +571,8 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
         _StepHeader(
           stepNumber: 1,
           completed: step1Done,
-          title: s.isEn
-              ? 'Detected Local Android Studio'
-              : '自动探测本机 Android Studio',
-          subtitle: s.isEn
-              ? 'Select target IDE version(s) to install the bundled 87 KB plugin offline.'
-              : '勾选需要安装的目标版本（内置 87 KB 轻量插件包，离线秒装、零额外依赖）。',
+          title: s.t.bridgeDialogDetectedLocalAndroidStudio,
+          subtitle: s.t.bridgeDialogSelectTargetIdeVersionS,
         ),
         const SizedBox(height: 8),
         if (_scanning && _targets.isEmpty)
@@ -605,9 +590,7 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Text(
-                s.isEn
-                    ? 'No standard Android Studio config directory was found automatically. Click "Export Plugin ZIP" below, then open Android Studio -> Settings -> Plugins -> gear icon -> Install Plugin from Disk...'
-                    : '未在默认目录探测到 Android Studio 配置文件夹（可能尚未首次运行或使用了便携/自定义目录）。\n点击下方「导出插件 ZIP」，然后在 Android Studio 打开 Settings -> Plugins -> 齿轮图标 -> Install Plugin from Disk... 选中导入即可。',
+                s.t.bridgeDialogNoStandardAndroidStudioConfig,
                 style: TextStyle(
                   fontSize: 12,
                   height: 1.45,
@@ -655,10 +638,8 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
         _StepHeader(
           stepNumber: 2,
           completed: step2Done,
-          title: s.isEn ? 'One-Click Install' : '一键写入插件目录',
-          subtitle: s.isEn
-              ? 'Extracts fscrcpy-android-studio-companion directly into the selected plugins folder.'
-              : '自动解压并写入所选 Android Studio 的 plugins 目录，等同于手动 Install Plugin from Disk。',
+          title: s.t.bridgeDialogOneClickInstall,
+          subtitle: s.t.bridgeDialogExtractsFscrcpyAndroidStudioCompanion,
         ),
         const SizedBox(height: 8),
         Row(
@@ -686,12 +667,8 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
                     ),
               label: Text(
                 allSelectedUpToDate
-                    ? (s.isEn
-                        ? 'Reinstall / Repair (${_selectedIds.length})'
-                        : '重新安装 / 修复所选 (${_selectedIds.length})')
-                    : (s.isEn
-                        ? 'One-Click Install to Android Studio (${_selectedIds.length})'
-                        : '一键安装到所选 Android Studio (${_selectedIds.length})'),
+                    ? (s.t.bridgeDialogReinstallRepair(_selectedIds.length))
+                    : (s.t.bridgeDialogOneClickInstallToAndroid(_selectedIds.length)),
               ),
             ),
             if (_targets.length > 1) ...[
@@ -712,8 +689,8 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
                       },
                 child: Text(
                   _selectedIds.length == _targets.length
-                      ? (s.isEn ? 'Deselect All' : '取消全选')
-                      : (s.isEn ? 'Select All' : '全选版本'),
+                      ? (s.t.bridgeDialogDeselectAll)
+                      : (s.t.bridgeDialogSelectAll),
                 ),
               ),
             ],
@@ -726,16 +703,10 @@ class _StudioCompanionDialogState extends ConsumerState<StudioCompanionDialog> {
         _StepHeader(
           stepNumber: 3,
           completed: isConnected,
-          title: s.isEn
-              ? 'Restart Android Studio to Auto-Connect'
-              : '重启 Android Studio，零配置自动握手',
+          title: s.t.bridgeDialogRestartAndroidStudioToAuto,
           subtitle: isConnected
-              ? (s.isEn
-                  ? 'Connected! Switch between multiple Android Studio windows anytime.'
-                  : '已完成双向握手！切换不同 Android Studio 工程窗口时会自动跟随同步。')
-              : (s.isEn
-                  ? 'After restarting Android Studio, this dialog and the bottom AS badge will automatically turn active within 3 seconds.'
-                  : '重启 Android Studio 后约 3 秒内自动连接本地 Bridge，底部状态栏会点亮「AS: 工程名 (分支)」。'),
+              ? (s.t.bridgeDialogConnectedSwitchBetweenMultipleAndroid)
+              : (s.t.bridgeDialogAfterRestartingAndroidStudioThis),
         ),
       ],
     );
@@ -882,7 +853,7 @@ class _StudioTargetRow extends StatelessWidget {
             ? (
                 cs.errorContainer,
                 cs.onErrorContainer,
-                s.isEn ? 'Disabled in IDE' : '已在 AS 中禁用',
+                s.t.bridgeDialogDisabledInIde,
               )
             : upToDate
                 ? (
@@ -892,22 +863,21 @@ class _StudioTargetRow extends StatelessWidget {
                     isDark
                         ? const Color(0xFF86EFAC)
                         : const Color(0xFF166534),
-                    s.isEn
-                        ? 'Installed v${target.installedVersion}'
-                        : '已安装 v${target.installedVersion}',
+                    s.t.bridgeDialogInstalledV(target.installedVersion ?? ''),
                   )
                 : target.isInstalled
                     ? (
                         cs.tertiaryContainer,
                         cs.onTertiaryContainer,
-                        s.isEn
-                            ? 'Update available (${target.installedVersion ?? "old"})'
-                            : '可升级（当前 ${target.installedVersion ?? "旧版"}）',
+                        s.t.bridgeUpdateAvailableOld(
+                          target.installedVersion ??
+                              s.t.bridgeOldVersionFallback,
+                        ),
                       )
                     : (
                         cs.surfaceContainerHighest,
                         cs.onSurfaceVariant,
-                        s.isEn ? 'Not installed' : '未安装',
+                        s.t.coreNotInstalled,
                       );
 
     return Material(
@@ -981,7 +951,7 @@ class _StudioTargetRow extends StatelessWidget {
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              s.isEn ? 'Running' : '运行中',
+                              s.t.bridgeDialogRunning,
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
@@ -1007,7 +977,7 @@ class _StudioTargetRow extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: s.isEn ? 'Open plugins folder' : '打开插件目录',
+                tooltip: s.t.bridgeDialogOpenPluginsFolder,
                 visualDensity: VisualDensity.compact,
                 onPressed: onOpenDir,
                 icon: Icon(
@@ -1018,7 +988,7 @@ class _StudioTargetRow extends StatelessWidget {
               ),
               if (onUninstall != null)
                 IconButton(
-                  tooltip: s.isEn ? 'Uninstall plugin' : '卸载插件',
+                  tooltip: s.t.bridgeDialogUninstallPlugin,
                   visualDensity: VisualDensity.compact,
                   onPressed: busy ? null : onUninstall,
                   icon: Icon(

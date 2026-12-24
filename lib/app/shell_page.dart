@@ -120,9 +120,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            s.isEn
-                ? 'A drag-and-drop transfer is already in progress.'
-                : '当前正在处理拖入任务，请等待完成后再试。',
+            s.t.shellADragAndDropTransfer,
           ),
         ),
       );
@@ -135,9 +133,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            s.isEn
-                ? 'No installable APKs or uploadable files found.'
-                : '未检测到可安装的 APK 或可传输的文件。',
+            s.t.shellNoInstallableApksOrUploadable,
           ),
         ),
       );
@@ -146,9 +142,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
 
     setState(() {
       _workspaceDropBusy = true;
-      _workspaceDropStatus = s.isEn
-          ? 'Preparing dropped files...'
-          : '正在准备处理拖入的文件...';
+      _workspaceDropStatus = s.t.shellPreparingDroppedFiles;
     });
 
     final appsSvc = ref.read(deviceAppsServiceProvider);
@@ -165,9 +159,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
         final name = p.basename(localPath);
         if (mounted) {
           setState(() {
-            _workspaceDropStatus = s.isEn
-                ? 'Transferring (${i + 1}/${plan.regularFilePaths.length}): $name -> /sdcard/Download...'
-                : '正在传输 (${i + 1}/${plan.regularFilePaths.length})：$name -> /sdcard/Download...';
+            _workspaceDropStatus = s.t.shellTransferringSdcardDownload(i + 1, plan.regularFilePaths.length, name);
           });
         }
         try {
@@ -203,12 +195,8 @@ class _ShellPageState extends ConsumerState<ShellPage>
           if (mounted) {
             setState(() {
               _workspaceDropStatus = plan.apkPaths.length == 1
-                  ? (s.isEn
-                      ? 'Installing ${p.basename(plan.apkPaths.first)}...'
-                      : '正在安装 ${p.basename(plan.apkPaths.first)}...')
-                  : (s.isEn
-                      ? 'Installing ${plan.apkPaths.length} Split APKs...'
-                      : '正在合并安装 ${plan.apkPaths.length} 个 Split APKs...');
+                  ? (s.t.shellInstalling(p.basename(plan.apkPaths.first)))
+                  : (s.t.shellInstallingSplitApks(plan.apkPaths.length));
             });
           }
           try {
@@ -223,9 +211,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
             final name = p.basename(apkPath);
             if (mounted) {
               setState(() {
-                _workspaceDropStatus = s.isEn
-                    ? 'Installing APK (${i + 1}/${plan.apkPaths.length}): $name...'
-                    : '正在安装 APK (${i + 1}/${plan.apkPaths.length})：$name...';
+                _workspaceDropStatus = s.t.shellInstallingApk(i + 1, plan.apkPaths.length, name);
               });
             }
             try {
@@ -242,29 +228,25 @@ class _ShellPageState extends ConsumerState<ShellPage>
       final parts = <String>[];
       if (installedApks > 0) {
         parts.add(
-          s.isEn ? 'installed $installedApks APK(s)' : '已安装 $installedApks 个 APK',
+          s.t.shellInstalledApkS(installedApks),
         );
       }
       if (pushedFiles > 0) {
         parts.add(
-          s.isEn
-              ? 'sent $pushedFiles file(s) to /sdcard/Download'
-              : '已传输 $pushedFiles 个文件到 /sdcard/Download',
+          s.t.shellSentFileSToSdcard(pushedFiles),
         );
       }
       if (errors.isNotEmpty) {
         parts.add(
-          s.isEn
-              ? '${errors.length} failed (${errors.first})'
-              : '${errors.length} 项失败（${errors.first}）',
+          s.t.shellFailed(errors.length, errors.first),
         );
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             parts.isEmpty
-                ? (s.isEn ? 'Completed' : '处理完成')
-                : parts.join(s.isEn ? '; ' : '，'),
+                ? (s.t.shellCompleted)
+                : parts.join(s.t.shellText),
           ),
           duration: Duration(seconds: errors.isNotEmpty ? 5 : 3),
         ),
@@ -466,7 +448,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
             duration: const Duration(seconds: 6),
             action: SnackBarAction(
               label: ideConnected
-                  ? (strings.isEn ? 'Inspect / PSI Jump' : '查看 / 跳源码')
+                  ? strings.t.shellInspectPsiJump
                   : strings.timeMachineOpenFolderAction,
               onPressed: () {
                 if (ideConnected) {
@@ -890,9 +872,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  s.isEn
-                      ? 'Crash Time Machine (${records.length})'
-                      : '崩溃时光机记录（${records.length} 条 · 点击堆栈 PSI 跳源码）',
+                  s.t.shellCrashTimeMachine(records.length),
                 ),
               ),
             ],
@@ -946,7 +926,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
                                 Icons.folder_open_rounded,
                                 size: 14,
                               ),
-                              label: Text(s.isEn ? 'Open Folder' : '打开目录'),
+                              label: Text(s.t.coreOpenFolder),
                             ),
                           ],
                         ),
@@ -991,9 +971,11 @@ class _ShellPageState extends ConsumerState<ShellPage>
                                       SnackBar(
                                         content: Text(
                                           res.ok
-                                              ? (s.isEn
-                                                  ? 'Jumped in Android Studio (${res.projectName ?? ""})'
-                                                  : '已在 Android Studio 定位源码${res.projectName != null ? "（${res.projectName}）" : ""}')
+                                              ? (res.projectName != null &&
+                                                      res.projectName!.isNotEmpty
+                                                  ? s.t.shellJumpedInAs(
+                                                      res.projectName!)
+                                                  : s.t.shellJumpedInAsSimple)
                                               : (res.message ?? 'Jump failed'),
                                         ),
                                       ),
@@ -1428,18 +1410,14 @@ class _DeviceSidebarState extends State<_DeviceSidebar> {
                     color: connected ? Colors.green : colorScheme.primary,
                   ),
                   title: Text(
-                    s.isEn ? 'AS Companion Plugin' : 'Android Studio 插件',
+                    s.t.shellAsCompanionPlugin,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
                     connected
-                        ? (s.isEn
-                            ? 'Connected · ${focused?.name ?? ide.primaryClient!.ideName}'
-                            : '已连接 · ${focused?.name ?? ide.primaryClient!.ideName}')
-                        : (s.isEn
-                            ? '1-click install · PSI jump & debug'
-                            : '一键安装 · 投屏/跳源码/调试'),
+                        ? (s.t.shellConnected(focused?.name ?? ide.primaryClient!.ideName))
+                        : (s.t.shell1ClickInstallPsiJump),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -2539,9 +2517,7 @@ class _DeviceOverviewTab extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            s.isEn
-                                ? 'Android Studio Companion Plugin (87 KB · Offline 1-Click Install)'
-                                : 'Android Studio 伴生插件联动（内置 87 KB · 一键安装）',
+                            s.t.shellAndroidStudioCompanionPlugin87,
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
@@ -2549,9 +2525,7 @@ class _DeviceOverviewTab extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            s.isEn
-                                ? 'Unlock AS toolbar 1-click high-FPS mirror, editor gutter Activity/DeepLink launch, PSI jump-to-source, and 1-click Attach Debugger.'
-                                : '安装后即解锁 AS 工具栏一键独立高帧投屏、代码行旁拉起 Activity/DeepLink、跨项目 PSI 精准跳源码与一键附加调试器。',
+                            s.t.shellUnlockAsToolbar1Click,
                             style: TextStyle(
                               fontSize: 11.5,
                               color: colorScheme.onSurfaceVariant,
@@ -2565,12 +2539,12 @@ class _DeviceOverviewTab extends StatelessWidget {
                       onPressed: onOpenIdeBridge,
                       icon: const Icon(Icons.download_done_rounded, size: 16),
                       label: Text(
-                        s.isEn ? '1-Click Install' : '一键安装',
+                        s.t.shell1ClickInstall,
                       ),
                     ),
                     const SizedBox(width: 4),
                     IconButton(
-                      tooltip: s.isEn ? 'Dismiss for now' : '暂时收起',
+                      tooltip: s.t.shellDismissForNow,
                       visualDensity: VisualDensity.compact,
                       onPressed: onDismissIdeBanner,
                       icon: Icon(
@@ -2871,12 +2845,8 @@ class _EmptyWorkspace extends StatelessWidget {
                             children: [
                               Text(
                                 ideBridge.isIdeConnected
-                                    ? (s.isEn
-                                        ? 'Android Studio Connected · ${ideBridge.focusedProject?.name ?? ideBridge.primaryClient!.ideName}'
-                                        : 'Android Studio 已联动 · ${ideBridge.focusedProject?.name ?? ideBridge.primaryClient!.ideName}')
-                                    : (s.isEn
-                                        ? 'Android Studio Companion Plugin'
-                                        : 'Android Studio 插件一键安装'),
+                                    ? (s.t.shellAndroidStudioConnected(ideBridge.focusedProject?.name ?? ideBridge.primaryClient!.ideName))
+                                    : (s.t.shellAndroidStudioCompanionPlugin),
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
@@ -2885,12 +2855,8 @@ class _EmptyWorkspace extends StatelessWidget {
                               const SizedBox(height: 2),
                               Text(
                                 ideBridge.isIdeConnected
-                                    ? (s.isEn
-                                        ? 'Click to inspect synced projects or manage plugin installations.'
-                                        : '点击查看已同步的多项目上下文、一键对齐 ADB 或管理插件。')
-                                    : (s.isEn
-                                        ? '1-click offline install for toolbar mirror, gutter DeepLink, PSI jump & Attach Debugger.'
-                                        : '离线一键装进本机 AS：工具栏高帧投屏、行号旁拉起页面、PSI 跳源码、一键调试。'),
+                                    ? (s.t.shellClickToInspectSyncedProjects)
+                                    : (s.t.shell1ClickOfflineInstallFor),
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   color: colorScheme.onSurfaceVariant,
@@ -2911,8 +2877,8 @@ class _EmptyWorkspace extends StatelessWidget {
                           ),
                           child: Text(
                             ideBridge.isIdeConnected
-                                ? (s.isEn ? 'Manage' : '查看')
-                                : (s.isEn ? 'Install' : '去安装'),
+                                ? (s.t.shellManage)
+                                : (s.t.shellInstall),
                             style: const TextStyle(fontSize: 12),
                           ),
                         ),
@@ -2960,24 +2926,14 @@ class _AppUpdateBanner extends StatelessWidget {
         : '';
 
     final statusText = switch (progress.stage) {
-      AppUpdateStage.downloading => s.isEn
-          ? 'Downloading fScrcpy v${release.version}... $pct'
-          : '正在后台下载 fScrcpy v${release.version}... $pct',
-      AppUpdateStage.verifying => s.isEn
-          ? 'Verifying SHA-256 for v${release.version}...'
-          : '正在校验 v${release.version} SHA-256 完整性...',
-      AppUpdateStage.staging => s.isEn
-          ? 'Staging install-free update v${release.version}...'
-          : '正在解压暂存 v${release.version} 免安装包...',
-      AppUpdateStage.readyToApply => s.isEn
-          ? 'fScrcpy v${release.version} is ready — restart to swap in-place.'
-          : 'fScrcpy v${release.version} 已就绪，点击即可免安装原地更新并重启。',
-      AppUpdateStage.applying => s.isEn
-          ? 'Restarting to apply v${release.version}...'
-          : '正在重启并替换至 v${release.version}...',
-      _ => s.isEn
-          ? 'fScrcpy v${release.version}${release.isPrerelease ? " (Beta)" : ""} is available (install-free update).'
-          : '发现新版本 fScrcpy v${release.version}${release.isPrerelease ? "（预览版）" : ""}（支持免安装原地更新）',
+      AppUpdateStage.downloading => s.t.shellDownloadingFscrcpyV(release.version, pct),
+      AppUpdateStage.verifying => s.t.shellVerifyingSha256ForV(release.version),
+      AppUpdateStage.staging => s.t.shellStagingInstallFreeUpdateV(release.version),
+      AppUpdateStage.readyToApply => s.t.shellFscrcpyVIsReadyRestart(release.version),
+      AppUpdateStage.applying => s.t.shellRestartingToApplyV(release.version),
+      _ => release.isPrerelease
+          ? s.t.shellNewVersionBetaAvailable(release.version)
+          : s.t.shellNewVersionAvailable(release.version),
     };
 
     return Container(
@@ -3042,8 +2998,8 @@ class _AppUpdateBanner extends StatelessWidget {
               onPressed: updateState.isBusy ? null : onApply,
               child: Text(
                 staged.applyMode == AppUpdateApplyMode.manualPackage
-                    ? (s.isEn ? 'Open Package' : '打开安装包')
-                    : (s.isEn ? 'Restart & Update' : '立即重启更新'),
+                    ? (s.t.shellOpenPackage)
+                    : (s.t.shellRestartUpdate),
                 style: const TextStyle(fontSize: 12),
               ),
             )
@@ -3055,7 +3011,7 @@ class _AppUpdateBanner extends StatelessWidget {
               ),
               onPressed: onDownload,
               child: Text(
-                s.isEn ? 'Download' : '后台下载',
+                s.t.shellDownload,
                 style: const TextStyle(fontSize: 12),
               ),
             ),
@@ -3067,7 +3023,7 @@ class _AppUpdateBanner extends StatelessWidget {
             ),
             onPressed: onOpenDetails,
             child: Text(
-              s.isEn ? 'Details' : '详情',
+              s.t.shellDetails,
               style: const TextStyle(fontSize: 12),
             ),
           ),
@@ -3075,7 +3031,7 @@ class _AppUpdateBanner extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-            tooltip: s.isEn ? 'Dismiss' : '暂不提示',
+            tooltip: s.t.shellDismiss,
             icon: const Icon(Icons.close_rounded, size: 15),
             onPressed: onDismiss,
           ),
@@ -3319,12 +3275,8 @@ class _BottomStatusBar extends StatelessWidget {
             const SizedBox(width: 6),
             Tooltip(
               message: ideBridge.isIdeConnected
-                  ? (s.isEn
-                      ? 'Android Studio Companion connected (${ideBridge.focusedProject?.name ?? ideBridge.primaryClient!.ideName}). Click for details.'
-                      : '已连接 Android Studio 插件（${ideBridge.focusedProject?.name ?? ideBridge.primaryClient!.ideName}），点击查看多项目联动详情。')
-                  : (s.isEn
-                      ? 'Android Studio Companion bridge ready (port ${ideBridge.port ?? "-"}). Click to one-click install the AS plugin.'
-                      : 'Android Studio 插件未连接（本地端口 ${ideBridge.port ?? "-"} 已就绪），点击打开一键安装引导。'),
+                  ? (s.t.shellAndroidStudioCompanionConnectedClick(ideBridge.focusedProject?.name ?? ideBridge.primaryClient!.ideName))
+                  : (s.t.shellAndroidStudioCompanionBridgeReady(ideBridge.port ?? "-")),
               child: InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: onIdeBridgeTap,
@@ -3411,9 +3363,7 @@ class _BottomStatusBar extends StatelessWidget {
                                   align.studioAdb?.version ??
                                   '?';
                           return Tooltip(
-                            message: s.isEn
-                                ? 'ADB differs from Android Studio ($activeVer vs $studioVer).\nClick to open Settings and align with one click.'
-                                : '当前 ADB ($activeVer) 与 Android Studio SDK ADB ($studioVer) 版本不一致，可能导致断点/Logcat 断连。\n点击前往设置中心一键对齐。',
+                            message: s.t.shellAdbDiffersFromAndroidStudio(activeVer, studioVer),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(999),
                               onTap: onOpenAdbServerSettings,
@@ -3439,12 +3389,8 @@ class _BottomStatusBar extends StatelessWidget {
                                     const SizedBox(width: 4),
                                     Text(
                                       isSevere
-                                          ? (s.isEn
-                                              ? 'ADB Conflict'
-                                              : 'ADB 冲突 · 对齐 AS')
-                                          : (s.isEn
-                                              ? 'Align AS ADB'
-                                              : '对齐 AS ADB'),
+                                          ? (s.t.shellAdbConflict)
+                                          : (s.t.shellAlignAsAdb),
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
@@ -3524,72 +3470,44 @@ class _WorkspaceDragOverlay extends StatelessWidget {
     if (isBusy) {
       accent = cs.tertiary;
       icon = Icons.hourglass_top_rounded;
-      title = s.isEn ? 'Processing dropped items...' : '正在处理拖入的任务，请稍候';
-      subtitle = s.isEn
-          ? 'Please wait until the active install or transfer completes.'
-          : '请等待当前安装或文件传输完成后再拖入。';
+      title = s.t.shellProcessingDroppedItems;
+      subtitle = s.t.shellPleaseWaitUntilTheActive;
     } else {
       final sum = summary;
       if (sum == null || sum.isUnknownBeforeDrop) {
         accent = cs.primary;
         icon = Icons.file_download_done_rounded;
-        title = s.isEn
-            ? 'Drop APK to install or file to send'
-            : '松手安装 APK 或传输文件到 $deviceName';
-        subtitle = s.isEn
-            ? '.apk files install automatically · other files push to /sdcard/Download'
-            : '.apk 自动安装到设备 · 其他文件高速推送至 /sdcard/Download';
+        title = s.t.shellDropInstallOrSendTo(deviceName);
+        subtitle = s.t.shellApkFilesInstallAutomaticallyOther;
       } else if (sum.isMixed) {
         accent = cs.secondary;
         icon = Icons.bolt_rounded;
-        title = s.isEn
-            ? 'Drop to install ${sum.apkCount} APK(s) & send ${sum.regularFileCount} file(s)'
-            : '松手安装 ${sum.apkCount} 个 APK 并传输 ${sum.regularFileCount} 个文件';
-        subtitle = s.isEn
-            ? 'Target device: $deviceName · files -> /sdcard/Download'
-            : '目标设备：$deviceName · 普通文件推送至 /sdcard/Download';
+        title = s.t.shellDropToInstallApkS(sum.apkCount, sum.regularFileCount);
+        subtitle = s.t.shellTargetDeviceFilesSdcardDownload(deviceName);
       } else if (sum.hasApks) {
         accent = cs.primary;
         icon = Icons.install_mobile_rounded;
         title = sum.apkCount == 1
-            ? (s.isEn
-                ? 'Drop to install ${sum.firstApkName}'
-                : '松手安装 ${sum.firstApkName}')
-            : (s.isEn
-                ? 'Drop to install ${sum.apkCount} APK files'
-                : '松手安装 ${sum.apkCount} 个 APK 文件');
-        subtitle = s.isEn
-            ? 'Target device: $deviceName (-r -d overwrite & downgrade)'
-            : '目标设备：$deviceName（自动启用覆写与降级参数 -r -d）';
+            ? (s.t.shellDropToInstall(sum.firstApkName ?? ''))
+            : (s.t.shellDropToInstallApkFiles(sum.apkCount));
+        subtitle = s.t.shellTargetDeviceRDOverwrite(deviceName);
       } else if (sum.hasRegularFiles) {
         accent = const Color(0xFF10B981);
         icon = Icons.drive_file_move_outlined;
         title = sum.regularFileCount == 1
-            ? (s.isEn
-                ? 'Drop to send ${sum.firstRegularFileName}'
-                : '松手传输 ${sum.firstRegularFileName}')
-            : (s.isEn
-                ? 'Drop to send ${sum.regularFileCount} files'
-                : '松手传输 ${sum.regularFileCount} 个文件');
-        subtitle = s.isEn
-            ? 'Push to $deviceName · /sdcard/Download (pure ADB sync)'
-            : '推送至 $deviceName · /sdcard/Download（纯 ADB sync 高速通道）';
+            ? (s.t.shellDropToSend(sum.firstRegularFileName ?? ''))
+            : (s.t.shellDropToSendFiles(sum.regularFileCount));
+        subtitle = s.t.shellPushToSdcardDownloadPure(deviceName);
       } else if (sum.directoryCount > 0) {
         accent = cs.primary;
         icon = Icons.folder_zip_outlined;
-        title = s.isEn
-            ? 'Drop to scan ${sum.directoryCount} folder(s) for APKs'
-            : '松手扫描 ${sum.directoryCount} 个文件夹中的 APK';
-        subtitle = s.isEn
-            ? 'Discovers .apk files inside dropped folder(s) for $deviceName.'
-            : '自动识别文件夹中的 .apk 并安装到 $deviceName。';
+        title = s.t.shellDropToScanFolderS(sum.directoryCount);
+        subtitle = s.t.shellDiscoversApkFilesInsideDropped(deviceName);
       } else {
         accent = cs.error;
         icon = Icons.block_rounded;
-        title = s.isEn ? 'Nothing to transfer' : '没有可传输的文件';
-        subtitle = s.isEn
-            ? 'Drop .apk files or regular files to send to $deviceName.'
-            : '请拖入 .apk 安装包或普通文件到 $deviceName。';
+        title = s.t.shellNothingToTransfer;
+        subtitle = s.t.shellDropApkFilesOrRegular(deviceName);
       }
     }
 

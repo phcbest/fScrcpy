@@ -103,11 +103,11 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
             .where((s) => s.isPairing && s.serviceName == _qrServiceName)
             .firstOrNull;
         if (pairTarget != null) {
+          final s = AppStrings.of(context);
           setState(() {
             _qrIsError = false;
-            _qrCustomStatus = AppStrings.of(context).isEn
-                ? 'Found pairing service ${pairTarget.address}, pairing...'
-                : '发现配对服务 ${pairTarget.address}，正在执行 TLS 配对...';
+            _qrCustomStatus =
+                s.t.wirelessFoundPairingService(pairTarget.address);
           });
           final pairOut =
               await cli.pairWireless(pairTarget.address, _qrPassword);
@@ -117,16 +117,12 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
             setState(() {
               _qrPaired = true;
               _qrIsError = false;
-              _qrCustomStatus = AppStrings.of(context).isEn
-                  ? 'Paired! Waiting for wireless debug connect port...'
-                  : '配对成功！正在发现无线调试连接端口...';
+              _qrCustomStatus = s.t.wirelessPairedWaitingConnect;
             });
           } else {
             setState(() {
               _qrIsError = true;
-              _qrCustomStatus = AppStrings.of(context).isEn
-                  ? 'Pairing failed: $pairOut'
-                  : '配对未成功：$pairOut';
+              _qrCustomStatus = s.t.wirelessPairingFailed(pairOut);
             });
           }
         }
@@ -138,11 +134,12 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
               .read(deviceRegistryProvider.notifier)
               .connectWireless(connectTarget.address);
           if (!mounted) return;
+          final s = AppStrings.of(context);
           setState(() {
             _qrIsError = false;
-            _qrCustomStatus = AppStrings.of(context).isEn
-                ? 'Connected: ${resp.isEmpty ? connectTarget.address : resp}'
-                : '已连接设备：${resp.isEmpty ? connectTarget.address : resp}';
+            _qrCustomStatus = s.t.wirelessConnectedTarget(
+              resp.isEmpty ? connectTarget.address : resp,
+            );
           });
           _mdnsTimer?.cancel();
           await Future<void>.delayed(const Duration(milliseconds: 700));
@@ -157,14 +154,12 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
   }
 
   Future<void> _submitDirectConnect() async {
-    final isEn = AppStrings.of(context).isEn;
+    final s = AppStrings.of(context);
     final raw = _directAddressController.text.trim();
     if (raw.isEmpty) {
       setState(() {
         _directIsError = true;
-        _directFeedback = isEn
-            ? 'Please enter device IP:Port (e.g. 192.168.1.25:5555)'
-            : '请输入设备的 IP:Port（例如 192.168.1.25:5555）';
+        _directFeedback = s.t.wirelessEnterIpPort;
       });
       return;
     }
@@ -188,7 +183,7 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
       setState(() {
         _directIsError = failed;
         _directFeedback = response.isEmpty
-            ? (isEn ? 'Connection request sent' : '已发送连接请求')
+            ? s.t.wirelessConnectionRequestSent
             : response;
       });
       if (!failed) {
@@ -207,15 +202,13 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
   }
 
   Future<void> _submitCodePair() async {
-    final isEn = AppStrings.of(context).isEn;
+    final s = AppStrings.of(context);
     final pairAddr = _pairAddrController.text.trim();
     final pairCode = _pairCodeController.text.trim();
     if (pairAddr.isEmpty || pairCode.isEmpty) {
       setState(() {
         _pairIsError = true;
-        _pairFeedback = isEn
-            ? 'Please enter pairing IP:Port and 6-digit code'
-            : '请输入配对 IP:端口 与 6 位配对码';
+        _pairFeedback = s.t.wirelessEnterPairIpAndCode;
       });
       return;
     }
@@ -235,9 +228,7 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
         setState(() {
           _pairIsError = true;
           _pairFeedback = pairOut.isEmpty
-              ? (isEn
-                  ? 'Pairing failed. Verify code and port are still valid.'
-                  : '配对失败，请确认配对码和端口未过期')
+              ? s.t.wirelessPairFailedVerify
               : pairOut;
         });
         return;
@@ -251,17 +242,14 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
         if (!mounted) return;
         setState(() {
           _pairIsError = false;
-          _pairFeedback =
-              isEn ? 'Paired & connected: $connResp' : '配对并连接成功：$connResp';
+          _pairFeedback = s.t.wirelessPairedAndConnected(connResp);
         });
         await Future<void>.delayed(const Duration(milliseconds: 600));
         if (mounted) Navigator.of(context).pop();
       } else {
         setState(() {
           _pairIsError = false;
-          _pairFeedback = isEn
-              ? 'Paired! If device does not appear automatically, connect via Direct IP tab.'
-              : '配对成功！如未自动上线，请在“IP 直连”中输入无线调试主端口连接。';
+          _pairFeedback = s.t.wirelessPairedManualConnectHint;
         });
       }
     } catch (e) {
