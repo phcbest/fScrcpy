@@ -21,18 +21,27 @@ import 'remote_thumbnail_service.dart';
 
 class _BookmarkItem {
   const _BookmarkItem({
-    required this.labelZh,
-    required this.labelEn,
+    required this.id,
     required this.path,
     required this.icon,
     this.isDeveloper = false,
   });
 
-  final String labelZh;
-  final String labelEn;
+  final String id;
   final String path;
   final IconData icon;
   final bool isDeveloper;
+
+  String label(AppStrings s) => switch (id) {
+        'storage' => s.t.filesBookmarkStorage,
+        'download' => s.t.filesBookmarkDownload,
+        'dcim' => s.t.filesBookmarkDcim,
+        'pictures' => s.t.filesBookmarkPictures,
+        'documents' => s.t.filesBookmarkDocuments,
+        'app_data' => s.t.filesBookmarkAppData,
+        'local_tmp' => s.t.filesBookmarkLocalTmp,
+        _ => path,
+      };
 }
 
 /// MT-Manager-style dual-device-pane Android file explorer powered by the
@@ -122,45 +131,38 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
 
   static const List<_BookmarkItem> _bookmarks = <_BookmarkItem>[
     _BookmarkItem(
-      labelZh: '内部存储',
-      labelEn: 'Storage',
+      id: 'storage',
       path: '/sdcard',
       icon: Icons.smartphone_rounded,
     ),
     _BookmarkItem(
-      labelZh: '下载',
-      labelEn: 'Download',
+      id: 'download',
       path: '/sdcard/Download',
       icon: Icons.download_rounded,
     ),
     _BookmarkItem(
-      labelZh: '相册',
-      labelEn: 'DCIM',
+      id: 'dcim',
       path: '/sdcard/DCIM',
       icon: Icons.photo_library_outlined,
     ),
     _BookmarkItem(
-      labelZh: '图片',
-      labelEn: 'Pictures',
+      id: 'pictures',
       path: '/sdcard/Pictures',
       icon: Icons.image_outlined,
     ),
     _BookmarkItem(
-      labelZh: '文档',
-      labelEn: 'Documents',
+      id: 'documents',
       path: '/sdcard/Documents',
       icon: Icons.description_outlined,
     ),
     _BookmarkItem(
-      labelZh: '应用数据',
-      labelEn: 'App Data',
+      id: 'app_data',
       path: '/sdcard/Android/data',
       icon: Icons.apps_outage_outlined,
       isDeveloper: true,
     ),
     _BookmarkItem(
-      labelZh: '临时目录',
-      labelEn: 'Local tmp',
+      id: 'local_tmp',
       path: '/data/local/tmp',
       icon: Icons.terminal_rounded,
       isDeveloper: true,
@@ -296,9 +298,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
     }
     if (_isBusy) {
       _showSnack(
-        s.isEn
-            ? 'A file operation is already in progress. Please wait.'
-            : '当前正在执行文件传输，请等待完成后再拖入。',
+        s.t.filesAFileOperationIsAlready,
       );
       return;
     }
@@ -309,9 +309,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
 
     if (resolved.filePaths.isEmpty) {
       _showSnack(
-        s.isEn
-            ? 'Folder upload is not supported directly yet. Please drop files.'
-            : '暂不支持直接拖拽文件夹上传，请拖入文件。',
+        s.t.filesFolderUploadIsNotSupported,
       );
       return;
     }
@@ -342,12 +340,8 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
     final mod = Platform.isMacOS ? 'Cmd' : 'Ctrl';
     _showSnack(
       isCut
-          ? (s.isEn
-              ? 'Cut ${entries.length} item(s). Focus destination pane and press $mod+V.'
-              : '已剪切 ${entries.length} 项，点击目标栏按 $mod+V 即可移动。')
-          : (s.isEn
-              ? 'Copied ${entries.length} item(s). Focus destination pane and press $mod+V.'
-              : '已复制 ${entries.length} 项，点击目标栏按 $mod+V 即可粘贴。'),
+          ? (s.t.filesCutItemSFocusDestination(entries.length, mod))
+          : (s.t.filesCopiedItemSFocusDestination(entries.length, mod)),
     );
   }
 
@@ -405,12 +399,8 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
 
         setState(() {
           _transferLabel = localPaths.length > 1
-              ? (s.isEn
-                  ? 'Uploading (${i + 1}/${localPaths.length}) $name → $targetDir'
-                  : '正在上传 (${i + 1}/${localPaths.length}) $name → $targetDir')
-              : (s.isEn
-                  ? 'Uploading $name → $targetDir'
-                  : '正在上传 $name → $targetDir');
+              ? (s.t.filesUploading2(i + 1, localPaths.length, name, targetDir))
+              : (s.t.filesUploading(name, targetDir));
           _transferredBytes = 0;
           _totalBytes = 0;
           _transferBytesPerSec = 0;
@@ -439,14 +429,10 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
       if (!mounted) return;
       if (uploadedRemotePaths.isNotEmpty) {
         final skippedNote = skippedDirs > 0
-            ? (s.isEn
-                ? ' (skipped $skippedDirs folder(s))'
-                : '（已跳过 $skippedDirs 个文件夹）')
+            ? (s.t.filesSkippedFolderS(skippedDirs))
             : '';
         _showSnack(
-          s.isEn
-              ? 'Uploaded ${uploadedRemotePaths.length} file(s) to $targetDir$skippedNote'
-              : '已上传 ${uploadedRemotePaths.length} 个文件到 $targetDir$skippedNote',
+          s.t.filesUploadedFileSTo(uploadedRemotePaths.length, targetDir, skippedNote),
         );
         await _refreshMatchingPanes(
           targetDir,
@@ -456,11 +442,11 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
       }
     } on AdbSyncCancelledException {
       if (mounted) {
-        _showSnack(s.isEn ? 'Upload cancelled' : '上传已取消');
+        _showSnack(s.t.filesUploadCancelled);
       }
     } catch (e) {
       if (mounted) {
-        _showSnack(s.isEn ? 'Upload failed: $e' : '上传失败：$e');
+        _showSnack(s.t.filesUploadFailed(e));
       }
     } finally {
       _cancelToken = null;
@@ -491,7 +477,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
 
     setState(() {
       _transferLabel =
-          s.isEn ? 'Downloading ${entry.name}' : '正在下载 ${entry.name}';
+          s.t.filesDownloading(entry.name);
       _transferredBytes = 0;
       _totalBytes = entry.size;
       _transferBytesPerSec = 0;
@@ -535,17 +521,15 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
       }
       if (!mounted) return;
       _showSnack(
-        s.isEn
-            ? 'Downloaded ${entry.name} (${formatFileSize(bytes)})'
-            : '下载完成：${entry.name}（${formatFileSize(bytes)}）',
+        s.t.filesDownloaded(entry.name, formatFileSize(bytes)),
       );
     } on AdbSyncCancelledException {
       if (mounted) {
-        _showSnack(s.isEn ? 'Download cancelled' : '下载已取消');
+        _showSnack(s.t.filesDownloadCancelled);
       }
     } catch (e) {
       if (mounted) {
-        _showSnack(s.isEn ? 'Download failed: $e' : '下载失败：$e');
+        _showSnack(s.t.filesDownloadFailed(e));
       }
     } finally {
       _cancelToken = null;
@@ -569,9 +553,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
     final files = entries.where((e) => !e.isDirectory).toList(growable: false);
     if (files.isEmpty) {
       _showSnack(
-        s.isEn
-            ? 'Please select at least one file (folder download not supported yet).'
-            : '请至少选择一个文件（暂不支持直接下载整个文件夹）。',
+        s.t.filesPleaseSelectAtLeastOne,
       );
       return;
     }
@@ -593,10 +575,8 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
 
         setState(() {
           _transferLabel = files.length > 1
-              ? (s.isEn
-                  ? 'Downloading (${i + 1}/${files.length}) ${entry.name}'
-                  : '正在下载 (${i + 1}/${files.length}) ${entry.name}')
-              : (s.isEn ? 'Downloading ${entry.name}' : '正在下载 ${entry.name}');
+              ? (s.t.filesDownloading2(i + 1, files.length, entry.name))
+              : (s.t.filesDownloading(entry.name));
           _transferredBytes = 0;
           _totalBytes = entry.size;
           _transferBytesPerSec = 0;
@@ -641,18 +621,16 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
       if (!mounted) return;
       if (done > 0) {
         _showSnack(
-          s.isEn
-              ? 'Downloaded $done file(s) to $targetDir'
-              : '已批量下载 $done 个文件到 $targetDir',
+          s.t.filesDownloadedFileSTo(done, targetDir),
         );
       }
     } on AdbSyncCancelledException {
       if (mounted) {
-        _showSnack(s.isEn ? 'Download cancelled' : '下载已取消');
+        _showSnack(s.t.filesDownloadCancelled);
       }
     } catch (e) {
       if (mounted) {
-        _showSnack(s.isEn ? 'Download failed: $e' : '下载失败：$e');
+        _showSnack(s.t.filesDownloadFailed(e));
       }
     } finally {
       _cancelToken = null;
@@ -685,9 +663,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
 
     if (srcDir == dstDir) {
       _showSnack(
-        s.isEn
-            ? 'Source and destination folders are the same ($dstDir).'
-            : '左右两栏当前为同一目录（$dstDir），请先切换目标目录。',
+        s.t.filesSourceAndDestinationFoldersAre(dstDir),
       );
       return;
     }
@@ -695,12 +671,8 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
     setState(() {
       _runningCrossPaneOp = true;
       _transferLabel = isMove
-          ? (s.isEn
-              ? 'Moving ${entries.length} item(s) → $dstDir'
-              : '正在移动 ${entries.length} 项 → $dstDir')
-          : (s.isEn
-              ? 'Copying ${entries.length} item(s) → $dstDir'
-              : '正在复制 ${entries.length} 项 → $dstDir');
+          ? (s.t.filesMovingItemS(entries.length, dstDir))
+          : (s.t.filesCopyingItemS(entries.length, dstDir));
       _transferredBytes = 0;
       _totalBytes = 0;
       _transferBytesPerSec = 0;
@@ -719,9 +691,9 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
         // Guard against copying/moving a folder into itself.
         if (entry.isDirectory &&
             (dstDir == srcPath || dstDir.startsWith('$srcPath/'))) {
-          lastError = s.isEn
-              ? 'Cannot ${isMove ? "move" : "copy"} "${entry.name}" into itself.'
-              : '不能将文件夹 "${entry.name}" ${isMove ? "移动" : "复制"}到其自身子目录中。';
+          lastError = isMove
+              ? s.t.filesCannotMoveIntoSelf(entry.name)
+              : s.t.filesCannotCopyIntoSelf(entry.name);
           continue;
         }
 
@@ -753,15 +725,15 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
 
       if (lastError != null) {
         _showSnack(
-          s.isEn
-              ? '${isMove ? "Moved" : "Copied"} $okCount/${entries.length}. Error: $lastError'
-              : '已${isMove ? "移动" : "复制"} $okCount/${entries.length} 项，部分失败：$lastError',
+          isMove
+              ? s.t.filesMovedPartial(okCount, entries.length, lastError)
+              : s.t.filesCopiedPartial(okCount, entries.length, lastError),
         );
       } else if (okCount > 0) {
         _showSnack(
-          s.isEn
-              ? '${isMove ? "Moved" : "Copied"} $okCount item(s) to $dstDir'
-              : '已${isMove ? "移动" : "复制"} $okCount 项到 $dstDir',
+          isMove
+              ? s.t.filesMovedItemsTo(okCount, dstDir)
+              : s.t.filesCopiedItemsTo(okCount, dstDir),
         );
       }
     } finally {
@@ -998,9 +970,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
             ),
             const SizedBox(height: 12),
             Text(
-              s.isEn
-                  ? 'Device is not ready (${widget.device.state.label}).'
-                  : '设备当前未就绪（${widget.device.state.label}），连接恢复后可浏览文件。',
+              s.t.filesDeviceIsNotReady(widget.device.state.label),
               style: TextStyle(color: colorScheme.onSurfaceVariant),
             ),
           ],
@@ -1299,7 +1269,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                       avatar: Icon(bm.icon, size: 14),
                       visualDensity: VisualDensity.compact,
                       label: Text(
-                        s.isEn ? bm.labelEn : bm.labelZh,
+                        bm.label(s),
                         style: const TextStyle(fontSize: 11),
                       ),
                       selected: _activeDir == bm.path,
@@ -1331,7 +1301,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
               const SizedBox(width: 6),
               if (stats != null && ratio != null) ...[
                 Text(
-                  s.isEn ? 'Storage' : '手机存储',
+                  s.t.filesStorage2,
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -1362,9 +1332,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
               ] else ...[
                 Expanded(
                   child: Text(
-                    s.isEn
-                        ? 'MT Dual-Pane Explorer · Copy & Move directly on device'
-                        : 'MT 双栏设备文件管理 · 支持左右目录直传复制/移动、语法高亮编辑与媒体预览',
+                    s.t.filesMtDualPaneExplorerCopy,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1401,12 +1369,16 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                   ),
                   label: Text(
                     _clipboard!.isCut
-                        ? (s.isEn
-                            ? 'Move ${_clipboard!.entries.length} → ${_leftActive ? "L" : "R"}'
-                            : '粘贴移动 ${_clipboard!.entries.length}项→${_leftActive ? "左" : "右"}')
-                        : (s.isEn
-                            ? 'Paste ${_clipboard!.entries.length} → ${_leftActive ? "L" : "R"}'
-                            : '粘贴 ${_clipboard!.entries.length}项→${_leftActive ? "左" : "右"}'),
+                        ? (_leftActive
+                            ? s.t.filesPasteMoveToLeft(
+                                _clipboard!.entries.length)
+                            : s.t.filesPasteMoveToRight(
+                                _clipboard!.entries.length))
+                        : (_leftActive
+                            ? s.t.filesPasteCopyToLeft(
+                                _clipboard!.entries.length)
+                            : s.t.filesPasteCopyToRight(
+                                _clipboard!.entries.length)),
                     style: const TextStyle(fontSize: 11),
                   ),
                 ),
@@ -1417,7 +1389,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                     minHeight: 24,
                   ),
                   padding: EdgeInsets.zero,
-                  tooltip: s.isEn ? 'Clear clipboard' : '清空剪贴板',
+                  tooltip: s.t.filesClearClipboard,
                   onPressed: () => setState(() => _clipboard = null),
                   icon: const Icon(Icons.close_rounded, size: 14),
                 ),
@@ -1434,7 +1406,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                 onPressed: _swapPaneDirectories,
                 icon: const Icon(Icons.swap_horiz_rounded, size: 15),
                 label: Text(
-                  s.isEn ? 'Swap Panes' : '交换左右栏',
+                  s.t.filesSwapPanes,
                   style: const TextStyle(fontSize: 11.5),
                 ),
               ),
@@ -1449,14 +1421,14 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                   ButtonSegment<bool>(
                     value: false,
                     icon: Tooltip(
-                      message: s.isEn ? 'List view' : '列表布局',
+                      message: s.t.appsListView,
                       child: const Icon(Icons.view_list_rounded, size: 16),
                     ),
                   ),
                   ButtonSegment<bool>(
                     value: true,
                     icon: Tooltip(
-                      message: s.isEn ? 'Grid view' : '网格布局',
+                      message: s.t.appsGridView,
                       child: const Icon(Icons.grid_view_rounded, size: 16),
                     ),
                   ),
@@ -1479,7 +1451,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                   minHeight: 30,
                 ),
                 padding: EdgeInsets.zero,
-                tooltip: s.isEn ? 'Quick Guide & Shortcuts' : '操作引导与快捷键',
+                tooltip: s.t.filesQuickGuideShortcuts,
                 onPressed: () => unawaited(_openGuideDialog(isFirstTime: false)),
                 icon: Icon(
                   Icons.help_outline_rounded,
@@ -1748,7 +1720,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                     if (!isCompact)
                       Flexible(
                         child: Text(
-                          s.isEn ? 'PLACES' : '常用位置',
+                          s.t.filesPlaces,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1762,12 +1734,8 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       tooltip: isCompact
-                          ? (s.isEn
-                              ? 'Expand sidebar (or drag edge)'
-                              : '展开常用位置（也可拖动右侧边缘）')
-                          : (s.isEn
-                              ? 'Collapse to icon rail (or drag edge)'
-                              : '折叠为紧凑图标栏（也可拖动右侧边缘）'),
+                          ? (s.t.filesExpandSidebarOrDragEdge)
+                          : (s.t.filesCollapseToIconRailOr),
                       onPressed: () => _toggleRailExpanded(railWidth),
                       icon: Icon(
                         isCompact
@@ -1793,7 +1761,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                       Padding(
                         padding: const EdgeInsets.fromLTRB(10, 4, 10, 5),
                         child: Text(
-                          s.isEn ? 'STORAGE' : '存储',
+                          s.t.filesStorage,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1824,7 +1792,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                       Padding(
                         padding: const EdgeInsets.fromLTRB(10, 0, 10, 5),
                         child: Text(
-                          s.isEn ? 'DEVELOPER' : '开发调试',
+                          s.t.filesDeveloper,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1851,9 +1819,11 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                 ),
                 child: isCompact
                     ? Tooltip(
-                        message: s.isEn
-                            ? 'Active (${_leftActive ? "Left" : "Right"}): $activeFolders folders · $activeFiles files'
-                            : '当前激活（${_leftActive ? "左栏" : "右栏"}）：$activeFolders 个文件夹 · $activeFiles 个文件',
+                        message: _leftActive
+                            ? s.t.filesActiveLeftSummary(
+                                activeFolders, activeFiles)
+                            : s.t.filesActiveRightSummary(
+                                activeFolders, activeFiles),
                         child: Container(
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1901,8 +1871,8 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                           children: [
                             Text(
                               _leftActive
-                                  ? (s.isEn ? 'Active · Left' : '当前激活 · 左栏')
-                                  : (s.isEn ? 'Active · Right' : '当前激活 · 右栏'),
+                                  ? (s.t.filesActiveLeft)
+                                  : (s.t.filesActiveRight),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -1913,9 +1883,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              s.isEn
-                                  ? '$activeFolders folders · $activeFiles files'
-                                  : '$activeFolders 文件夹 · $activeFiles 文件',
+                              s.t.filesFoldersFiles(activeFolders, activeFiles),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -1942,7 +1910,7 @@ class _DeviceFilesTabState extends ConsumerState<DeviceFilesTab>
     required bool isCompact,
   }) {
     final selected = _activeDir == item.path;
-    final label = s.isEn ? item.labelEn : item.labelZh;
+    final label = item.label(s);
 
     if (isCompact) {
       return Padding(

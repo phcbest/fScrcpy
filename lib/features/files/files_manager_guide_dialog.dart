@@ -81,21 +81,15 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                   children: [
                     Text(
                       widget.isFirstTime
-                          ? (s.isEn
-                              ? 'Welcome to MT Dual-Pane Files'
-                              : '欢迎使用 MT 双栏文件管理')
-                          : (s.isEn
-                              ? 'File Manager Quick Guide'
-                              : '文件管理操作引导'),
+                          ? (s.t.filesGuideWelcomeToMtDualPane)
+                          : (s.t.filesGuideFileManagerQuickGuide),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
-                      s.isEn
-                          ? '4 quick tips to master dual-pane transfers & editing'
-                          : '4 个实用小技巧，10 秒上手双栏高效互传与编辑',
+                      s.t.filesGuide4QuickTipsToMaster,
                       style: TextStyle(
                         fontSize: 12,
                         color: cs.onSurfaceVariant,
@@ -286,7 +280,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
               onPressed: () => Navigator.of(context).pop(),
               child: Text(
                 widget.isFirstTime
-                    ? (s.isEn ? 'Skip' : '跳过引导')
+                    ? (s.t.filesGuideSkip)
                     : s.close,
               ),
             ),
@@ -296,7 +290,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                 if (_step > 0) ...[
                   FilledButton.tonal(
                     onPressed: () => _go(_step - 1),
-                    child: Text(s.isEn ? 'Previous' : '上一步'),
+                    child: Text(s.t.filesGuidePrevious),
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -310,8 +304,8 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                   ),
                   label: Text(
                     isLast
-                        ? (s.isEn ? 'Got It' : '开始使用')
-                        : (s.isEn ? 'Next' : '下一步'),
+                        ? (s.t.filesGuideGotIt)
+                        : (s.t.filesGuideNext),
                   ),
                 ),
               ],
@@ -331,11 +325,9 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
     return <_GuideStepData>[
       // Step 1: Dual Device Panes
       _GuideStepData(
-        tabLabel: s.isEn ? 'Dual Pane' : '双栏目录',
+        tabLabel: s.t.filesGuideDualPane,
         tabIcon: Icons.vertical_split_rounded,
-        title: s.isEn
-            ? 'Two independent Android folders side by side'
-            : 'MT 经典双栏：左右均为独立手机目录',
+        title: s.t.filesGuideTwoIndependentAndroidFoldersSide,
         visual: Row(
           children: [
             // Mini compact rail
@@ -362,7 +354,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
             // Mini Left Pane (Active)
             Expanded(
               child: _MiniPanePreview(
-                badge: s.isEn ? 'Left · Active' : '左栏 · 当前激活',
+                badge: s.t.filesGuideLeftActive,
                 path: '/sdcard',
                 active: true,
                 items: const ['DCIM', 'Download', 'config.json'],
@@ -376,7 +368,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                   Icon(Icons.swap_horiz_rounded, size: 18, color: cs.primary),
                   const SizedBox(height: 2),
                   Text(
-                    s.isEn ? 'Drag' : '可拖分栏',
+                    s.t.filesGuideDrag,
                     style: TextStyle(fontSize: 9.5, color: cs.onSurfaceVariant),
                   ),
                 ],
@@ -385,7 +377,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
             // Mini Right Pane
             Expanded(
               child: _MiniPanePreview(
-                badge: s.isEn ? 'Right' : '右栏',
+                badge: s.t.filesPaneRight,
                 path: '/sdcard/Download',
                 active: false,
                 items: const ['release.apk', 'demo.mp4'],
@@ -396,56 +388,46 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
         tips: [
           _GuideTip(
             Icons.touch_app_outlined,
-            s.isEn
-                ? 'Click either pane to make it Active (highlighted border). Bookmarks in the left Places Rail navigate the active pane.'
-                : '点击左栏或右栏即可切换「当前激活栏」（高亮边框提示），点击最左侧常用位置轨会自动跳转当前激活栏。',
+            s.t.filesGuideClickEitherPaneToMake,
           ),
           _GuideTip(
             Icons.sync_alt_rounded,
-            s.isEn
-                ? 'Use each pane\'s Sync button to mirror its folder to the other pane, or click Swap Panes on the top bar.'
-                : '点各栏顶部的「同步」可将对侧栏快速切到同一目录，点全局栏「交换左右栏」可一键对调。',
+            s.t.filesGuideUseEachPaneSSync,
           ),
           _GuideTip(
             Icons.account_tree_outlined,
-            s.isEn
-                ? 'Click any breadcrumb segment to jump up, or click the ">" separator next to it to drop down sibling/subfolders.'
-                : '点地址栏里的任意路径段可快速返回上级，点旁边的「>」箭头可下拉切换同级或下级文件夹。',
+            s.t.filesGuideClickAnyBreadcrumbSegmentTo,
           ),
           _GuideTip(
             Icons.drag_indicator_rounded,
-            s.isEn
-                ? 'Drag the left rail edge to expand/collapse icons, or drag the center handle to resize Left/Right panes.'
-                : '最左侧常用位置栏和中间分栏手柄均支持鼠标拖动调节宽度，双击手柄可快速复位。',
+            s.t.filesGuideDragTheLeftRailEdge,
           ),
         ],
         shortcuts: [
           _ShortcutHint(
-            s.isEn ? 'Double-click' : '双击条目',
-            s.isEn ? 'Open / preview' : '进入 / 预览',
+            s.t.filesGuideDoubleClick,
+            s.t.filesGuideOpenPreview,
           ),
           _ShortcutHint(
             'Backspace',
-            s.isEn ? 'Back / Up' : '返回 / 上级',
+            s.t.filesGuideBackUp,
           ),
           _ShortcutHint(
             'F2',
-            s.isEn ? 'Rename' : '重命名',
+            s.t.filesPaneRename,
           ),
           _ShortcutHint(
             'F5',
-            s.isEn ? 'Refresh' : '刷新',
+            s.t.filesPaneRefresh,
           ),
         ],
       ),
 
       // Step 2: Multi-Select & Marquee Box
       _GuideStepData(
-        tabLabel: s.isEn ? 'Select' : '框选多选',
+        tabLabel: s.t.filesGuideSelect,
         tabIcon: Icons.select_all_rounded,
-        title: s.isEn
-            ? 'Desktop-native multi-select & marquee box selection'
-            : '原生桌面多选习惯 + 鼠标拉框选择',
+        title: s.t.filesGuideDesktopNativeMultiSelectMarquee,
         visual: Stack(
           children: [
             Column(
@@ -491,7 +473,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: Text(
-                    s.isEn ? 'Marquee Box' : '拖拽框选器',
+                    s.t.filesGuideMarqueeBox,
                     style: TextStyle(
                       fontSize: 9.5,
                       fontWeight: FontWeight.w700,
@@ -506,41 +488,35 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
         tips: [
           _GuideTip(
             Icons.highlight_alt_rounded,
-            s.isEn
-                ? 'Press and drag anywhere over unselected rows or empty space to draw a marquee box (never triggers accidental drag; auto-scrolls at edges).'
-                : '在未选中的列表区域或空白处直接按住鼠标左键拖动即可拉框多选（不会误触发文件拖拽，拖到边缘自动滚动）。',
+            s.t.filesGuidePressAndDragAnywhereOver,
           ),
           _GuideTip(
             Icons.select_all_rounded,
-            s.isEn
-                ? 'Selected items show a clean highlight and grab handle; the fixed bottom footer switches in-place to batch actions so double-clicking any row never shifts or overlaps.'
-                : '选中条目以高亮底色和边框清晰展示；底部常驻固定高度状态栏会原地切换为批量操作栏，无论双击顶部还是最底部条目都零跳动、零遮挡。',
+            s.t.filesGuideSelectedItemsShowAClean,
           ),
           _GuideTip(
             Icons.keyboard_outlined,
-            s.isEn
-                ? 'Supports $_mod+Click toggle, Shift+Click range, $_mod+A select all, Delete (${Platform.isMacOS ? "or Cmd+Backspace" : "with confirmation"}), and Esc to clear.'
-                : '支持 $_mod+单击 离散加选、Shift+单击 范围多选、$_mod+A 全选、Delete${Platform.isMacOS ? "（或 Cmd+Backspace）" : ""} 安全二次确认删除及 Esc 取消。',
+            Platform.isMacOS
+                ? s.t.filesGuideShortcutsFullMac(_mod)
+                : s.t.filesGuideShortcutsFull(_mod),
           ),
         ],
         shortcuts: [
-          _ShortcutHint('$_mod+Click', s.isEn ? 'Toggle' : '加选'),
-          _ShortcutHint('Shift+Click', s.isEn ? 'Range' : '范围多选'),
+          _ShortcutHint('$_mod+Click', s.t.filesGuideToggle),
+          _ShortcutHint('Shift+Click', s.t.filesGuideRange),
           _ShortcutHint(
             Platform.isMacOS ? 'Del / ⌘⌫' : 'Delete',
-            s.isEn ? 'Delete (confirm)' : '确认删除',
+            s.t.filesGuideDeleteConfirm,
           ),
-          _ShortcutHint('Esc', s.isEn ? 'Clear' : '取消'),
+          _ShortcutHint('Esc', s.t.filesGuideClear),
         ],
       ),
 
       // Step 3: Drag Copy / Cut & External PC Upload + Highlight
       _GuideStepData(
-        tabLabel: s.isEn ? 'Drag & Drop' : '拖拽互传',
+        tabLabel: s.t.filesGuideDragDrop,
         tabIcon: Icons.drive_file_move_outlined,
-        title: s.isEn
-            ? 'Drag between panes to Copy/Cut, or drop PC files directly'
-            : '左右拖拽复制/剪切 & 外部电脑文件精准拖入',
+        title: s.t.filesGuideDragBetweenPanesToCopy,
         visual: Row(
           children: [
             Expanded(
@@ -560,7 +536,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                         size: 22, color: cs.primary),
                     const SizedBox(height: 4),
                     Text(
-                      s.isEn ? 'Drop PC files\nto Left or Right' : '电脑文件拖入\n左栏或右栏直传',
+                      s.t.filesGuideDropPcFilesToLeft,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 11,
@@ -579,7 +555,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                         border: Border.all(color: emerald),
                       ),
                       child: Text(
-                        s.isEn ? 'NEW · Auto-scroll' : '新增高亮 · 自动定位',
+                        s.t.filesGuideNewAutoScroll,
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w700,
@@ -612,9 +588,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                       ),
                       child: Center(
                         child: Text(
-                          s.isEn
-                              ? 'Upper Zone: COPY\n(Hold Shift = Move)'
-                              : '上方主区：松手复制\n（按住 Shift = 剪切）',
+                          s.t.filesGuideUpperZoneCopyHoldShift,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 10.5,
@@ -636,7 +610,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                     ),
                     child: Center(
                       child: Text(
-                        s.isEn ? 'Bottom Strip: CUT & MOVE' : '底部热区：剪切移动',
+                        s.t.filesGuideBottomStripCutMove,
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
@@ -653,38 +627,30 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
         tips: [
           _GuideTip(
             Icons.swipe_rounded,
-            s.isEn
-                ? 'Select items first (click or marquee box), then drag highlighted items to the opposite pane: upper zone to Copy, bottom strip (or hold Shift) to Cut & Move on-device.'
-                : '先单击或拉框选中文件，再将高亮项目水平拖到对侧栏：松手在上方主区直接「复制」，拖到底部热区（或按住 Shift）直接「剪切移动」（手机原地执行，零电脑中转）。',
+            s.t.filesGuideSelectItemsFirstClickOr,
           ),
           _GuideTip(
             Icons.file_upload_outlined,
-            s.isEn
-                ? 'Drag files from Windows/macOS/Linux Explorer directly over the Left or Right pane to upload straight into that exact folder.'
-                : '直接把电脑里的文件拖到左栏或右栏任意一侧，松手即可通过 ADB sync 高速上传到对应目录。',
+            s.t.filesGuideDragFilesFromWindowsMacos,
           ),
           _GuideTip(
             Icons.new_releases_outlined,
-            s.isEn
-                ? 'Newly uploaded, copied, moved, or created files glow in emerald with a NEW badge and auto-scroll into view.'
-                : '新增、上传或跨栏传输后的文件会以翠绿重点色 + 「新增」徽章标出，并自动滚动到当前列表可见区域。',
+            s.t.filesGuideNewlyUploadedCopiedMovedOr,
           ),
         ],
         shortcuts: [
-          _ShortcutHint('$_mod+C', s.isEn ? 'Copy' : '复制'),
-          _ShortcutHint('$_mod+X', s.isEn ? 'Cut' : '剪切'),
-          _ShortcutHint('$_mod+V', s.isEn ? 'Paste' : '粘贴'),
-          _ShortcutHint('Shift+Drag', s.isEn ? 'Move' : '拖拽剪切'),
+          _ShortcutHint('$_mod+C', s.t.coreCopy),
+          _ShortcutHint('$_mod+X', s.t.filesGuideCut),
+          _ShortcutHint('$_mod+V', s.t.filesGuidePaste),
+          _ShortcutHint('Shift+Drag', s.t.filesGuideMove),
         ],
       ),
 
       // Step 4: Syntax Highlighting Editor & Media Preview
       _GuideStepData(
-        tabLabel: s.isEn ? 'Preview & Edit' : '预览编辑',
+        tabLabel: s.t.filesGuidePreviewEdit,
         tabIcon: Icons.code_rounded,
-        title: s.isEn
-            ? 'Syntax-highlighted code editor & rich media preview'
-            : '190+ 语言彩色预览编辑 & 图片视频秒开',
+        title: s.t.filesGuideSyntaxHighlightedCodeEditorRich,
         visual: Row(
           children: [
             // Mini syntax highlighted code preview
@@ -808,7 +774,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              s.isEn ? 'Gallery ← →' : '相册缩放翻页',
+                              s.t.filesGuideGallery,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -841,7 +807,7 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              s.isEn ? 'Video Cache' : '视频缓存硬解',
+                              s.t.filesGuideVideoCache,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -862,26 +828,20 @@ class _FilesManagerGuideDialogState extends State<FilesManagerGuideDialog> {
         tips: [
           _GuideTip(
             Icons.edit_note_rounded,
-            s.isEn
-                ? 'Double-click JSON, XML, YAML, Kotlin, Dart, logs, or config files for syntax-colored preview with line numbers, JSON pretty-format, and live editing saved directly back to the phone.'
-                : '双击 JSON / XML / YAML / Kotlin / 代码 / 配置文件，支持 190+ 语言高亮与行号预览、一键格式化 JSON，并可切换在线编辑直写回手机（含 Debug 应用 run-as 沙盒）。',
+            s.t.filesGuideDoubleClickJsonXmlYaml,
           ),
           _GuideTip(
             Icons.photo_library_outlined,
-            s.isEn
-                ? 'Photos render lazy thumbnails; double-click to zoom & flip with ← / → keys (HEIC/AVIF/SVG can open in your system viewer).'
-                : '照片自动展示缩略图，双击大图支持滚轮缩放与 ← / → 键翻页（HEIC / AVIF / SVG 支持一键调用系统看图器）。',
+            s.t.filesGuidePhotosRenderLazyThumbnailsDouble,
           ),
           _GuideTip(
             Icons.movie_outlined,
-            s.isEn
-                ? 'Videos stream into a local cache via high-speed ADB sync and auto-launch your system hardware video player.'
-                : '视频通过 ADB sync 高速缓存到本地并自动唤起系统默认硬件播放器，再次打开命中缓存秒播。',
+            s.t.filesGuideVideosStreamIntoALocal,
           ),
         ],
         shortcuts: [
-          _ShortcutHint('$_mod+S', s.isEn ? 'Save edit to phone' : '保存到手机'),
-          _ShortcutHint('← / →', s.isEn ? 'Prev / next photo' : '图片上下翻页'),
+          _ShortcutHint('$_mod+S', s.t.filesGuideSaveEditToPhone),
+          _ShortcutHint('← / →', s.t.filesGuidePrevNextPhoto),
         ],
       ),
     ];

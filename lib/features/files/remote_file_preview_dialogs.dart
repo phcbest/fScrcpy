@@ -187,9 +187,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            s.isEn
-                ? 'Saved ${widget.entry.name} to device'
-                : '已保存 ${widget.entry.name} 到手机',
+            s.t.filesPreviewSavedToDevice(widget.entry.name),
           ),
           duration: const Duration(seconds: 2),
         ),
@@ -199,7 +197,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(s.isEn ? 'Save failed: $e' : '保存失败：$e'),
+          content: Text(s.t.filesPreviewSaveFailed(e)),
           duration: const Duration(seconds: 4),
         ),
       );
@@ -219,7 +217,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(s.isEn ? 'Invalid JSON: $e' : 'JSON 格式无效：$e'),
+          content: Text(s.t.filesPreviewInvalidJson(e)),
           duration: const Duration(seconds: 3),
         ),
       );
@@ -235,11 +233,9 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
     final discard = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(s.isEn ? 'Unsaved Changes' : '有未保存的修改'),
+        title: Text(s.t.filesPreviewUnsavedChanges),
         content: Text(
-          s.isEn
-              ? 'Discard your edits to "${widget.entry.name}"?'
-              : '确定放弃对 "${widget.entry.name}" 的修改吗？',
+          s.t.filesPreviewDiscardYourEditsTo(widget.entry.name),
         ),
         actions: [
           TextButton(
@@ -248,7 +244,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(s.isEn ? 'Discard' : '放弃修改'),
+            child: Text(s.t.filesPreviewDiscard),
           ),
         ],
       ),
@@ -370,7 +366,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: Text(
-                              s.isEn ? 'Modified' : '未保存',
+                              s.t.filesPreviewModified,
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600,
@@ -383,7 +379,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${widget.entry.fullPath}  ·  $lineCount ${s.isEn ? "lines" : "行"} · ${_fmtBytes(byteCount)}',
+                      '${widget.entry.fullPath}  ·  $lineCount ${s.t.filesPreviewLines} · ${_fmtBytes(byteCount)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.mono(
@@ -399,7 +395,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
                 const SizedBox(width: 8),
                 // Syntax language selector pill
                 PopupMenuButton<String>(
-                  tooltip: s.isEn ? 'Syntax highlighting' : '切换语法高亮语言',
+                  tooltip: s.t.filesPreviewSyntaxHighlighting,
                   initialValue: _languageId,
                   onSelected: (lang) {
                     setState(() {
@@ -473,8 +469,8 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     tooltip: _wordWrap
-                        ? (s.isEn ? 'Disable word wrap' : '关闭自动换行（显示行号）')
-                        : (s.isEn ? 'Enable word wrap' : '开启自动换行'),
+                        ? (s.t.filesPreviewDisableWordWrap)
+                        : (s.t.filesPreviewEnableWordWrap),
                     onPressed: () => setState(() => _wordWrap = !_wordWrap),
                     icon: Icon(
                       Icons.wrap_text_rounded,
@@ -494,12 +490,12 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
                     ButtonSegment<bool>(
                       value: false,
                       icon: const Icon(Icons.visibility_outlined, size: 15),
-                      label: Text(s.isEn ? 'View' : '预览'),
+                      label: Text(s.t.filesPreviewView),
                     ),
                     ButtonSegment<bool>(
                       value: true,
                       icon: const Icon(Icons.edit_outlined, size: 15),
-                      label: Text(s.isEn ? 'Edit' : '编辑'),
+                      label: Text(s.t.toolsEdit),
                     ),
                   ],
                   selected: <bool>{_editing},
@@ -538,9 +534,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
-                                s.isEn
-                                    ? 'Binary bytes detected — editing is disabled to prevent file corruption.'
-                                    : '检测到二进制字节内容，已自动锁定为只读预览以防损坏文件。',
+                                s.t.filesPreviewBinaryBytesDetectedEditingIs,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: cs.onSecondaryContainer,
@@ -562,9 +556,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
-                                s.isEn
-                                    ? 'Large file (>260 KB): syntax coloring paused to keep scrolling & editing at 60fps.'
-                                    : '文件较大（>260 KB），已自动切换极速纯文本渲染以保持流畅滚动与编辑。',
+                                s.t.filesPreviewLargeFile260KbSyntax,
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   color: cs.onSurfaceVariant,
@@ -619,7 +611,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
               TextButton.icon(
                 onPressed: _formatJson,
                 icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
-                label: Text(s.isEn ? 'Format JSON' : '格式化 JSON'),
+                label: Text(s.t.filesPreviewFormatJson),
               ),
             if (_isDirty)
               TextButton.icon(
@@ -627,7 +619,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
                     ? null
                     : () => setState(() => _editorCtrl.text = _originalText),
                 icon: const Icon(Icons.undo_rounded, size: 16),
-                label: Text(s.isEn ? 'Revert' : '还原'),
+                label: Text(s.t.filesPreviewRevert),
               ),
             if (!_loading && _error == null)
               FilledButton.tonalIcon(
@@ -635,18 +627,18 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
                   Clipboard.setData(ClipboardData(text: _editorCtrl.text));
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(s.isEn ? 'Content copied' : '内容已复制'),
+                      content: Text(s.t.filesPreviewContentCopied),
                       duration: const Duration(seconds: 2),
                     ),
                   );
                 },
                 icon: const Icon(Icons.copy_rounded, size: 16),
-                label: Text(s.isEn ? 'Copy' : '复制'),
+                label: Text(s.t.coreCopy),
               ),
             FilledButton.tonalIcon(
               onPressed: widget.onDownload,
               icon: const Icon(Icons.download_rounded, size: 16),
-              label: Text(s.isEn ? 'Download' : '下载'),
+              label: Text(s.t.filesPreviewDownload),
             ),
             if (_editing && !_looksBinary)
               FilledButton.icon(
@@ -659,7 +651,7 @@ class _RemoteTextEditorDialogState extends State<RemoteTextEditorDialog> {
                       )
                     : const Icon(Icons.save_rounded, size: 16),
                 label: Text(
-                  s.isEn ? 'Save (Ctrl+S)' : '保存到手机 (Ctrl+S)',
+                  s.t.filesPreviewSaveCtrlS,
                 ),
               ),
             TextButton(
@@ -970,9 +962,7 @@ class _RemoteImagePreviewDialogState extends State<RemoteImagePreviewDialog> {
                                       const CircularProgressIndicator(),
                                       const SizedBox(height: 14),
                                       Text(
-                                        s.isEn
-                                            ? 'Loading image (${_fmtBytes(_rxBytes)} / ${_fmtBytes(_totalBytes)})...'
-                                            : '正在拉取原图（${_fmtBytes(_rxBytes)} / ${_fmtBytes(_totalBytes)}）...',
+                                        s.t.filesPreviewLoadingImage(_fmtBytes(_rxBytes), _fmtBytes(_totalBytes)),
                                         style: TextStyle(
                                           fontSize: 12,
                                           color: cs.onSurfaceVariant,
@@ -1023,7 +1013,7 @@ class _RemoteImagePreviewDialogState extends State<RemoteImagePreviewDialog> {
                     bottom: 0,
                     child: Center(
                       child: IconButton.filledTonal(
-                        tooltip: s.isEn ? 'Previous (←)' : '上一张 (←)',
+                        tooltip: s.t.filesPreviewPrevious,
                         onPressed: () => _step(-1),
                         icon: const Icon(Icons.chevron_left_rounded),
                       ),
@@ -1036,7 +1026,7 @@ class _RemoteImagePreviewDialogState extends State<RemoteImagePreviewDialog> {
                     bottom: 0,
                     child: Center(
                       child: IconButton.filledTonal(
-                        tooltip: s.isEn ? 'Next (→)' : '下一张 (→)',
+                        tooltip: s.t.filesPreviewNext,
                         onPressed: () => _step(1),
                         icon: const Icon(Icons.chevron_right_rounded),
                       ),
@@ -1051,7 +1041,7 @@ class _RemoteImagePreviewDialogState extends State<RemoteImagePreviewDialog> {
                 onPressed: () =>
                     unawaited(openLocalFileWithSystemApp(_localPath!)),
                 icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                label: Text(s.isEn ? 'Open in System App' : '用系统应用打开'),
+                label: Text(s.t.filesPreviewOpenInSystemApp),
               ),
             FilledButton.tonalIcon(
               onPressed: () {
@@ -1059,7 +1049,7 @@ class _RemoteImagePreviewDialogState extends State<RemoteImagePreviewDialog> {
                 widget.onDownload(_entry);
               },
               icon: const Icon(Icons.download_rounded, size: 16),
-              label: Text(s.isEn ? 'Download' : '下载'),
+              label: Text(s.t.filesPreviewDownload),
             ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -1094,9 +1084,7 @@ class _RemoteImagePreviewDialogState extends State<RemoteImagePreviewDialog> {
             ),
             const SizedBox(height: 14),
             Text(
-              s.isEn
-                  ? '$ext image cached locally'
-                  : '$ext 格式图片已缓存到本地',
+              s.t.filesPreviewImageCachedLocally(ext),
               style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
@@ -1104,9 +1092,7 @@ class _RemoteImagePreviewDialogState extends State<RemoteImagePreviewDialog> {
             ),
             const SizedBox(height: 6),
             Text(
-              s.isEn
-                  ? 'Built-in renderer does not decode $ext directly. Open it cleanly with your system image viewer.'
-                  : '内置渲染器暂不直接解码 $ext，可直接调用系统默认看图器无损查看。',
+              s.t.filesPreviewBuiltInRendererDoesNot(ext),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
             ),
@@ -1116,7 +1102,7 @@ class _RemoteImagePreviewDialogState extends State<RemoteImagePreviewDialog> {
                 onPressed: () =>
                     unawaited(openLocalFileWithSystemApp(_localPath!)),
                 icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                label: Text(s.isEn ? 'Open with System Viewer' : '用系统看图器打开'),
+                label: Text(s.t.filesPreviewOpenWithSystemViewer),
               ),
           ],
         ),
@@ -1273,9 +1259,7 @@ class _RemoteVideoPreviewDialogState extends State<RemoteVideoPreviewDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        s.isEn
-                            ? 'Caching video for playback...'
-                            : '正在高速缓冲视频以调用系统播放器...',
+                        s.t.filesPreviewCachingVideoForPlayback,
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -1320,9 +1304,7 @@ class _RemoteVideoPreviewDialogState extends State<RemoteVideoPreviewDialog> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        s.isEn
-                            ? 'Opened in your system video player'
-                            : '已调用系统默认播放器打开视频',
+                        s.t.filesPreviewOpenedInYourSystemVideo,
                         style: const TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w600,
@@ -1330,9 +1312,7 @@ class _RemoteVideoPreviewDialogState extends State<RemoteVideoPreviewDialog> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        s.isEn
-                            ? 'Cached locally so reopening this video is instant.'
-                            : '已缓存到本地临时目录，再次点击可 0 秒直接播放。',
+                        s.t.filesPreviewCachedLocallySoReopeningThis,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 12,
@@ -1348,13 +1328,13 @@ class _RemoteVideoPreviewDialogState extends State<RemoteVideoPreviewDialog> {
             onPressed: () =>
                 unawaited(openLocalFileWithSystemApp(_localPath!)),
             icon: const Icon(Icons.play_arrow_rounded, size: 17),
-            label: Text(s.isEn ? 'Play Again' : '再次播放'),
+            label: Text(s.t.filesPreviewPlayAgain),
           ),
           FilledButton.tonalIcon(
             onPressed: () =>
                 unawaited(revealLocalFileInExplorer(_localPath!)),
             icon: const Icon(Icons.folder_open_rounded, size: 16),
-            label: Text(s.isEn ? 'Show Cache' : '定位缓存'),
+            label: Text(s.t.filesPreviewShowCache),
           ),
         ],
         FilledButton.tonalIcon(
@@ -1363,7 +1343,7 @@ class _RemoteVideoPreviewDialogState extends State<RemoteVideoPreviewDialog> {
             widget.onDownload();
           },
           icon: const Icon(Icons.download_rounded, size: 16),
-          label: Text(s.isEn ? 'Save As...' : '另存为'),
+          label: Text(s.t.filesPreviewSaveAs),
         ),
         TextButton(
           onPressed: () {

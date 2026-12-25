@@ -893,10 +893,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
   }) {
     final name = _currentDir == '/' ? '/' : p.posix.basename(_currentDir);
     final countText = _loadedCount > 0
-        ? (s.isEn
-            ? 'Read ${_formatCount(_loadedCount)} items...'
-            : '已读取 ${_formatCount(_loadedCount)} 项...')
-        : (s.isEn ? 'Reading folder contents...' : '正在读取目录内容...');
+        ? (s.t.filesPaneReadItems(_formatCount(_loadedCount)))
+        : (s.t.filesPaneReadingFolderContents);
     final showLargeHint = _loadedCount >= 1000;
 
     return TweenAnimationBuilder<double>(
@@ -940,7 +938,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    s.isEn ? 'Opening "$name"' : '正在打开「$name」',
+                    s.t.filesPaneOpening(name),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -963,9 +961,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                   if (showLargeHint) ...[
                     const SizedBox(height: 3),
                     Text(
-                      s.isEn
-                          ? 'Large folder. You can go back or switch anytime.'
-                          : '文件较多，可随时返回或切换其它目录',
+                      s.t.filesPaneLargeFolderYouCanGo,
                       style: TextStyle(
                         fontSize: 10.5,
                         color: cs.onSurfaceVariant.withValues(alpha: 0.75),
@@ -1008,9 +1004,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
         _entries = const <AdbSyncEntry>[];
         _fallbackExternalPkg = internalInfo.packageName;
         _error = errText.contains('is not debuggable')
-            ? (s.isEn
-                ? 'Android blocks internal storage ($clean) for release apps on non-rooted devices.'
-                : '非 Root 设备的正式版应用受沙盒保护，无法直接访问内部目录 $clean（仅 Debug 包支持 run-as）。')
+            ? (s.t.filesPaneAndroidBlocksInternalStorageFor(clean))
             : errText;
       });
       _pushControllerSnapshot();
@@ -1139,9 +1133,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
       } catch (e) {
         if (mounted) {
           _showSnack(
-            s.isEn
-                ? 'Cannot list $parentDir: $e'
-                : '无法读取 $parentDir：$e',
+            s.t.filesPaneCannotList(parentDir, e),
           );
         }
         return;
@@ -1193,7 +1185,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
             enabled: false,
             height: 34,
             child: Text(
-              s.isEn ? 'No subfolders' : '没有子文件夹',
+              s.t.filesPaneNoSubfolders,
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
           ),
@@ -1241,9 +1233,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
             enabled: false,
             height: 30,
             child: Text(
-              s.isEn
-                  ? '+${folders.length - maxItems} more (open folder to browse)'
-                  : '还有 ${folders.length - maxItems} 个（请进入目录浏览）',
+              s.t.filesPaneMoreOpenFolderToBrowse(folders.length - maxItems),
               style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
             ),
           ),
@@ -1900,12 +1890,12 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
       context: context,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.create_new_folder_outlined),
-        title: Text(s.isEn ? 'New Folder' : '新建文件夹'),
+        title: Text(s.t.filesPaneNewFolder),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           decoration: InputDecoration(
-            labelText: s.isEn ? 'Folder Name' : '文件夹名称',
+            labelText: s.t.filesPaneFolderName,
             border: const OutlineInputBorder(),
             isDense: true,
           ),
@@ -1945,12 +1935,12 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
       context: context,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.drive_file_rename_outline_rounded),
-        title: Text(s.isEn ? 'Rename' : '重命名'),
+        title: Text(s.t.filesPaneRename),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           decoration: InputDecoration(
-            labelText: s.isEn ? 'New Name' : '新名称',
+            labelText: s.t.filesPaneNewName,
             border: const OutlineInputBorder(),
             isDense: true,
           ),
@@ -1994,11 +1984,9 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
           Icons.delete_outline_rounded,
           color: Theme.of(ctx).colorScheme.error,
         ),
-        title: Text(s.isEn ? 'Delete Item' : '删除确认'),
+        title: Text(s.t.filesPaneDeleteItem),
         content: Text(
-          s.isEn
-              ? 'Permanently delete "${entry.fullPath}"?'
-              : '确定永久删除 "${entry.fullPath}" 吗？此操作不可撤销。',
+          s.t.filesPanePermanentlyDelete(entry.fullPath),
         ),
         actions: [
           TextButton(
@@ -2011,7 +1999,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(s.isEn ? 'Delete' : '确认删除'),
+            child: Text(s.t.filesPaneDelete),
           ),
         ],
       ),
@@ -2021,7 +2009,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
       await ref
           .read(adbSyncClientProvider)
           .deletePath(widget.device.serial, entry.fullPath);
-      _showSnack(s.isEn ? 'Deleted ${entry.name}' : '已删除 ${entry.name}');
+      _showSnack(s.t.filesPaneDeleted(entry.name));
       await _navigateTo(_currentDir, recordHistory: false);
       widget.onStorageChanged();
     } catch (e) {
@@ -2039,11 +2027,9 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
           Icons.delete_sweep_outlined,
           color: Theme.of(ctx).colorScheme.error,
         ),
-        title: Text(s.isEn ? 'Batch Delete' : '批量删除确认'),
+        title: Text(s.t.filesPaneBatchDelete),
         content: Text(
-          s.isEn
-              ? 'Permanently delete ${selectedEntries.length} selected item(s)?'
-              : '确定永久删除选中的 ${selectedEntries.length} 个项目吗？此操作不可撤销。',
+          s.t.filesPanePermanentlyDeleteSelectedItemS(selectedEntries.length),
         ),
         actions: [
           TextButton(
@@ -2056,7 +2042,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(s.isEn ? 'Delete All' : '确认全部删除'),
+            child: Text(s.t.filesPaneDeleteAll),
           ),
         ],
       ),
@@ -2081,13 +2067,11 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     });
     if (lastErr != null) {
       _showSnack(
-        s.isEn
-            ? 'Deleted $deleted/${selectedEntries.length}. Error: $lastErr'
-            : '已删除 $deleted/${selectedEntries.length} 项，部分失败：$lastErr',
+        s.t.filesPaneDeletedError(deleted, selectedEntries.length, lastErr),
       );
     } else {
       _showSnack(
-        s.isEn ? 'Deleted $deleted item(s)' : '已批量删除 $deleted 项',
+        s.t.filesPaneDeletedItemS(deleted),
       );
     }
     await _navigateTo(_currentDir, recordHistory: false);
@@ -2118,11 +2102,11 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
         ? Icons.arrow_forward_rounded
         : Icons.arrow_back_rounded;
     final moveLabel = widget.isLeftPane
-        ? (s.isEn ? 'Move to Right' : '移动到右栏')
-        : (s.isEn ? 'Move to Left' : '移动到左栏');
+        ? (s.t.filesPaneMoveToRight)
+        : (s.t.filesPaneMoveToLeft);
     final copyLabel = widget.isLeftPane
-        ? (s.isEn ? 'Copy to Right' : '复制到右栏')
-        : (s.isEn ? 'Copy to Left' : '复制到左栏');
+        ? (s.t.filesPaneCopyToRight)
+        : (s.t.filesPaneCopyToLeft);
 
     final marqueeRect = _currentMarqueeViewportRect();
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -2204,8 +2188,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                               const SizedBox(width: 4),
                               Text(
                                 widget.isLeftPane
-                                    ? (s.isEn ? 'Left' : '左栏')
-                                    : (s.isEn ? 'Right' : '右栏'),
+                                    ? (s.t.filesPaneLeft)
+                                    : (s.t.filesPaneRight),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
@@ -2226,7 +2210,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                           minHeight: 28,
                         ),
                         padding: EdgeInsets.zero,
-                        tooltip: s.isEn ? 'Back' : '后退',
+                        tooltip: s.t.filesPaneBack,
                         onPressed: _backHistory.isEmpty ? null : _goBack,
                         icon: const Icon(Icons.arrow_back_rounded, size: 16),
                       ),
@@ -2237,7 +2221,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                           minHeight: 28,
                         ),
                         padding: EdgeInsets.zero,
-                        tooltip: s.isEn ? 'Parent folder' : '上级目录',
+                        tooltip: s.t.filesPaneParentFolder,
                         onPressed: _currentDir == '/'
                             ? null
                             : () => unawaited(
@@ -2407,7 +2391,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                         minHeight: 24,
                                       ),
                                       tooltip:
-                                          s.isEn ? 'Edit Path' : '手动输入路径',
+                                          s.t.filesPaneEditPath,
                                       onPressed: () {
                                         setState(() {
                                           _editingPath = true;
@@ -2437,12 +2421,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                         ),
                         padding: EdgeInsets.zero,
                         tooltip: widget.isLeftPane
-                            ? (s.isEn
-                                ? 'Sync right pane to this folder'
-                                : '同步右栏到此目录')
-                            : (s.isEn
-                                ? 'Sync left pane to this folder'
-                                : '同步左栏到此目录'),
+                            ? (s.t.filesPaneSyncRightPaneToThis)
+                            : (s.t.filesPaneSyncLeftPaneToThis),
                         onPressed: widget.onSyncOtherPaneToHere,
                         icon: const Icon(Icons.sync_alt_rounded, size: 16),
                       ),
@@ -2453,7 +2433,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                           minHeight: 28,
                         ),
                         padding: EdgeInsets.zero,
-                        tooltip: s.isEn ? 'New Folder' : '新建文件夹',
+                        tooltip: s.t.filesPaneNewFolder,
                         onPressed: _promptNewFolder,
                         icon: const Icon(
                           Icons.create_new_folder_outlined,
@@ -2467,9 +2447,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                           minHeight: 28,
                         ),
                         padding: EdgeInsets.zero,
-                        tooltip: s.isEn
-                            ? 'Upload PC files here'
-                            : '上传电脑文件到此目录',
+                        tooltip: s.t.filesPaneUploadPcFilesHere,
                         onPressed: widget.isBusy
                             ? null
                             : () {
@@ -2485,7 +2463,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                           minHeight: 28,
                         ),
                         padding: EdgeInsets.zero,
-                        tooltip: s.isEn ? 'Refresh' : '刷新',
+                        tooltip: s.t.filesPaneRefresh,
                         onPressed: _loading
                             ? null
                             : () => unawaited(
@@ -2545,9 +2523,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                                 setState(() {});
                                               },
                                             ),
-                                      hintText: s.isEn
-                                          ? 'Filter (${filtered.length})...'
-                                          : '筛选（${filtered.length}）...',
+                                      hintText: s.t.filesPaneFilter(filtered.length),
                                       border: OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(16),
                                         borderSide: BorderSide.none,
@@ -2567,12 +2543,10 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                             const SizedBox(width: 4),
                             Tooltip(
                               message: allSelected
-                                  ? (s.isEn
-                                      ? 'Clear selection (Esc)'
-                                      : '取消全选 (Esc)')
-                                  : (s.isEn
-                                      ? 'Select all (${Platform.isMacOS ? "Cmd" : "Ctrl"}+A)'
-                                      : '全选当前栏 (${Platform.isMacOS ? "Cmd" : "Ctrl"}+A)'),
+                                  ? s.t.filesPaneClearSelectionEsc2
+                                  : s.t.filesPaneSelectAllShortcut(
+                                      '${Platform.isMacOS ? "Cmd" : "Ctrl"}+A',
+                                    ),
                               child: SizedBox(
                                 width: 28,
                                 height: 28,
@@ -2605,7 +2579,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                               ),
                             ),
                             Tooltip(
-                              message: s.isEn ? 'Toggle hidden' : '显示/隐藏隐藏文件',
+                              message: s.t.filesPaneToggleHidden,
                               child: IconButton(
                                 visualDensity: VisualDensity.compact,
                                 constraints: const BoxConstraints(
@@ -2656,7 +2630,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                         ),
                       ),
                       PopupMenuButton<DeviceFileSortMode>(
-                        tooltip: s.isEn ? 'Sort by' : '排序方式',
+                        tooltip: s.t.filesPaneSortBy,
                         initialValue: _sortMode,
                         padding: EdgeInsets.zero,
                         onSelected: (next) {
@@ -2673,15 +2647,15 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                         itemBuilder: (_) => [
                           PopupMenuItem(
                             value: DeviceFileSortMode.name,
-                            child: Text(s.isEn ? 'Name' : '按名称排序'),
+                            child: Text(s.t.filesPaneName),
                           ),
                           PopupMenuItem(
                             value: DeviceFileSortMode.size,
-                            child: Text(s.isEn ? 'Size' : '按大小排序'),
+                            child: Text(s.t.filesPaneSize),
                           ),
                           PopupMenuItem(
                             value: DeviceFileSortMode.modified,
-                            child: Text(s.isEn ? 'Modified Time' : '按修改时间排序'),
+                            child: Text(s.t.filesPaneModifiedTime),
                           ),
                         ],
                       ),
@@ -2693,8 +2667,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                         ),
                         padding: EdgeInsets.zero,
                         tooltip: _sortAscending
-                            ? (s.isEn ? 'Ascending' : '当前升序')
-                            : (s.isEn ? 'Descending' : '当前降序'),
+                            ? (s.t.filesPaneAscending)
+                            : (s.t.filesPaneDescending),
                         onPressed: () =>
                             setState(() => _sortAscending = !_sortAscending),
                         icon: Icon(
@@ -2749,7 +2723,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                 ),
                               ),
                               child: Text(
-                                s.isEn ? 'External' : '外部目录',
+                                s.t.filesPaneExternal,
                                 style: const TextStyle(fontSize: 11),
                               ),
                             ),
@@ -2842,12 +2816,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                         const SizedBox(height: 8),
                                         Text(
                                           query.isNotEmpty
-                                              ? (s.isEn
-                                                  ? 'No matching items'
-                                                  : '没有匹配的项目')
-                                              : (s.isEn
-                                                  ? 'Empty folder'
-                                                  : '当前目录为空'),
+                                              ? (s.t.filesPaneNoMatchingItems)
+                                              : (s.t.filesPaneEmptyFolder),
                                           style: TextStyle(
                                             fontSize: 12.5,
                                             color: cs.onSurfaceVariant,
@@ -3002,9 +2972,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            s.isEn
-                                ? '${selectedEntries.length} selected'
-                                : '已选 ${selectedEntries.length} 项',
+                            s.t.filesPaneSelected(selectedEntries.length),
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
@@ -3037,8 +3005,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                   },
                             child: Text(
                               allSelected
-                                  ? (s.isEn ? 'Clear' : '取消全选')
-                                  : (s.isEn ? 'All' : '全选'),
+                                  ? (s.t.filesPaneClear)
+                                  : (s.t.filesPaneAll),
                               style: const TextStyle(fontSize: 11.5),
                             ),
                           ),
@@ -3070,7 +3038,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                       },
                             icon: Icon(transferIcon, size: 14),
                             label: Text(
-                              s.isEn ? 'Copy' : '复制',
+                              s.t.coreCopy,
                               style: const TextStyle(fontSize: 11.5),
                             ),
                           ),
@@ -3105,7 +3073,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                               size: 14,
                             ),
                             label: Text(
-                              s.isEn ? 'Move' : '移动',
+                              s.t.filesPaneMove,
                               style: const TextStyle(fontSize: 11.5),
                             ),
                           ),
@@ -3117,7 +3085,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                               minHeight: 28,
                             ),
                             padding: EdgeInsets.zero,
-                            tooltip: s.isEn ? 'Download to PC' : '批量下载到电脑',
+                            tooltip: s.t.filesPaneDownloadToPc2,
                             onPressed:
                                 (selectedEntries.isEmpty || widget.isBusy)
                                     ? null
@@ -3144,7 +3112,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                               minHeight: 28,
                             ),
                             padding: EdgeInsets.zero,
-                            tooltip: s.isEn ? 'Delete Selected' : '批量删除',
+                            tooltip: s.t.filesPaneDeleteSelected,
                             onPressed: selectedEntries.isEmpty
                                 ? null
                                 : () => unawaited(
@@ -3163,9 +3131,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                               minHeight: 26,
                             ),
                             padding: EdgeInsets.zero,
-                            tooltip: s.isEn
-                                ? 'Clear selection (Esc)'
-                                : '取消选择 (Esc)',
+                            tooltip: s.t.filesPaneClearSelectionEsc,
                             onPressed: () {
                               setState(() {
                                 _selectedPaths.clear();
@@ -3186,9 +3152,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                   .where((e) => e.isDirectory || e.isSymlink)
                                   .length;
                               final files = filtered.length - dirs;
-                              return s.isEn
-                                  ? '$dirs folders · $files files'
-                                  : '$dirs 个文件夹 · $files 个文件';
+                              return s.t.filesPaneFoldersFiles(dirs, files);
                             }(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -3201,9 +3165,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            s.isEn
-                                ? 'Double-click open · Drag to select'
-                                : '双击打开 · 拖动框选 / 跨栏互传',
+                            s.t.filesPaneDoubleClickOpenDragTo,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.end,
@@ -3236,8 +3198,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     required PaneDragTransferPayload payload,
   }) {
     final paneName = widget.isLeftPane
-        ? (s.isEn ? 'Left Pane' : '左栏')
-        : (s.isEn ? 'Right Pane' : '右栏');
+        ? (s.t.filesPaneLeftPane)
+        : (s.t.filesPaneRightPane);
     final count = payload.entries.length;
     final upperIsMove = _hoveringShiftForMove || _isShiftPressed;
     final upperActive = !_hoveringPaneDropMove;
@@ -3280,12 +3242,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                       const SizedBox(height: 8),
                       Text(
                         upperIsMove
-                            ? (s.isEn
-                                ? 'Drop to CUT & MOVE $count item(s) to $paneName'
-                                : '松手剪切移动 $count 项到$paneName')
-                            : (s.isEn
-                                ? 'Drop to COPY $count item(s) to $paneName'
-                                : '松手复制 $count 项到$paneName'),
+                            ? (s.t.filesPaneDropToCutMoveItem(count, paneName))
+                            : (s.t.filesPaneDropToCopyItemS(count, paneName)),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13.5,
@@ -3295,7 +3253,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '$_currentDir${upperIsMove ? "" : (s.isEn ? "  ·  Hold Shift to Move" : "  ·  按住 Shift 可直接剪切移动")}',
+                        '$_currentDir${upperIsMove ? "" : (s.t.filesPaneHoldShiftToMove)}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
@@ -3338,9 +3296,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      s.isEn
-                          ? 'Drop here to CUT & MOVE $count item(s)'
-                          : '拖到这里剪切移动 $count 项到$paneName',
+                      s.t.filesPaneDropCutMoveTo(count, paneName),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -3364,24 +3320,20 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     required ColorScheme cs,
   }) {
     final paneName = widget.isLeftPane
-        ? (s.isEn ? 'Left Pane' : '左栏')
-        : (s.isEn ? 'Right Pane' : '右栏');
+        ? (s.t.filesPaneLeftPane)
+        : (s.t.filesPaneRightPane);
     final sum = widget.externalHoverSummary;
     final canAccept = !widget.isBusy && (sum?.canAcceptForFilesTab ?? true);
     final accent = widget.isBusy
         ? cs.tertiary
         : (!canAccept ? cs.error : cs.primary);
     final title = widget.isBusy
-        ? (s.isEn ? 'Transfer in progress' : '正在传输中，请稍候')
+        ? (s.t.filesPaneTransferInProgress)
         : !canAccept
-            ? (s.isEn ? 'Drop files (not folders)' : '请拖入文件（暂不支持文件夹）')
+            ? (s.t.filesPaneDropFilesNotFolders)
             : (sum != null && sum.totalFiles > 0)
-                ? (s.isEn
-                    ? 'Drop to upload ${sum.totalFiles} file(s) → $paneName'
-                    : '松手上传 ${sum.totalFiles} 个文件 → $paneName')
-                : (s.isEn
-                    ? 'Drop PC files → $paneName'
-                    : '松手上传外部文件 → $paneName');
+                ? (s.t.filesPaneDropToUploadFileS(sum.totalFiles, paneName))
+                : (s.t.filesPaneDropPcFiles(paneName));
 
     return Container(
       margin: const EdgeInsets.all(8),
@@ -3449,7 +3401,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
     final count = payload.entries.length;
     final label = count == 1
         ? payload.entries.first.name
-        : (s.isEn ? '$count items' : '$count 个项目');
+        : (s.t.filesPaneItems(count));
     return Material(
       elevation: 8,
       borderRadius: BorderRadius.circular(14),
@@ -3481,9 +3433,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                     ),
                   ),
                   Text(
-                    s.isEn
-                        ? 'Drop on opposite pane (Copy / Cut)'
-                        : '拖到对侧栏可复制或剪切移动',
+                    s.t.filesPaneDropOnOppositePaneCopy,
                     style: TextStyle(
                       fontSize: 10.5,
                       color: cs.onSurfaceVariant,
@@ -3600,7 +3550,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                   borderRadius: BorderRadius.circular(99),
                                 ),
                                 child: Text(
-                                  s.isEn ? 'NEW' : '新增',
+                                  s.t.filesPaneNew,
                                   style: const TextStyle(
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w700,
@@ -3629,9 +3579,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                   const SizedBox(width: 4),
                   if (isSelected)
                     Tooltip(
-                      message: s.isEn
-                          ? 'Drag selected item(s) to opposite pane'
-                          : '按住拖动已选项目到对侧栏复制/剪切',
+                      message: s.t.filesPaneDragSelectedItemSTo,
                       child: MouseRegion(
                         cursor: SystemMouseCursors.grab,
                         child: Padding(
@@ -3654,10 +3602,10 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                       padding: EdgeInsets.zero,
                       tooltip: switch (kind) {
                         DeviceFileKind.video =>
-                          s.isEn ? 'Play Video' : '播放视频',
+                          s.t.filesPanePlayVideo,
                         DeviceFileKind.textCode =>
-                          s.isEn ? 'View / Edit' : '查看 / 编辑',
-                        _ => s.isEn ? 'Quick Preview' : '快速预览',
+                          s.t.filesPaneViewEdit,
+                        _ => s.t.filesPaneQuickPreview,
                       },
                       onPressed: () =>
                           unawaited(_previewEntry(entry, filtered)),
@@ -3672,7 +3620,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                       ),
                     ),
                   PopupMenuButton<String>(
-                    tooltip: s.isEn ? 'Actions' : '更多操作',
+                    tooltip: s.t.filesPaneActions,
                     icon: const Icon(Icons.more_vert_rounded, size: 16),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(
@@ -3705,7 +3653,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                           Clipboard.setData(
                             ClipboardData(text: entry.fullPath),
                           );
-                          _showSnack(s.isEn ? 'Path copied' : '路径已复制');
+                          _showSnack(s.t.filesPanePathCopied);
                         case 'rename':
                           unawaited(_promptRename(entry));
                         case 'delete':
@@ -3744,8 +3692,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                             const SizedBox(width: 8),
                             Text(
                               isSelected
-                                  ? (s.isEn ? 'Deselect' : '取消选中')
-                                  : (s.isEn ? 'Select' : '多选'),
+                                  ? (s.t.filesPaneDeselect)
+                                  : (s.t.filesPaneSelect),
                             ),
                           ],
                         ),
@@ -3757,7 +3705,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                             children: [
                               const Icon(Icons.download_rounded, size: 16),
                               const SizedBox(width: 8),
-                              Text(s.isEn ? 'Download to PC' : '下载到电脑'),
+                              Text(s.t.filesPaneDownloadToPc),
                             ],
                           ),
                         ),
@@ -3767,7 +3715,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                           children: [
                             const Icon(Icons.copy_rounded, size: 16),
                             const SizedBox(width: 8),
-                            Text(s.isEn ? 'Copy Path' : '复制路径'),
+                            Text(s.t.filesPaneCopyPath),
                           ],
                         ),
                       ),
@@ -3780,7 +3728,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                               size: 16,
                             ),
                             const SizedBox(width: 8),
-                            Text(s.isEn ? 'Rename' : '重命名'),
+                            Text(s.t.filesPaneRename),
                           ],
                         ),
                       ),
@@ -3795,7 +3743,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              s.isEn ? 'Delete' : '删除',
+                              s.t.toolsDelete,
                               style: TextStyle(
                                 color: Theme.of(ctx).colorScheme.error,
                               ),
@@ -3920,7 +3868,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                       ),
                       const Spacer(),
                       PopupMenuButton<String>(
-                        tooltip: s.isEn ? 'Actions' : '更多操作',
+                        tooltip: s.t.filesPaneActions,
                         icon: const Icon(Icons.more_vert_rounded, size: 17),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(
@@ -3955,7 +3903,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                               Clipboard.setData(
                                 ClipboardData(text: entry.fullPath),
                               );
-                              _showSnack(s.isEn ? 'Path copied' : '路径已复制');
+                              _showSnack(s.t.filesPanePathCopied);
                             case 'rename':
                               unawaited(_promptRename(entry));
                             case 'delete':
@@ -4009,10 +3957,10 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                   Text(
                                     switch (kind) {
                                       DeviceFileKind.video =>
-                                        s.isEn ? 'Play Video' : '播放视频',
+                                        s.t.filesPanePlayVideo,
                                       DeviceFileKind.textCode =>
-                                        s.isEn ? 'View / Edit' : '查看 / 编辑',
-                                      _ => s.isEn ? 'Quick Preview' : '快速预览',
+                                        s.t.filesPaneViewEdit,
+                                      _ => s.t.filesPaneQuickPreview,
                                     },
                                   ),
                                 ],
@@ -4026,8 +3974,8 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                 const SizedBox(width: 8),
                                 Text(
                                   isSelected
-                                      ? (s.isEn ? 'Deselect' : '取消选中')
-                                      : (s.isEn ? 'Select' : '多选'),
+                                      ? (s.t.filesPaneDeselect)
+                                      : (s.t.filesPaneSelect),
                                 ),
                               ],
                             ),
@@ -4042,7 +3990,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                     size: 16,
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(s.isEn ? 'Download to PC' : '下载到电脑'),
+                                  Text(s.t.filesPaneDownloadToPc),
                                 ],
                               ),
                             ),
@@ -4052,7 +4000,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                               children: [
                                 const Icon(Icons.copy_rounded, size: 16),
                                 const SizedBox(width: 8),
-                                Text(s.isEn ? 'Copy Path' : '复制路径'),
+                                Text(s.t.filesPaneCopyPath),
                               ],
                             ),
                           ),
@@ -4065,7 +4013,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                   size: 16,
                                 ),
                                 const SizedBox(width: 8),
-                                Text(s.isEn ? 'Rename' : '重命名'),
+                                Text(s.t.filesPaneRename),
                               ],
                             ),
                           ),
@@ -4080,7 +4028,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  s.isEn ? 'Delete' : '删除',
+                                  s.t.toolsDelete,
                                   style: TextStyle(
                                     color: Theme.of(ctx).colorScheme.error,
                                   ),
@@ -4135,7 +4083,7 @@ class _DeviceDirectoryPaneState extends ConsumerState<DeviceDirectoryPane> {
                             borderRadius: BorderRadius.circular(99),
                           ),
                           child: Text(
-                            s.isEn ? 'NEW' : '新增',
+                            s.t.filesPaneNew,
                             style: const TextStyle(
                               fontSize: 9,
                               fontWeight: FontWeight.w700,

@@ -164,9 +164,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
     if (!widget.device.state.isReady) return;
     if (_installing) {
       _showSnack(
-        s.isEn
-            ? 'An APK installation is already in progress. Please wait.'
-            : '当前正在安装 APK，请等待当前任务完成后再试。',
+        s.t.appsAnApkInstallationIsAlready,
       );
       return;
     }
@@ -176,9 +174,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
 
     if (!resolution.hasApks) {
       _showSnack(
-        s.isEn
-            ? 'No installable .apk files found. Drop .apk file(s) or a folder containing APKs.'
-            : '未找到可安装的 .apk 文件（支持拖入 .apk 或包含 APK 的文件夹）。',
+        s.t.appsNoInstallableApkFilesFound,
       );
       return;
     }
@@ -226,9 +222,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    s.isEn
-                        ? 'Install ${resolution.apkPaths.length} APK Files'
-                        : '安装 ${resolution.apkPaths.length} 个 APK 文件',
+                    s.t.appsInstallApkFiles(resolution.apkPaths.length),
                   ),
                 ),
               ],
@@ -245,18 +239,20 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                         value: ApkInstallMode.batchSequential,
                         icon: const Icon(Icons.layers_outlined, size: 16),
                         label: Text(
-                          s.isEn
-                              ? 'Batch (${resolution.recommendedMode == ApkInstallMode.batchSequential ? "Recommended" : "Independent"})'
-                              : '逐个批量安装${resolution.recommendedMode == ApkInstallMode.batchSequential ? "（推荐）" : ""}',
+                          resolution.recommendedMode ==
+                                  ApkInstallMode.batchSequential
+                              ? s.t.appsBatchInstallRecommended
+                              : s.t.appsBatchInstallIndependent,
                         ),
                       ),
                       ButtonSegment<ApkInstallMode>(
                         value: ApkInstallMode.splitMultiple,
                         icon: const Icon(Icons.extension_outlined, size: 16),
                         label: Text(
-                          s.isEn
-                              ? 'Split APKs (${resolution.recommendedMode == ApkInstallMode.splitMultiple ? "Recommended" : "Single App"})'
-                              : 'Split APKs 合并安装${resolution.recommendedMode == ApkInstallMode.splitMultiple ? "（推荐）" : ""}',
+                          resolution.recommendedMode ==
+                                  ApkInstallMode.splitMultiple
+                              ? s.t.appsSplitApksRecommended
+                              : s.t.appsSplitApksSingleApp,
                         ),
                       ),
                     ],
@@ -269,12 +265,8 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                   const SizedBox(height: 8),
                   Text(
                     isSplit
-                        ? (s.isEn
-                            ? 'Uses `adb install-multiple -r -d` to install all splits as one app.'
-                            : '使用 `adb install-multiple -r -d` 将所有分包合并安装为同一个应用。')
-                        : (s.isEn
-                            ? 'Uses `adb install -r -d` to install each APK sequentially.'
-                            : '使用 `adb install -r -d` 按顺序逐个安装独立应用，单个失败不影响其余包。'),
+                        ? (s.t.appsUsesAdbInstallMultipleR)
+                        : (s.t.appsUsesAdbInstallRD),
                     style: TextStyle(
                       fontSize: 12,
                       color: cs.onSurfaceVariant,
@@ -283,9 +275,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                   if (resolution.ignoredPaths.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      s.isEn
-                          ? 'Ignored ${resolution.ignoredPaths.length} non-APK item(s).'
-                          : '已自动忽略 ${resolution.ignoredPaths.length} 个非 APK 文件/空目录。',
+                      s.t.appsIgnoredNonApkItemS(resolution.ignoredPaths.length),
                       style: TextStyle(
                         fontSize: 11.5,
                         color: cs.tertiary,
@@ -348,7 +338,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
               FilledButton.icon(
                 onPressed: () => Navigator.of(ctx).pop(selectedMode),
                 icon: const Icon(Icons.install_mobile_rounded, size: 16),
-                label: Text(s.isEn ? 'Start Install' : '开始安装'),
+                label: Text(s.t.appsStartInstall),
               ),
             ],
           );
@@ -370,16 +360,10 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
       _installing = true;
       _error = null;
       _busyMessage = apkPaths.length == 1
-          ? (s.isEn
-              ? 'Installing ${p.basename(apkPaths.first)}...'
-              : '正在安装 ${p.basename(apkPaths.first)}...')
+          ? (s.t.shellInstalling(p.basename(apkPaths.first)))
           : mode == ApkInstallMode.splitMultiple
-              ? (s.isEn
-                  ? 'Installing ${apkPaths.length} Split APKs...'
-                  : '正在合并安装 ${apkPaths.length} 个 Split APK 文件...')
-              : (s.isEn
-                  ? 'Installing (1/${apkPaths.length}): ${p.basename(apkPaths.first)}...'
-                  : '正在批量安装 (1/${apkPaths.length})：${p.basename(apkPaths.first)}...');
+              ? (s.t.appsInstallingSplitApks(apkPaths.length))
+              : (s.t.appsInstalling1(apkPaths.length, p.basename(apkPaths.first)));
     });
 
     final failures = <({String name, String error})>[];
@@ -390,9 +374,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
         if (!mounted) return;
         if (prog.stage == ApkInstallStage.installing) {
           setState(() {
-            _busyMessage = s.isEn
-                ? 'Verifying & installing $label (confirm on phone if prompted)...'
-                : '正在校验并安装 $label（如手机弹窗请点击允许）...';
+            _busyMessage = s.t.appsVerifyingInstallingConfirmOnPhone(label);
           });
           return;
         }
@@ -403,9 +385,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                 ? ' · ${(prog.bytesPerSecond / 1024).toStringAsFixed(0)} KB/s'
                 : '');
         setState(() {
-          _busyMessage = s.isEn
-              ? 'Streaming $label · $pct% (${_formatBytes(prog.sentBytes)}/${_formatBytes(prog.totalBytes)}$speed)'
-              : '正在推送 $label · $pct%（${_formatBytes(prog.sentBytes)}/${_formatBytes(prog.totalBytes)}$speed）';
+          _busyMessage = s.t.appsStreaming2(label, pct, _formatBytes(prog.sentBytes), _formatBytes(prog.totalBytes), speed);
         });
       }
 
@@ -444,9 +424,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
           var lastUiMs = 0;
           if (mounted) {
             setState(() {
-              _busyMessage = s.isEn
-                  ? 'Streaming $label...'
-                  : '正在推送 $label...';
+              _busyMessage = s.t.appsStreaming(label);
             });
           }
           try {
@@ -473,30 +451,20 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
 
       if (!mounted) return;
       final ignoredNote = ignoredCount > 0
-          ? (s.isEn
-              ? ' (ignored $ignoredCount non-APK)'
-              : '（已忽略 $ignoredCount 个非 APK）')
+          ? (s.t.appsIgnoredNonApk(ignoredCount))
           : '';
 
       if (failures.isEmpty) {
         _showSnack(
           apkPaths.length == 1
-              ? (s.isEn
-                  ? 'Installed ${p.basename(apkPaths.first)} successfully!$ignoredNote'
-                  : '已成功安装 ${p.basename(apkPaths.first)}！$ignoredNote')
+              ? (s.t.appsInstalledSuccessfully(p.basename(apkPaths.first), ignoredNote))
               : mode == ApkInstallMode.splitMultiple
-                  ? (s.isEn
-                      ? 'Installed ${apkPaths.length} Split APKs successfully!$ignoredNote'
-                      : 'Split APKs 合并安装成功（共 ${apkPaths.length} 个分包）！$ignoredNote')
-                  : (s.isEn
-                      ? 'Batch install finished: $succeeded APK(s) installed!$ignoredNote'
-                      : '批量安装完成：成功安装 $succeeded 个 APK！$ignoredNote'),
+                  ? (s.t.appsInstalledSplitApksSuccessfully(apkPaths.length, ignoredNote))
+                  : (s.t.appsBatchInstallFinishedApkS(succeeded, ignoredNote)),
         );
       } else {
         _showSnack(
-          s.isEn
-              ? 'Install finished: $succeeded succeeded, ${failures.length} failed.'
-              : '安装完成：成功 $succeeded 个，失败 ${failures.length} 个。',
+          s.t.appsInstallFinishedSucceededFailed(succeeded, failures.length),
         );
         unawaited(_showInstallFailuresDialog(failures));
       }
@@ -530,7 +498,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
               color: Theme.of(ctx).colorScheme.error,
             ),
             const SizedBox(width: 8),
-            Text(s.isEn ? 'APK Install Errors' : 'APK 安装失败详情'),
+            Text(s.t.appsApkInstallErrors),
           ],
         ),
         content: SizedBox(
@@ -596,9 +564,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
     if (loc == null || !mounted) return;
 
     setState(() {
-      _busyMessage = s.isEn
-          ? 'Exporting ${app.packageName}.apk...'
-          : '正在导出 ${app.packageName}.apk...';
+      _busyMessage = s.t.appsExportingApk(app.packageName);
     });
     try {
       final bytes = await ref.read(adbSyncClientProvider).pullFile(
@@ -609,13 +575,11 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
       if (!mounted) return;
       final mb = (bytes / (1024 * 1024)).toStringAsFixed(2);
       _showSnack(
-        s.isEn
-            ? 'Exported ${app.packageName}.apk ($mb MB)'
-            : '导出成功：${app.packageName}.apk（$mb MB）',
+        s.t.appsExportedApkMb(app.packageName, mb),
       );
     } catch (e) {
       if (!mounted) return;
-      _showSnack(s.isEn ? 'Export failed: $e' : '导出失败：$e');
+      _showSnack(s.t.appsExportFailed(e));
     } finally {
       if (mounted) setState(() => _busyMessage = null);
     }
@@ -682,11 +646,9 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(s.isEn ? 'Clear App Data' : '清除应用数据'),
+        title: Text(s.t.appsClearAppData),
         content: Text(
-          s.isEn
-              ? 'Clear all local storage and cache for "$pkg"?'
-              : '确定清除应用 "$pkg" 的全部本地数据与缓存吗？',
+          s.t.appsClearAllLocalStorageAnd(pkg),
         ),
         actions: [
           TextButton(
@@ -695,7 +657,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(s.isEn ? 'Clear Data' : '确认清除'),
+            child: Text(s.t.appsClearData3),
           ),
         ],
       ),
@@ -705,7 +667,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
       await ref
           .read(deviceAppsServiceProvider)
           .clearAppData(widget.device.serial, pkg);
-      _showSnack(s.isEn ? 'Cleared data for $pkg' : '已清除 $pkg 应用数据');
+      _showSnack(s.t.appsClearedDataFor(pkg));
     } catch (e) {
       _showSnack(e.toString());
     }
@@ -716,11 +678,9 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(s.isEn ? 'Uninstall App' : '卸载应用'),
+        title: Text(s.t.appsUninstallApp),
         content: Text(
-          s.isEn
-              ? 'Uninstall "$pkg" from ${widget.device.displayName}?'
-              : '确定从设备 ${widget.device.displayName} 卸载 "$pkg" 吗？',
+          s.t.appsUninstallFrom(pkg, widget.device.displayName),
         ),
         actions: [
           TextButton(
@@ -733,7 +693,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(s.isEn ? 'Uninstall' : '确认卸载'),
+            child: Text(s.t.appsUninstall3),
           ),
         ],
       ),
@@ -743,7 +703,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
       await ref
           .read(deviceAppsServiceProvider)
           .uninstallApp(widget.device.serial, pkg);
-      _showSnack(s.isEn ? 'Uninstalled $pkg' : '已卸载 $pkg');
+      _showSnack(s.t.appsUninstalled(pkg));
       await _refreshAll();
     } catch (e) {
       _showSnack(e.toString());
@@ -756,7 +716,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
       await ref
           .read(deviceAppsServiceProvider)
           .launchApp(widget.device.serial, pkg);
-      _showSnack(s.isEn ? 'Launched $pkg' : '已启动 $pkg');
+      _showSnack(s.t.appsLaunched(pkg));
     } catch (e) {
       _showSnack(e.toString());
     }
@@ -768,7 +728,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
       await ref
           .read(deviceAppsServiceProvider)
           .forceStopApp(widget.device.serial, pkg);
-      _showSnack(s.isEn ? 'Force-stopped $pkg' : '已强行停止 $pkg');
+      _showSnack(s.t.appsForceStopped(pkg));
     } catch (e) {
       _showSnack(e.toString());
     }
@@ -858,7 +818,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
-                                  s.isEn ? 'TOP' : '前台',
+                                  s.t.appsTop,
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
@@ -898,31 +858,31 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                   const SizedBox(width: 8),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: s.isEn ? 'Launch App' : '启动应用',
+                    tooltip: s.t.appsLaunchApp,
                     icon: const Icon(Icons.play_arrow_rounded, size: 19),
                     onPressed: () => _launchPackage(app.packageName),
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: s.isEn ? 'Force Stop' : '强行停止',
+                    tooltip: s.t.appsForceStop2,
                     icon: const Icon(Icons.stop_circle_outlined, size: 18),
                     onPressed: () => _forceStopPackage(app.packageName),
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: s.isEn ? 'Clear Data' : '清除数据',
+                    tooltip: s.t.appsClearData2,
                     icon: const Icon(Icons.cleaning_services_outlined, size: 17),
                     onPressed: () => _confirmAndClearData(app.packageName),
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: s.isEn ? 'Export APK' : '导出 APK',
+                    tooltip: s.t.appsExportApk,
                     icon: const Icon(Icons.download_rounded, size: 18),
                     onPressed: () => _exportApk(app),
                   ),
                   if (widget.onOpenRemoteDirectory != null)
                     PopupMenuButton<bool>(
-                      tooltip: s.isEn ? 'Open App Directory' : '打开应用目录',
+                      tooltip: s.t.appsOpenAppDirectory,
                       icon: const Icon(Icons.folder_open_rounded, size: 18),
                       padding: EdgeInsets.zero,
                       onSelected: (internal) => _openAppDirectory(
@@ -941,7 +901,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    s.isEn ? 'External Data Dir' : '外部私有目录',
+                                    s.t.appsExternalDataDir2,
                                     style: const TextStyle(fontSize: 13),
                                   ),
                                   Text(
@@ -970,9 +930,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    s.isEn
-                                        ? 'Internal Data Dir (Debug / Root)'
-                                        : '内部私有目录（Debug / Root）',
+                                    s.t.appsInternalDataDirDebugRoot,
                                     style: const TextStyle(fontSize: 13),
                                   ),
                                   Text(
@@ -994,14 +952,14 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                     ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: s.isEn ? 'Package Info' : '应用详情',
+                    tooltip: s.t.appsPackageInfo,
                     icon: const Icon(Icons.info_outline_rounded, size: 18),
                     onPressed: () => _inspectApp(app),
                   ),
                   if (!app.isSystem)
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      tooltip: s.isEn ? 'Uninstall' : '卸载',
+                      tooltip: s.t.appsUninstall2,
                       icon: Icon(
                         Icons.delete_outline_rounded,
                         size: 18,
@@ -1140,7 +1098,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                                 BorderRadius.circular(4),
                                           ),
                                           child: Text(
-                                            s.isEn ? 'TOP' : '前台',
+                                            s.t.appsTop,
                                             style: TextStyle(
                                               fontSize: 9.5,
                                               fontWeight: FontWeight.w700,
@@ -1161,8 +1119,8 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                         ),
                                         child: Text(
                                           app.isSystem
-                                              ? (s.isEn ? 'System' : '系统')
-                                              : (s.isEn ? 'User' : '用户'),
+                                              ? (s.t.appsSystem2)
+                                              : (s.t.appsUser2),
                                           style: TextStyle(
                                             fontSize: 9.5,
                                             color: colorScheme.onSurfaceVariant,
@@ -1192,14 +1150,14 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                         children: [
                           IconButton(
                             visualDensity: VisualDensity.compact,
-                            tooltip: s.isEn ? 'Launch App' : '启动应用',
+                            tooltip: s.t.appsLaunchApp,
                             icon:
                                 const Icon(Icons.play_arrow_rounded, size: 18),
                             onPressed: () => _launchPackage(app.packageName),
                           ),
                           IconButton(
                             visualDensity: VisualDensity.compact,
-                            tooltip: s.isEn ? 'Force Stop' : '强行停止',
+                            tooltip: s.t.appsForceStop2,
                             icon: const Icon(
                               Icons.stop_circle_outlined,
                               size: 17,
@@ -1208,13 +1166,13 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                           ),
                           IconButton(
                             visualDensity: VisualDensity.compact,
-                            tooltip: s.isEn ? 'Export APK' : '导出 APK',
+                            tooltip: s.t.appsExportApk,
                             icon: const Icon(Icons.download_rounded, size: 17),
                             onPressed: () => _exportApk(app),
                           ),
                           IconButton(
                             visualDensity: VisualDensity.compact,
-                            tooltip: s.isEn ? 'Package Info' : '应用详情',
+                            tooltip: s.t.appsPackageInfo,
                             icon: const Icon(
                               Icons.info_outline_rounded,
                               size: 17,
@@ -1222,7 +1180,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                             onPressed: () => _inspectApp(app),
                           ),
                           PopupMenuButton<String>(
-                            tooltip: s.isEn ? 'More actions' : '更多操作',
+                            tooltip: s.t.appsMoreActions,
                             icon:
                                 const Icon(Icons.more_horiz_rounded, size: 18),
                             padding: EdgeInsets.zero,
@@ -1242,7 +1200,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                   Clipboard.setData(
                                     ClipboardData(text: app.packageName),
                                   );
-                                  _showSnack(s.isEn ? 'Copied' : '已复制包名');
+                                  _showSnack(s.t.appsCopied);
                                 case 'clear':
                                   unawaited(
                                     _confirmAndClearData(app.packageName),
@@ -1265,7 +1223,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                       ),
                                       const SizedBox(width: 8),
                                       Text(
-                                        s.isEn ? 'External Data Dir' : '打开外部目录',
+                                        s.t.appsExternalDataDir,
                                       ),
                                     ],
                                   ),
@@ -1280,9 +1238,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                       ),
                                       const SizedBox(width: 8),
                                       Text(
-                                        s.isEn
-                                            ? 'Internal Dir (Debug/Root)'
-                                            : '打开内部目录（Debug/Root）',
+                                        s.t.appsInternalDirDebugRoot,
                                       ),
                                     ],
                                   ),
@@ -1295,7 +1251,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                   children: [
                                     const Icon(Icons.copy_rounded, size: 16),
                                     const SizedBox(width: 8),
-                                    Text(s.isEn ? 'Copy Package' : '复制包名'),
+                                    Text(s.t.appsCopyPackage),
                                   ],
                                 ),
                               ),
@@ -1308,7 +1264,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                       size: 16,
                                     ),
                                     const SizedBox(width: 8),
-                                    Text(s.isEn ? 'Clear Data' : '清除数据'),
+                                    Text(s.t.appsClearData2),
                                   ],
                                 ),
                               ),
@@ -1324,7 +1280,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                       ),
                                       const SizedBox(width: 8),
                                       Text(
-                                        s.isEn ? 'Uninstall' : '卸载应用',
+                                        s.t.appsUninstall,
                                         style: TextStyle(
                                           color:
                                               Theme.of(ctx).colorScheme.error,
@@ -1366,9 +1322,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
     if (!widget.device.state.isReady) {
       return Center(
         child: Text(
-          s.isEn
-              ? 'Device is not ready (${widget.device.state.label}).'
-              : '设备当前未就绪（${widget.device.state.label}），连接恢复后可管理应用。',
+          s.t.appsDeviceIsNotReady(widget.device.state.label),
           style: TextStyle(color: colorScheme.onSurfaceVariant),
         ),
       );
@@ -1411,9 +1365,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                             decoration: InputDecoration(
                               prefixIcon:
                                   const Icon(Icons.search_rounded, size: 18),
-                              hintText: s.isEn
-                                  ? 'Search app name, package or APK path (${filtered.length}/${_packages.length})...'
-                                  : '搜索应用名称、包名或 APK 路径（${filtered.length}/${_packages.length}）...',
+                              hintText: s.t.appsSearchAppNamePackageOr(filtered.length, _packages.length),
                               border: const OutlineInputBorder(),
                               isDense: true,
                               suffixIcon: _searchCtrl.text.isEmpty
@@ -1440,15 +1392,15 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                           segments: [
                             ButtonSegment(
                               value: AppPackageFilter.thirdParty,
-                              label: Text(s.isEn ? 'User' : '用户应用'),
+                              label: Text(s.t.appsUser),
                             ),
                             ButtonSegment(
                               value: AppPackageFilter.system,
-                              label: Text(s.isEn ? 'System' : '系统应用'),
+                              label: Text(s.t.appsSystem),
                             ),
                             ButtonSegment(
                               value: AppPackageFilter.all,
-                              label: Text(s.isEn ? 'All' : '全部'),
+                              label: Text(s.t.toolsAll),
                             ),
                           ],
                           selected: <AppPackageFilter>{_filter},
@@ -1469,7 +1421,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                             ButtonSegment<bool>(
                               value: false,
                               icon: Tooltip(
-                                message: s.isEn ? 'List view' : '列表布局',
+                                message: s.t.appsListView,
                                 child: const Icon(
                                   Icons.view_list_rounded,
                                   size: 17,
@@ -1479,7 +1431,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                             ButtonSegment<bool>(
                               value: true,
                               icon: Tooltip(
-                                message: s.isEn ? 'Grid view' : '网格布局',
+                                message: s.t.appsGridView,
                                 child: const Icon(
                                   Icons.grid_view_rounded,
                                   size: 17,
@@ -1499,9 +1451,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                         ),
                         const SizedBox(width: 10),
                         Tooltip(
-                          message: s.isEn
-                              ? 'Pick or drag-and-drop .apk / Split APKs anywhere onto this tab'
-                              : '点击选择或直接拖拽 .apk / Split APKs 到此页面安装',
+                          message: s.t.appsPickOrDragAndDrop,
                           child: FilledButton.icon(
                             onPressed:
                                 _installing ? null : _pickAndInstallApks,
@@ -1517,12 +1467,12 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                                     Icons.install_mobile_rounded,
                                     size: 17,
                                   ),
-                            label: Text(s.isEn ? 'Install APK' : '安装 APK'),
+                            label: Text(s.t.appsInstallApk),
                           ),
                         ),
                         const SizedBox(width: 8),
                         IconButton(
-                          tooltip: s.isEn ? 'Refresh' : '刷新列表',
+                          tooltip: s.t.appsRefresh,
                           onPressed: _loading ? null : _refreshAll,
                           icon: const Icon(Icons.refresh_rounded, size: 20),
                         ),
@@ -1556,9 +1506,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                             const SizedBox(width: 7),
                             Expanded(
                               child: Text(
-                                s.isEn
-                                    ? 'Drag & drop .apk files, Split APKs, or an APK folder anywhere here to install'
-                                    : '支持直接拖拽 .apk、Split APKs 或 APK 文件夹到此页面任意位置快速安装',
+                                s.t.appsDragDropApkFilesSplit,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -1569,7 +1517,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              s.isEn ? 'Browse...' : '选择文件',
+                              s.t.appsBrowse,
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
@@ -1604,7 +1552,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        s.isEn ? 'Foreground: ' : '当前前台：',
+                        s.t.toolsForeground,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -1627,23 +1575,23 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
                           Clipboard.setData(
                             ClipboardData(text: _fgActivity ?? _fgPackage!),
                           );
-                          _showSnack(s.isEn ? 'Copied' : '已复制');
+                          _showSnack(s.t.coreCopied);
                         },
-                        child: Text(s.isEn ? 'Copy' : '复制'),
+                        child: Text(s.t.coreCopy),
                       ),
                       TextButton(
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                         ),
                         onPressed: () => _forceStopPackage(_fgPackage!),
-                        child: Text(s.isEn ? 'Force Stop' : '强停'),
+                        child: Text(s.t.appsForceStop),
                       ),
                       TextButton(
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                         ),
                         onPressed: () => _confirmAndClearData(_fgPackage!),
-                        child: Text(s.isEn ? 'Clear Data' : '清数据'),
+                        child: Text(s.t.appsClearData),
                       ),
                     ],
                   ),
@@ -1682,7 +1630,7 @@ class _DeviceAppsTabState extends ConsumerState<DeviceAppsTab>
               : filtered.isEmpty
                   ? Center(
                       child: Text(
-                        s.isEn ? 'No matching packages' : '没有匹配的应用包',
+                        s.t.appsNoMatchingPackages,
                         style: TextStyle(color: colorScheme.onSurfaceVariant),
                       ),
                     )
@@ -1740,64 +1688,34 @@ class _ApkDragOverlay extends StatelessWidget {
     if (isInstalling) {
       accent = cs.tertiary;
       icon = Icons.hourglass_top_rounded;
-      title = s.isEn
-          ? 'Installation in progress'
-          : '正在安装 APK，请稍候';
-      subtitle = s.isEn
-          ? 'Wait for the active install to finish before dropping new files.'
-          : '请等待当前安装完成后再拖入新的安装包。';
+      title = s.t.appsInstallationInProgress;
+      subtitle = s.t.appsWaitForTheActiveInstall;
     } else if (!canAccept) {
       accent = cs.error;
       icon = Icons.block_rounded;
-      title = s.isEn
-          ? 'Unsupported file type'
-          : '不支持的文件类型';
-      subtitle = s.isEn
-          ? 'Drop .apk file(s) or a folder containing .apk files.'
-          : '仅支持 .apk 文件或包含 .apk 的文件夹。';
+      title = s.t.appsUnsupportedFileType;
+      subtitle = s.t.appsDropApkFileSOr;
     } else {
       accent = cs.primary;
       icon = Icons.install_mobile_rounded;
       final sum = summary;
       if (sum == null || sum.isUnknownBeforeDrop) {
-        title = s.isEn
-            ? 'Drop to install APK'
-            : '松手即可安装 APK';
-        subtitle = s.isEn
-            ? 'Supports single APK, Split APKs, batch APKs, or APK folders.'
-            : '支持单包安装、Split APKs 合并安装、多包批量安装与文件夹扫描。';
+        title = s.t.appsDropToInstallApk;
+        subtitle = s.t.appsSupportsSingleApkSplitApks2;
       } else if (sum.apkCount == 1 && sum.directoryCount == 0) {
-        title = s.isEn
-            ? 'Drop to install ${sum.firstApkName}'
-            : '松手安装 ${sum.firstApkName}';
+        title = s.t.shellDropToInstall(sum.firstApkName ?? '');
         subtitle = sum.otherCount > 0
-            ? (s.isEn
-                ? '${sum.otherCount} non-APK file(s) will be ignored automatically.'
-                : '将自动忽略一起拖入的 ${sum.otherCount} 个非 APK 文件。')
-            : (s.isEn
-                ? 'Installs immediately with overwrite & downgrade (-r -d).'
-                : '松手后立即开始安装（自动启用覆写与降级参数 -r -d）。');
+            ? (s.t.appsNonApkFileSWill(sum.otherCount))
+            : (s.t.appsInstallsImmediatelyWithOverwriteDowngrade);
       } else if (sum.apkCount > 1 && sum.directoryCount == 0) {
-        title = s.isEn
-            ? 'Drop to install ${sum.apkCount} APK files'
-            : '松手安装 ${sum.apkCount} 个 APK 文件';
-        subtitle = s.isEn
-            ? 'Auto-detects Split APKs vs batch sequential install.'
-            : '松手后自动识别 Split APKs 合并安装或逐个批量安装。';
+        title = s.t.shellDropToInstallApkFiles(sum.apkCount);
+        subtitle = s.t.appsAutoDetectsSplitApksVs;
       } else if (sum.apkCount == 0 && sum.directoryCount > 0) {
-        title = s.isEn
-            ? 'Drop to scan ${sum.directoryCount} folder(s) for APKs'
-            : '松手扫描 ${sum.directoryCount} 个文件夹中的 APK';
-        subtitle = s.isEn
-            ? 'Automatically discovers .apk files inside the dropped folder(s).'
-            : '自动扫描目录内所有 .apk 文件并准备安装。';
+        title = s.t.shellDropToScanFolderS(sum.directoryCount);
+        subtitle = s.t.appsAutomaticallyDiscoversApkFilesInside;
       } else {
-        title = s.isEn
-            ? 'Drop to install ${sum.apkCount} APK(s) + ${sum.directoryCount} folder(s)'
-            : '松手安装 ${sum.apkCount} 个 APK 并扫描 ${sum.directoryCount} 个文件夹';
-        subtitle = s.isEn
-            ? 'Supports single APK, Split APKs, and batch installation.'
-            : '自动整理安装包并识别 Split APKs 或批量模式。';
+        title = s.t.appsDropToInstallApkS(sum.apkCount, sum.directoryCount);
+        subtitle = s.t.appsSupportsSingleApkSplitApks;
       }
     }
 
@@ -2040,9 +1958,9 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
       _details = updated;
       _batchUpdatingPerms = false;
       if (failures.isNotEmpty) {
-        _permError = AppStrings.of(context).isEn
-            ? 'Skipped system-protected permissions: ${failures.join(", ")}'
-            : '部分系统受限权限无法修改：${failures.join("、")}';
+        _permError = AppStrings.of(context)
+            .t
+            .appsSkippedProtectedPermissions(failures.join(', '));
       }
     });
     widget.onDetailsUpdated?.call(updated);
@@ -2128,9 +2046,7 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
                           children: [
                             Expanded(
                               child: Text(
-                                s.isEn
-                                    ? 'Runtime Permissions (${details.runtimePermissions.where((p) => p.granted).length}/${details.runtimePermissions.length})'
-                                    : '运行时权限一键开关（已授 ${details.runtimePermissions.where((p) => p.granted).length}/${details.runtimePermissions.length}）',
+                                s.t.appsRuntimePermissions(details.runtimePermissions.where((p) => p.granted).length, details.runtimePermissions.length),
                                 style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -2149,7 +2065,7 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
                               onPressed: _batchUpdatingPerms
                                   ? null
                                   : () => _setAllRuntimePermissions(true),
-                              child: Text(s.isEn ? 'Grant All' : '全部授予'),
+                              child: Text(s.t.appsGrantAll),
                             ),
                             TextButton(
                               style: TextButton.styleFrom(
@@ -2163,7 +2079,7 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
                               onPressed: _batchUpdatingPerms
                                   ? null
                                   : () => _setAllRuntimePermissions(false),
-                              child: Text(s.isEn ? 'Revoke All' : '全部撤销'),
+                              child: Text(s.t.appsRevokeAll),
                             ),
                           ],
                         ),
@@ -2215,7 +2131,7 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
                                   ),
                                   subtitle: Text(
                                     perm.isSystemFixed
-                                        ? '${perm.name} (${s.isEn ? "System Fixed" : "系统锁定"})'
+                                        ? '${perm.name} (${s.t.appsSystemFixed})'
                                         : perm.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -2236,9 +2152,7 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
                       if (details.grantedPermissions.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Text(
-                          s.isEn
-                              ? 'All Granted Permissions (${details.grantedPermissions.length})'
-                              : '全部已授予权限（${details.grantedPermissions.length}）',
+                          s.t.appsAllGrantedPermissions(details.grantedPermissions.length),
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -2283,9 +2197,7 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
                         const LinearProgressIndicator(minHeight: 2),
                         const SizedBox(height: 10),
                         Text(
-                          s.isEn
-                              ? 'Loading package metadata...'
-                              : '正在读取版本、SDK 与权限信息...',
+                          s.t.appsLoadingPackageMetadata,
                           style: TextStyle(
                             fontSize: 12,
                             color: cs.onSurfaceVariant,
@@ -2303,7 +2215,7 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
               widget.onOpenDirectory!(false);
             },
             icon: const Icon(Icons.sd_storage_outlined, size: 16),
-            label: Text(s.isEn ? 'External Dir' : '外部目录'),
+            label: Text(s.t.appsExternalDir),
           ),
           OutlinedButton.icon(
             onPressed: () {
@@ -2311,7 +2223,7 @@ class _AppDetailsDialogState extends State<_AppDetailsDialog> {
               widget.onOpenDirectory!(true);
             },
             icon: const Icon(Icons.lock_open_outlined, size: 16),
-            label: Text(s.isEn ? 'Internal Dir' : '内部目录'),
+            label: Text(s.t.appsInternalDir),
           ),
         ],
         TextButton(
