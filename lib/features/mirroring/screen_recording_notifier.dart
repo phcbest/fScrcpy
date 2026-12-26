@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
+import '../../app/app_localizations.dart';
 import '../../app/providers.dart';
 import '../../core/scrcpy/mirror_overlay_bridge.dart';
 import '../../core/scrcpy/scrcpy_launch_config.dart';
@@ -107,13 +108,10 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
 
   bool isRecordingSerial(String serial) => state[serial]?.isActive ?? false;
 
-  bool get _isEnglishUi {
-    final lang = ref.read(appSettingsProvider).value?.language ?? AppLanguage.system;
-    return switch (lang) {
-      AppLanguage.en => true,
-      AppLanguage.zh => false,
-      AppLanguage.system => Platform.localeName.toLowerCase().startsWith('en'),
-    };
+  AppStrings get _strings {
+    final lang =
+        ref.read(appSettingsProvider).value?.language ?? AppLanguage.system;
+    return AppStrings.fromLanguage(lang);
   }
 
   void _ensureTickTimer() {
@@ -383,10 +381,11 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
       } catch (_) {}
     }
 
+    final s = _strings;
     final succeeded = exists && size > 0 && (exitCode == 0 || stopRequested);
     final trimmedErr = (exists && size == 0 && stopRequested)
-        ? '录屏时间过短，尚未捕获到视频帧'
-        : _extractUsefulError(output, exitCode);
+        ? s.t.recordErrTooShort
+        : _extractUsefulError(output, exitCode, s);
     final finalized = current.copyWith(
       status: succeeded
           ? ScreenRecordingStatus.saved
@@ -401,18 +400,17 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
       serial: finalized,
     });
     _syncOverlayRecordingIndicator(serial, false);
-    final isEn = _isEnglishUi;
     if (succeeded) {
       final fileName = p.basename(finalized.outputPath);
       _showOverlayToastForSerial(
         serial,
-        isEn ? 'Recording saved: $fileName' : '录屏已保存: $fileName',
+        s.t.recordToastSaved(fileName),
       );
     } else {
       final err = finalized.errorMessage ?? 'unknown error';
       _showOverlayToastForSerial(
         serial,
-        isEn ? 'Recording failed: $err' : '录屏失败: $err',
+        s.t.recordToastFailed(err),
         isError: true,
       );
     }
@@ -422,7 +420,7 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
     }
   }
 
-  String _extractUsefulError(String output, int exitCode) {
+  String _extractUsefulError(String output, int exitCode, AppStrings s) {
     final lines = output
         .split(RegExp(r'\r?\n'))
         .map((l) => l.trim())
@@ -434,7 +432,7 @@ class ScreenRecordingNotifier extends Notifier<Map<String, ScreenRecordingRecord
       }
     }
     if (lines.isNotEmpty) return lines.last;
-    return 'scrcpy 录屏异常退出 (exitCode=$exitCode)';
+    return s.t.recordErrAbnormalExit(exitCode);
   }
 
   /// Gracefully stops an active screen recording and waits for trailer flush.

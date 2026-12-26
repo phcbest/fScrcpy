@@ -71,12 +71,8 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
         SnackBar(
           content: Text(
             enabled
-                ? (s.isEn
-                    ? 'On-screen soft keyboard forced ON (full keyboard height preserved for layout testing, applied live).'
-                    : '已开启：强制保留手机完整虚拟键盘高度（方便测试布局，实时生效）。')
-                : (s.isEn
-                    ? 'On-screen soft keyboard hidden while UHID/AOA keyboard is active (applied live).'
-                    : '已关闭：实体键盘模式下收起手机虚拟键盘以腾出画面空间（实时生效）。'),
+                ? (s.t.mirrorPanelOnScreenSoftKeyboardForced)
+                : (s.t.mirrorPanelOnScreenSoftKeyboardHidden),
           ),
           duration: const Duration(seconds: 3),
         ),
@@ -87,7 +83,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
         SnackBar(
           content: Text(
             s.actionFailedMsg(
-              s.isEn ? 'Soft Keyboard Toggle' : '切换手机虚拟键盘',
+              s.t.mirrorPanelSoftKeyboardToggle,
               e,
             ),
           ),
@@ -441,15 +437,13 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
               recordingRecord: activeRecording,
               rollingRecordState: rollingState,
               onToggleRollingBuffer: () => _runQuickAction(
-                s.isEn ? '30s Time Machine Buffer' : '30s 环形缓存录屏',
+                s.t.mirrorPanel30sTimeMachineBuffer,
                 () async {
                   final rollingNotifier =
                       ref.read(rollingRecordProvider.notifier);
                   if (rollingNotifier.isBufferingSerial(widget.device.serial)) {
                     await rollingNotifier.stopBuffering(widget.device.serial);
-                    return s.isEn
-                        ? 'Stopped 30s rolling buffer and cleaned temp clips'
-                        : '已停止 30s 环形缓存录屏并清理临时切片';
+                    return s.t.mirrorPanelStopped30sRollingBufferAnd;
                   }
                   if (!scrcpyReady) {
                     widget.onOpenSettings();
@@ -460,20 +454,16 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     deviceUid: widget.device.deviceUid,
                     deviceName: widget.device.displayName,
                   );
-                  return s.isEn
-                      ? '30s Time Machine rolling buffer started (15s rolling segments)'
-                      : '已开启 30s 时光机环形缓存录屏，随时点击「保存近 30s」即可回溯导出';
+                  return s.t.mirrorPanel30sTimeMachineRollingBuffer;
                 },
               ),
               onSaveRollingBuffer: () => _runQuickAction(
-                s.isEn ? 'Save Last 30s' : '保存近 30s',
+                s.t.mirrorPanelSaveLast30s,
                 () async {
                   final exported = await ref
                       .read(rollingRecordProvider.notifier)
                       .captureLast30Seconds(widget.device.serial);
-                  return s.isEn
-                      ? 'Saved ~${exported.estimatedDurationSeconds}s clip + logcat: ${exported.outputDir}'
-                      : '已导出最近约 ${exported.estimatedDurationSeconds}s 操作视频与同步日志：${exported.outputDir}';
+                  return s.t.mirrorPanelSavedSClipLogcat(exported.estimatedDurationSeconds, exported.outputDir);
                 },
               ),
               onToggleRecord: () => _runQuickAction(s.actRecordStart, () async {
@@ -709,16 +699,14 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   },
                 ),
                 _LabeledDropdown<ScrcpyKeyboardMode>(
-                  label: s.isEn ? 'Keyboard Input' : '键盘输入模式',
+                  label: s.t.mirrorPanelKeyboardInput,
                   width: 215,
                   value: config.keyboardMode,
                   items: [
                     DropdownMenuItem(
                       value: ScrcpyKeyboardMode.uhid,
                       child: Text(
-                        s.isEn
-                            ? 'UHID Physical (Recommended)'
-                            : 'UHID 实体键盘（推荐）',
+                        s.t.mirrorPanelUhidPhysicalRecommended,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -726,9 +714,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     DropdownMenuItem(
                       value: ScrcpyKeyboardMode.sdk,
                       child: Text(
-                        s.isEn
-                            ? 'SDK Inject (Compat)'
-                            : 'SDK 注入（兼容模式）',
+                        s.t.mirrorPanelSdkInjectCompat,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -736,9 +722,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                     DropdownMenuItem(
                       value: ScrcpyKeyboardMode.aoa,
                       child: Text(
-                        s.isEn
-                            ? 'AOA Hardware (USB)'
-                            : 'AOA 硬件键盘（仅 USB）',
+                        s.t.mirrorPanelAoaHardwareUsb,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -865,7 +849,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                 if (config.keyboardMode == ScrcpyKeyboardMode.sdk)
                   FilterChip(
                     label: Text(
-                      s.isEn ? 'Prefer Text Input' : '优先文本注入',
+                      s.t.mirrorPanelPreferTextInput,
                     ),
                     selected: config.preferText,
                     onSelected: (v) => _updateConfig(
@@ -874,13 +858,11 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   ),
                 if (config.keyboardMode != ScrcpyKeyboardMode.sdk) ...[
                   Tooltip(
-                    message: s.isEn
-                        ? 'Force Android to show the full on-screen virtual keyboard (preserving real keyboard height for adjustResize / imePadding layout testing) instead of collapsing to a floating Pinyin bar. Auto-restores phone setting on disconnect.'
-                        : '强制开启手机屏幕完整虚拟键盘（保留真实键盘高度，避免变成小条浮动拼音，方便测试 adjustResize / imePadding 布局变化）；退出投屏自动还原手机原设置。',
+                    message: s.t.mirrorPanelForceAndroidToShowThe,
                     child: FilterChip(
                       avatar: const Icon(Icons.keyboard_outlined, size: 15),
                       label: Text(
-                        s.isEn ? 'Force Soft Keyboard' : '强制保留手机虚拟键盘',
+                        s.t.mirrorPanelForceSoftKeyboard,
                       ),
                       selected: config.keepSoftKeyboard,
                       onSelected: _togglingSoftKeyboard
@@ -893,17 +875,15 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                   ),
                   if (widget.device.state.isReady)
                     Tooltip(
-                      message: s.isEn
-                          ? 'Open Android Physical Keyboard settings to configure phone IME for UHID typing (or press Alt+K in mirror window).'
-                          : '打开手机「实体键盘」设置，配置 UHID 实体键盘的中文/英文输入法（投屏窗口内按 Alt+K 也可直达）。',
+                      message: s.t.mirrorPanelOpenAndroidPhysicalKeyboardSettings,
                       child: ActionChip(
                         avatar: const Icon(Icons.keyboard_alt_outlined, size: 15),
                         label: Text(
-                          s.isEn ? 'Phone Keyboard Settings' : '手机实体键盘设置',
+                          s.t.mirrorPanelPhoneKeyboardSettings2,
                           style: const TextStyle(fontSize: 12),
                         ),
                         onPressed: () => _runQuickAction(
-                          s.isEn ? 'Phone Keyboard Settings' : '打开实体键盘设置',
+                          s.t.mirrorPanelPhoneKeyboardSettings,
                           () async {
                             await ref
                                 .read(deviceShortcutsServiceProvider)
@@ -911,9 +891,7 @@ class _MirrorConfigPanelState extends ConsumerState<MirrorConfigPanel> {
                                   widget.device.serial,
                                   'am start -a android.settings.HARD_KEYBOARD_SETTINGS',
                                 );
-                            return s.isEn
-                                ? 'Opened Physical Keyboard settings on ${widget.device.displayName}.'
-                                : '已在 ${widget.device.displayName} 打开「实体键盘」设置。';
+                            return s.t.mirrorPanelOpenedPhysicalKeyboardSettingsOn(widget.device.displayName);
                           },
                         ),
                       ),
@@ -1277,9 +1255,7 @@ class _QuickRemoteBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Tooltip(
-            message: s.isEn
-                ? 'Save the last ~30s rolling clip + synchronized logcat'
-                : '立即导出最近约 30s 的操作视频与同步 Logcat 日志',
+            message: s.t.mirrorPanelSaveTheLast30sRolling,
             child: FilledButton.tonalIcon(
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
@@ -1300,8 +1276,8 @@ class _QuickRemoteBar extends StatelessWidget {
                     ),
               label: Text(
                 isSaving
-                    ? (s.isEn ? 'Saving 30s...' : '导出近 30s...')
-                    : (s.isEn ? 'Save 30s (${secs}s)' : '保存近 30s (${secs}s)'),
+                    ? (s.t.mirrorPanelSaving30s)
+                    : (s.t.mirrorPanelSave30sS(secs)),
                 style: const TextStyle(fontSize: 12),
               ),
             ),
@@ -1311,9 +1287,7 @@ class _QuickRemoteBar extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-            tooltip: s.isEn
-                ? 'Stop 30s Time Machine rolling buffer'
-                : '关闭 30s 环形缓存录屏',
+            tooltip: s.t.mirrorPanelStop30sTimeMachineRolling,
             icon: const Icon(Icons.stop_circle_outlined, size: 16),
             onPressed: (isSaving || isStopping) ? null : onToggleRollingBuffer,
           ),
@@ -1322,9 +1296,7 @@ class _QuickRemoteBar extends StatelessWidget {
     }
 
     return Tooltip(
-      message: s.isEn
-          ? 'Keep a low-overhead 30s rolling video buffer so you can retroactively save sporadic bugs'
-          : '开启低开销 30s 环形缓存录屏（分段循环仅留近 30 秒），遇到偶现 Bug 一键回溯导出视频与日志',
+      message: s.t.mirrorPanelKeepALowOverhead30s,
       child: OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           visualDensity: VisualDensity.compact,
@@ -1333,7 +1305,7 @@ class _QuickRemoteBar extends StatelessWidget {
         onPressed: enabled ? onToggleRollingBuffer : null,
         icon: const Icon(Icons.replay_30_rounded, size: 16),
         label: Text(
-          s.isEn ? '30s Buffer' : '30s 回放缓存',
+          s.t.mirrorPanel30sBuffer,
           style: const TextStyle(fontSize: 12),
         ),
       ),
@@ -1470,6 +1442,7 @@ class _DiagnosisBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final diagnosis = record.diagnosis!;
     final colorScheme = Theme.of(context).colorScheme;
     final hasFix = diagnosis.quickFix != ScrcpyQuickFixAction.none;
@@ -1492,7 +1465,7 @@ class _DiagnosisBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  diagnosis.title,
+                  s.scrcpyDiagnosisTitle(diagnosis),
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: colorScheme.onErrorContainer,
@@ -1500,7 +1473,7 @@ class _DiagnosisBanner extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  diagnosis.suggestion,
+                  s.scrcpyDiagnosisSuggestion(diagnosis),
                   style: TextStyle(
                     fontSize: 12,
                     color: colorScheme.onErrorContainer,
@@ -1512,14 +1485,14 @@ class _DiagnosisBanner extends StatelessWidget {
           if (onViewLogs != null) ...[
             TextButton(
               onPressed: onViewLogs,
-              child: Text(AppStrings.of(context).viewLogsBtn),
+              child: Text(s.viewLogsBtn),
             ),
             const SizedBox(width: 4),
           ],
           if (hasFix)
             FilledButton.tonal(
               onPressed: onQuickFix,
-              child: Text(AppStrings.of(context).quickFixRetryBtn),
+              child: Text(s.quickFixRetryBtn),
             ),
           IconButton(
             tooltip: AppStrings.of(context).dismiss,

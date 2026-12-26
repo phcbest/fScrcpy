@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
+import '../../app/app_localizations.dart';
 import '../../app/providers.dart';
 import '../../core/adb/crash_time_machine_parser.dart';
 import '../../core/adb/models/adb_device.dart';
@@ -222,14 +223,7 @@ class CrashTimeMachineNotifier extends Notifier<CrashTimeMachineState> {
         const AppSettings();
   }
 
-  bool get _isEnglishUi {
-    final lang = _currentSettings.language;
-    return switch (lang) {
-      AppLanguage.en => true,
-      AppLanguage.zh => false,
-      AppLanguage.system => Platform.localeName.toLowerCase().startsWith('en'),
-    };
-  }
+  AppStrings get _strings => AppStrings.fromLanguage(_currentSettings.language);
 
   void _reconcileWatchers({
     required AppSettings settings,
@@ -679,10 +673,7 @@ class CrashTimeMachineNotifier extends Notifier<CrashTimeMachineState> {
   void _notifyMirrorOverlays(CrashTimeMachineRecord record) {
     final sessions = ref.read(mirrorSessionsProvider);
     final bridge = ref.read(mirrorOverlayBridgeProvider);
-    final isEn = _isEnglishUi;
-    final msg = isEn
-        ? 'Time Machine saved crash: ${record.packageName}'
-        : '时光机已保存崩溃现场: ${record.packageName}';
+    final msg = _strings.t.timeMachineToastSaved(record.packageName);
     for (final session in sessions.values) {
       if (session.deviceUid == record.deviceUid && session.isActive) {
         unawaited(

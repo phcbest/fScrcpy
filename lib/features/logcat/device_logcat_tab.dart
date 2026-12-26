@@ -664,8 +664,8 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
     final lineCount = '\n'.allMatches(text).length + 1;
     _showSnack(
       lineCount > 1
-          ? (s.isEn ? 'Copied $lineCount selected lines' : '已复制选中的 $lineCount 行日志')
-          : (s.isEn ? 'Selection copied' : '已复制选中内容'),
+          ? (s.t.logcatCopiedSelectedLines(lineCount))
+          : (s.t.logcatSelectionCopied),
     );
   }
 
@@ -712,7 +712,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
             children: [
               const Icon(Icons.content_copy_rounded, size: 16),
               const SizedBox(width: 8),
-              Text(s.isEn ? 'Copy selection (Ctrl+C)' : '复制选中内容 (Ctrl+C)'),
+              Text(s.t.logcatCopySelectionCtrlC),
             ],
           ),
         ),
@@ -724,7 +724,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
             children: [
               const Icon(Icons.notes_rounded, size: 16),
               const SizedBox(width: 8),
-              Text(s.isEn ? 'Copy full line' : '复制整行'),
+              Text(s.t.logcatCopyFullLine),
             ],
           ),
         ),
@@ -738,9 +738,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  s.isEn
-                      ? 'Filter by tag "${hitEntry.tag}"'
-                      : '按 Tag「${hitEntry.tag}」过滤',
+                  s.t.logcatFilterByTag(hitEntry.tag),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -756,7 +754,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
             children: [
               const Icon(Icons.open_in_full_rounded, size: 15),
               const SizedBox(width: 8),
-              Text(s.isEn ? 'Inspect context (±40 lines)' : '展开上下文（±40 行）'),
+              Text(s.t.logcatInspectContext40Lines),
             ],
           ),
         ),
@@ -778,7 +776,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
       case 'copy_line':
         if (hitEntry != null) {
           Clipboard.setData(ClipboardData(text: hitEntry.rawLine));
-          _showSnack(s.isEn ? 'Full log line copied' : '已复制整行日志');
+          _showSnack(s.t.logcatFullLogLineCopied);
         }
       case 'filter_tag':
         if (hitEntry != null) _filterByTag(hitEntry.tag);
@@ -900,9 +898,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            s.isEn
-                                ? 'Log Context (${slice.length} lines · Free Multi-Line Select)'
-                                : '日志上下文（共 ${slice.length} 行 · 支持自由跨行划选）',
+                            s.t.logcatLogContextLinesFreeMulti(slice.length),
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
@@ -918,20 +914,18 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                                 slice.map((e) => e.rawLine).join('\n');
                             Clipboard.setData(ClipboardData(text: raw));
                             _showSnack(
-                              s.isEn
-                                  ? 'Copied ${slice.length} lines'
-                                  : '已复制全部 ${slice.length} 行上下文',
+                              s.t.logcatCopiedLines(slice.length),
                             );
                           },
                           icon: const Icon(Icons.content_copy_rounded, size: 15),
                           label: Text(
-                            s.isEn ? 'Copy All' : '复制全部',
+                            s.t.logcatCopyAll,
                             style: const TextStyle(fontSize: 12),
                           ),
                         ),
                         const SizedBox(width: 4),
                         IconButton(
-                          tooltip: s.isEn ? 'Close' : '关闭',
+                          tooltip: s.t.coreClose,
                           onPressed: () => Navigator.of(ctx).pop(),
                           icon: const Icon(Icons.close_rounded, size: 19),
                         ),
@@ -1092,7 +1086,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
       final pkg = fg.packageName;
       if (pkg == null || pkg.isEmpty) {
         _showSnack(
-          s.isEn ? 'No foreground app detected' : '未检测到前台应用包名',
+          s.t.logcatNoForegroundAppDetected,
         );
         return;
       }
@@ -1125,10 +1119,8 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
       final shownName = _selectedApp?.displayName;
       _showSnack(
         shownName != null && shownName.isNotEmpty
-            ? (s.isEn
-                ? 'Tracking: $shownName ($pkg)'
-                : '已锁定跟踪：$shownName（$pkg）')
-            : (s.isEn ? 'Tracking package: $pkg' : '已锁定跟踪包名：$pkg'),
+            ? (s.t.logcatTracking(shownName, pkg))
+            : (s.t.logcatTrackingPackage(pkg)),
       );
 
       // Hydrate localized name & icon in background if not yet cached.
@@ -1188,15 +1180,13 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
     final pidSummary = pids == null
         ? ''
         : (pids.isEmpty
-            ? (s.isEn ? ' · offline' : ' · 未运行')
+            ? (s.t.logcatOffline)
             : ' · PID ${pids.join(",")}');
     final tooltipMsg = hasApp
         ? (hasLabel
             ? '${app.displayName} (${app.packageName})$pidSummary'
             : '${app.packageName}$pidSummary')
-        : (s.isEn
-            ? 'Click to select an app by name or package'
-            : '点击选择应用（支持按应用名或包名搜索）');
+        : (s.t.logcatClickToSelectAnApp);
 
     return Container(
       height: 40,
@@ -1282,9 +1272,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                                 ],
                               )
                             : Text(
-                                s.isEn
-                                    ? 'All apps (pick by name)...'
-                                    : '全部应用（点击按名称/包名筛选）...',
+                                s.t.logcatAllAppsPickByName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -1312,7 +1300,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                 minHeight: 28,
               ),
               padding: EdgeInsets.zero,
-              tooltip: s.isEn ? 'Clear app filter' : '清除应用过滤',
+              tooltip: s.t.logcatClearAppFilter,
               icon: const Icon(Icons.clear_rounded, size: 15),
               onPressed: _clearSelectedApp,
             ),
@@ -1323,7 +1311,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
               minHeight: 30,
             ),
             padding: EdgeInsets.zero,
-            tooltip: s.isEn ? 'Lock foreground app' : '一键锁定前台应用',
+            tooltip: s.t.logcatLockForegroundApp,
             icon: Icon(
               Icons.my_location_rounded,
               size: 16,
@@ -1350,7 +1338,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
       _pendingLines.clear();
       _maxVisibleLineChars = 120;
       setState(() => _unseenWhileScrolledUp = 0);
-      _showSnack(s.isEn ? 'Cleared device logcat buffer' : '已清空设备 Logcat 缓冲');
+      _showSnack(s.t.logcatClearedDeviceLogcatBuffer);
     } catch (e) {
       _showSnack(e.toString());
     }
@@ -1359,7 +1347,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
   Future<void> _exportVisibleLogs() async {
     final s = AppStrings.of(context);
     if (_visibleEntries.isEmpty) {
-      _showSnack(s.isEn ? 'No log entries to export' : '当前没有可导出的日志');
+      _showSnack(s.t.logcatNoLogEntriesToExport);
       return;
     }
     final ts = DateTime.now()
@@ -1380,11 +1368,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
       buf.writeln(_visibleEntries[i].rawLine);
     }
     await File(loc.path).writeAsString(buf.toString(), flush: true);
-    _showSnack(
-      s.isEn
-          ? 'Exported ${_formatInt(count)} lines to ${loc.path}'
-          : '已导出 ${_formatInt(count)} 条日志',
-    );
+    _showSnack(s.t.logcatExportedLines(_formatInt(count)));
   }
 
   void _showSnack(String msg) {
@@ -1445,9 +1429,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
     if (!widget.device.state.isReady) {
       return Center(
         child: Text(
-          s.isEn
-              ? 'Device is not ready (${widget.device.state.label}).'
-              : '设备当前未就绪（${widget.device.state.label}），连接恢复后可查看 Logcat。',
+          s.t.logcatDeviceIsNotReady(widget.device.state.label),
           style: TextStyle(color: colorScheme.onSurfaceVariant),
         ),
       );
@@ -1470,10 +1452,8 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search_rounded, size: 17),
                         hintText: _useRegex
-                            ? (s.isEn ? 'Regex filter...' : '正则表达式过滤...')
-                            : (s.isEn
-                                ? 'Filter by tag or message...'
-                                : '按 Tag 或日志内容搜索...'),
+                            ? (s.t.logcatRegexFilter)
+                            : (s.t.logcatFilterByTagOrMessage),
                         border: const OutlineInputBorder(),
                         isDense: true,
                         suffixIcon: Row(
@@ -1481,10 +1461,8 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                           children: [
                             Tooltip(
                               message: invalidRegex
-                                  ? (s.isEn
-                                      ? 'Invalid regular expression'
-                                      : '正则表达式语法无效')
-                                  : (s.isEn ? 'Use Regex' : '启用正则表达式'),
+                                  ? (s.t.logcatInvalidRegularExpression2)
+                                  : (s.t.logcatUseRegex),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(4),
                                 onTap: () {
@@ -1595,9 +1573,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                   ),
                   const SizedBox(width: 8),
                   PopupMenuButton<int>(
-                    tooltip: s.isEn
-                        ? 'Adjust Logcat buffer line limit'
-                        : '调整 Logcat 缓存行上限',
+                    tooltip: s.t.logcatAdjustLogcatBufferLineLimit,
                     initialValue: _ringBuffer.maxCapacity,
                     onSelected: (cap) => _applyCapacity(cap),
                     itemBuilder: (context) => [
@@ -1619,9 +1595,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                s.isEn
-                                    ? '${_formatInt(cap)} lines (${_formatCapacityLabel(cap)})'
-                                    : '${_formatInt(cap)} 行（${_formatCapacityLabel(cap)}）',
+                                s.t.logcatLines(_formatInt(cap), _formatCapacityLabel(cap)),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: cap == _ringBuffer.maxCapacity
@@ -1656,9 +1630,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            s.isEn
-                                ? 'Limit ${_formatCapacityLabel(_ringBuffer.maxCapacity)}'
-                                : '上限 ${_formatCapacityLabel(_ringBuffer.maxCapacity)}',
+                            s.t.logcatLimit(_formatCapacityLabel(_ringBuffer.maxCapacity)),
                             style: AppTypography.mono(
                               context,
                               fontSize: 11,
@@ -1697,7 +1669,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                       ),
                       onPressed: _startStream,
                       icon: const Icon(Icons.refresh_rounded, size: 15),
-                      label: Text(s.isEn ? 'Reconnect' : '重连流'),
+                      label: Text(s.t.logcatReconnect),
                     ),
                   TextButton.icon(
                     style: TextButton.styleFrom(
@@ -1710,14 +1682,14 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                     ),
                     label: Text(
                       _paused
-                          ? (s.isEn ? 'Resume' : '继续')
-                          : (s.isEn ? 'Pause' : '暂停'),
+                          ? (s.t.logcatResume)
+                          : (s.t.logcatPause),
                     ),
                   ),
                   FilterChip(
                     visualDensity: VisualDensity.compact,
                     label: Text(
-                      s.isEn ? 'Wrap' : '自动换行',
+                      s.t.logcatWrap,
                       style: const TextStyle(fontSize: 11.5),
                     ),
                     selected: _softWrap,
@@ -1737,7 +1709,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                   FilterChip(
                     visualDensity: VisualDensity.compact,
                     label: Text(
-                      s.isEn ? 'Auto-scroll' : '自动滚底',
+                      s.t.logcatAutoScroll,
                       style: const TextStyle(fontSize: 11.5),
                     ),
                     selected: _autoScroll,
@@ -1752,7 +1724,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                   const SizedBox(width: 4),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: s.isEn ? 'Clear view' : '清空面板',
+                    tooltip: s.t.logcatClearView,
                     icon: const Icon(Icons.clear_all_rounded, size: 18),
                     onPressed: () {
                       _clearSelection();
@@ -1766,15 +1738,13 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: s.isEn
-                        ? 'Clear device logcat (logcat -c)'
-                        : '清空设备缓存 (logcat -c)',
+                    tooltip: s.t.logcatClearDeviceLogcatLogcatC,
                     icon: const Icon(Icons.delete_sweep_outlined, size: 18),
                     onPressed: _clearDeviceLogcat,
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: s.isEn ? 'Export .log' : '导出日志',
+                    tooltip: s.t.logcatExportLog,
                     icon: const Icon(Icons.save_alt_rounded, size: 18),
                     onPressed: _exportVisibleLogs,
                   ),
@@ -1792,12 +1762,8 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                 ? Center(
                     child: Text(
                       invalidRegex
-                          ? (s.isEn
-                              ? 'Invalid regular expression'
-                              : '正则表达式语法有误，请修正后查看')
-                          : (s.isEn
-                              ? 'Waiting for Logcat output...'
-                              : '等待 Logcat 日志流...'),
+                          ? (s.t.logcatInvalidRegularExpression)
+                          : (s.t.logcatWaitingForLogcatOutput),
                       style: TextStyle(
                         color: invalidRegex
                             ? colorScheme.error
@@ -1843,7 +1809,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                                       levelColor: color,
                                       colorScheme: colorScheme,
                                       isDark: isDark,
-                                      isEn: s.isEn,
+                                      strings: s,
                                       softWrap: _softWrap,
                                       viewportWidth: viewportW,
                                       horizontalScrollCtrl: _hScrollCtrl,
@@ -1864,9 +1830,7 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                                           ClipboardData(text: entry.rawLine),
                                         );
                                         _showSnack(
-                                          s.isEn
-                                              ? 'Full log line copied'
-                                              : '已复制整行日志',
+                                          s.t.logcatFullLogLineCopied,
                                         );
                                       },
                                       onFilterByTag: entry.tag.isEmpty
@@ -1947,10 +1911,8 @@ class _DeviceLogcatTabState extends ConsumerState<DeviceLogcatTab>
                             ),
                             label: Text(
                               _unseenWhileScrolledUp > 0
-                                  ? (s.isEn
-                                      ? 'Latest (+${_formatInt(_unseenWhileScrolledUp)})'
-                                      : '回到底部 (+${_formatInt(_unseenWhileScrolledUp)})')
-                                  : (s.isEn ? 'Jump to bottom' : '回到底部'),
+                                  ? (s.t.logcatLatest(_formatInt(_unseenWhileScrolledUp)))
+                                  : (s.t.logcatJumpToBottom),
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),
@@ -1991,7 +1953,7 @@ class _LogcatLogRow extends StatefulWidget {
     required this.levelColor,
     required this.colorScheme,
     required this.isDark,
-    required this.isEn,
+    required this.strings,
     required this.softWrap,
     required this.viewportWidth,
     required this.horizontalScrollCtrl,
@@ -2008,7 +1970,7 @@ class _LogcatLogRow extends StatefulWidget {
   final Color levelColor;
   final ColorScheme colorScheme;
   final bool isDark;
-  final bool isEn;
+  final AppStrings strings;
   final bool softWrap;
   final double viewportWidth;
   final ScrollController horizontalScrollCtrl;
@@ -2213,9 +2175,7 @@ class _LogcatLogRowState extends State<_LogcatLogRow> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Tooltip(
-                    message: widget.isEn
-                        ? 'Open context (±40 lines)'
-                        : '展开上下文（±40 行）',
+                    message: widget.strings.t.logcatOpenContextTooltip,
                     waitDuration: const Duration(milliseconds: 400),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(4),
@@ -2232,9 +2192,8 @@ class _LogcatLogRowState extends State<_LogcatLogRow> {
                   ),
                   if (widget.onFilterByTag != null)
                     Tooltip(
-                      message: widget.isEn
-                          ? 'Filter by tag "${entry.tag}"'
-                          : '按 Tag「${entry.tag}」过滤',
+                      message:
+                          widget.strings.t.logcatFilterByTagTooltip(entry.tag),
                       waitDuration: const Duration(milliseconds: 400),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(4),
@@ -2250,7 +2209,7 @@ class _LogcatLogRowState extends State<_LogcatLogRow> {
                       ),
                     ),
                   Tooltip(
-                    message: widget.isEn ? 'Copy full line' : '复制整行',
+                    message: widget.strings.t.logcatCopyFullLineTooltip,
                     waitDuration: const Duration(milliseconds: 400),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(4),

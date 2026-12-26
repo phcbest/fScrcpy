@@ -278,7 +278,7 @@ class _MirrorConsolePanelState extends ConsumerState<MirrorConsolePanel> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        '${selected.diagnosis!.title} — ${selected.diagnosis!.suggestion}',
+                        '${s.scrcpyDiagnosisTitle(selected.diagnosis!)} — ${s.scrcpyDiagnosisSuggestion(selected.diagnosis!)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

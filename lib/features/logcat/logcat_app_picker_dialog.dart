@@ -436,16 +436,14 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          s.isEn ? 'Filter Logcat by App' : '选择要过滤的应用',
+                          s.t.logcatPickerFilterLogcatByApp,
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         Text(
-                          s.isEn
-                              ? 'Search by app display name or package name · running apps pinned first'
-                              : '支持按应用名称或包名检索 · 正在运行的应用置顶显示',
+                          s.t.logcatPickerSearchByAppDisplayName,
                           style: TextStyle(
                             fontSize: 11.5,
                             color: cs.onSurfaceVariant,
@@ -455,14 +453,14 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                     ),
                   ),
                   IconButton(
-                    tooltip: s.isEn ? 'Refresh app list' : '刷新应用与运行状态',
+                    tooltip: s.t.logcatPickerRefreshAppList,
                     onPressed: _loading
                         ? null
                         : () => unawaited(_loadData(forceRefreshPackages: true)),
                     icon: const Icon(Icons.refresh_rounded, size: 19),
                   ),
                   IconButton(
-                    tooltip: s.isEn ? 'Close' : '关闭',
+                    tooltip: s.t.coreClose,
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded, size: 19),
                   ),
@@ -477,9 +475,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                 autofocus: true,
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  hintText: s.isEn
-                      ? 'Search app name or package (Enter to pick)...'
-                      : '输入应用名或包名搜索（回车选中首项）...',
+                  hintText: s.t.logcatPickerSearchAppNameOrPackage,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -513,9 +509,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                   ChoiceChip(
                     visualDensity: VisualDensity.compact,
                     label: Text(
-                      s.isEn
-                          ? 'User ($userCount)'
-                          : '用户应用 ($userCount)',
+                      s.t.logcatPickerUser(userCount),
                       style: const TextStyle(fontSize: 11.5),
                     ),
                     selected: _scope == _PickerScope.thirdParty,
@@ -526,9 +520,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                   ChoiceChip(
                     visualDensity: VisualDensity.compact,
                     label: Text(
-                      s.isEn
-                          ? 'Running ($runningCount)'
-                          : '运行中 ($runningCount)',
+                      s.t.logcatPickerRunning(runningCount),
                       style: const TextStyle(fontSize: 11.5),
                     ),
                     selected: _scope == _PickerScope.running,
@@ -539,7 +531,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                   ChoiceChip(
                     visualDensity: VisualDensity.compact,
                     label: Text(
-                      s.isEn ? 'All ($allCount)' : '全部 ($allCount)',
+                      s.t.logcatPickerAll(allCount),
                       style: const TextStyle(fontSize: 11.5),
                     ),
                     selected: _scope == _PickerScope.all,
@@ -558,7 +550,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                       ),
                       icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
                       label: Text(
-                        s.isEn ? 'All apps' : '不过滤',
+                        s.t.logcatPickerAllApps,
                         style: const TextStyle(fontSize: 11.5),
                       ),
                     ),
@@ -595,7 +587,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                           ),
                           const SizedBox(width: 7),
                           Text(
-                            s.isEn ? 'Foreground:' : '当前前台：',
+                            s.t.logcatPickerForeground,
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
@@ -640,9 +632,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                           const CircularProgressIndicator(strokeWidth: 2.4),
                           const SizedBox(height: 10),
                           Text(
-                            s.isEn
-                                ? 'Loading installed apps...'
-                                : '正在读取设备应用列表...',
+                            s.t.logcatPickerLoadingInstalledApps,
                             style: TextStyle(
                               fontSize: 12,
                               color: cs.onSurfaceVariant,
@@ -678,12 +668,8 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                                     Text(
                                       query.isNotEmpty &&
                                               _scope != _PickerScope.all
-                                          ? (s.isEn
-                                              ? 'No match in current tab. Try "All ($allCount)"?'
-                                              : '当前分类无匹配，可切换到「全部 ($allCount)」查看')
-                                          : (s.isEn
-                                              ? 'No matching apps'
-                                              : '未找到匹配的应用'),
+                                          ? (s.t.logcatPickerNoMatchInCurrentTab(allCount))
+                                          : (s.t.logcatPickerNoMatchingApps),
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         color: cs.onSurfaceVariant,
@@ -700,9 +686,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                                                 () => _scope = _PickerScope.all,
                                               ),
                                               child: Text(
-                                                s.isEn
-                                                    ? 'Search All Apps'
-                                                    : '在全部应用中查找',
+                                                s.t.logcatPickerSearchAllApps,
                                               ),
                                             ),
                                           FilledButton.tonalIcon(
@@ -713,9 +697,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                                               size: 15,
                                             ),
                                             label: Text(
-                                              s.isEn
-                                                  ? 'Track "$query" directly'
-                                                  : '直接追踪进程「$query」',
+                                              s.t.logcatPickerTrackDirectly(query),
                                             ),
                                           ),
                                         ],
@@ -750,9 +732,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                                       color: cs.primary,
                                     ),
                                     title: Text(
-                                      s.isEn
-                                          ? 'Track custom package/process: "$query"'
-                                          : '直接按自定义包名/进程追踪：「$query」',
+                                      s.t.logcatPickerTrackCustomPackageProcess(query),
                                       style: const TextStyle(fontSize: 12.5),
                                     ),
                                     onTap: () => _selectRawPackage(query),
@@ -808,9 +788,7 @@ class _LogcatAppPickerDialogState extends ConsumerState<LogcatAppPickerDialog> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      s.isEn
-                          ? 'Indexing app names ($_hydrateDone/$_hydrateTotal)...'
-                          : '正在缓存应用名称以支持中文/名称搜索（$_hydrateDone/$_hydrateTotal）...',
+                      s.t.logcatPickerIndexingAppNames(_hydrateDone, _hydrateTotal),
                       style: TextStyle(
                         fontSize: 11,
                         color: cs.onSurfaceVariant,
@@ -977,7 +955,7 @@ class _AppPickerTileState extends ConsumerState<_AppPickerTile> {
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
-                            s.isEn ? 'FG' : '前台',
+                            s.t.logcatPickerFg,
                             style: TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w700,
@@ -998,7 +976,7 @@ class _AppPickerTileState extends ConsumerState<_AppPickerTile> {
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
-                            s.isEn ? 'SYS' : '系统',
+                            s.t.logcatPickerSys,
                             style: TextStyle(
                               fontSize: 9.5,
                               color: cs.onSurfaceVariant,

@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
+import '../../app/app_localizations.dart';
 import '../../app/providers.dart';
 import '../../core/adb/adb_sync_client.dart';
 import '../../core/adb/apk_drop_resolver.dart';
@@ -187,14 +187,10 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     return const <String, MirrorSessionRecord>{};
   }
 
-  bool get _isEnglishUi {
+  AppStrings get _strings {
     final lang =
         ref.read(appSettingsProvider).value?.language ?? AppLanguage.system;
-    return switch (lang) {
-      AppLanguage.en => true,
-      AppLanguage.zh => false,
-      AppLanguage.system => Platform.localeName.toLowerCase().startsWith('en'),
-    };
+    return AppStrings.fromLanguage(lang);
   }
 
   bool _resolveCurrentIsDark() {
@@ -225,14 +221,12 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     if (session == null || !session.isActive) return;
 
     final bridge = ref.read(mirrorOverlayBridgeProvider);
-    final isEn = _isEnglishUi;
+    final s = _strings;
     if (!_busyDropSessions.add(event.sessionId)) {
       unawaited(
         bridge.showSessionToast(
           sessionId: event.sessionId,
-          message: isEn
-              ? 'Transfer or APK install already running...'
-              : '正在处理上一组拖入文件，请稍候...',
+          message: s.t.mirrorToastDropBusy,
         ),
       );
       return;
@@ -245,9 +239,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
         unawaited(
           bridge.showSessionToast(
             sessionId: event.sessionId,
-            message: isEn
-                ? 'No installable APK or uploadable file found'
-                : '未检测到可安装的 APK 或可传输的文件',
+            message: s.t.mirrorToastDropEmpty,
             isError: true,
           ),
         );
@@ -274,14 +266,13 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
           final idxPrefix = plan.regularFilePaths.length > 1
               ? '(${i + 1}/${plan.regularFilePaths.length}) '
               : '';
+          final itemLabel = '$idxPrefix$name';
           final sw = Stopwatch()..start();
           var lastEmitMs = 0;
           unawaited(
             bridge.showSessionToast(
               sessionId: event.sessionId,
-              message: isEn
-                  ? 'Sending $idxPrefix$name (0%)...'
-                  : '正在传输 $idxPrefix$name (0%)...',
+              message: s.t.mirrorToastSendingInit(itemLabel),
               persistent: true,
               progress: 0.0,
             ),
@@ -303,14 +294,16 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
                   sentBytes: sent,
                   totalBytes: total,
                   bytesPerSec: speed,
-                  isEn: isEn,
+                  s: s,
                 );
                 unawaited(
                   bridge.showSessionToast(
                     sessionId: event.sessionId,
-                    message: isEn
-                        ? 'Sending $idxPrefix$name · $pct%$speedEta'
-                        : '正在传输 $idxPrefix$name · $pct%$speedEta',
+                    message: s.t.mirrorToastSendingProgress(
+                      itemLabel,
+                      pct,
+                      speedEta,
+                    ),
                     persistent: true,
                     progress: frac,
                   ),
@@ -352,9 +345,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
             unawaited(
               bridge.showSessionToast(
                 sessionId: event.sessionId,
-                message: isEn
-                    ? 'Verifying & installing $label (confirm on phone if prompted)...'
-                    : '正在校验并安装 $label（如手机弹窗请点击允许）...',
+                message: s.t.mirrorToastVerifyingInstall(label),
                 persistent: true,
               ),
             );
@@ -370,14 +361,12 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
             sentBytes: prog.sentBytes,
             totalBytes: prog.totalBytes,
             bytesPerSec: prog.bytesPerSecond,
-            isEn: isEn,
+            s: s,
           );
           unawaited(
             bridge.showSessionToast(
               sessionId: event.sessionId,
-              message: isEn
-                  ? 'Streaming $label · $pct%$speedEta'
-                  : '正在推送 $label · $pct%$speedEta',
+              message: s.t.mirrorToastStreamingProgress(label, pct, speedEta),
               persistent: true,
               progress: prog.fraction,
             ),
@@ -388,14 +377,12 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
             plan.recommendedApkMode == ApkInstallMode.splitMultiple) {
           final label = plan.apkPaths.length == 1
               ? firstApk
-              : (isEn
-                  ? '${plan.apkPaths.length} Split APKs'
-                  : '${plan.apkPaths.length} 个 Split APKs');
+              : s.t.mirrorToastSplitApks(plan.apkPaths.length);
           var lastEmitMs = 0;
           unawaited(
             bridge.showSessionToast(
               sessionId: event.sessionId,
-              message: isEn ? 'Streaming $label (0%)...' : '正在推送 $label (0%)...',
+              message: s.t.mirrorToastStreamingInit(label),
               persistent: true,
               progress: 0.0,
             ),
@@ -432,9 +419,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
             unawaited(
               bridge.showSessionToast(
                 sessionId: event.sessionId,
-                message: isEn
-                    ? 'Streaming $label (0%)...'
-                    : '正在推送 $label (0%)...',
+                message: s.t.mirrorToastStreamingInit(label),
                 persistent: true,
                 progress: 0.0,
               ),
@@ -465,25 +450,13 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
 
       final summary = <String>[];
       if (installedApks > 0) {
-        summary.add(
-          isEn
-              ? 'Installed $installedApks APK(s)'
-              : '已安装 $installedApks 个 APK',
-        );
+        summary.add(s.t.mirrorToastInstalledApks(installedApks));
       }
       if (pushedFiles > 0) {
-        summary.add(
-          isEn
-              ? 'Sent $pushedFiles file(s) -> /sdcard/Download'
-              : '已传输 $pushedFiles 个文件到 /sdcard/Download',
-        );
+        summary.add(s.t.mirrorToastSentFiles(pushedFiles));
       }
       if (errors.isNotEmpty) {
-        summary.add(
-          isEn
-              ? '${errors.length} failed (${errors.first})'
-              : '${errors.length} 项失败（${errors.first}）',
-        );
+        summary.add(s.t.mirrorToastFailedItems(errors.length, errors.first));
       }
 
       final hasAnySuccess = installedApks > 0 || pushedFiles > 0;
@@ -492,7 +465,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
         bridge.showSessionToast(
           sessionId: event.sessionId,
           message: summary.isEmpty
-              ? (isEn ? '✓ Done' : '✓ 完成')
+              ? s.t.mirrorToastDone
               : '$prefix${summary.join(' · ')}',
           isError: errors.isNotEmpty && !hasAnySuccess,
         ),
@@ -519,7 +492,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     required int sentBytes,
     required int totalBytes,
     required double bytesPerSec,
-    required bool isEn,
+    required AppStrings s,
   }) {
     if (totalBytes <= 0) return '';
     final parts = <String>[
@@ -534,7 +507,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
           final etaStr = etaSec >= 60
               ? '${etaSec ~/ 60}m${etaSec % 60}s'
               : '${etaSec}s';
-          parts.add(isEn ? 'ETA $etaStr' : '剩余 $etaStr');
+          parts.add(s.t.mirrorToastEta(etaStr));
         }
       }
     }
@@ -555,7 +528,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
     final line = rawLine.trim();
     if (line.isEmpty) return;
     final bridge = ref.read(mirrorOverlayBridgeProvider);
-    final isEn = _isEnglishUi;
+    final s = _strings;
 
     final installStart = RegExp(r'INFO:\s*Installing\s+(.+?)\.\.\.$')
         .firstMatch(line);
@@ -564,7 +537,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       unawaited(
         bridge.showSessionToast(
           sessionId: sessionId,
-          message: isEn ? 'Installing $name...' : '正在安装 $name...',
+          message: s.t.mirrorToastInstallingApk(name),
           persistent: true,
         ),
       );
@@ -575,7 +548,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       unawaited(
         bridge.showSessionToast(
           sessionId: sessionId,
-          message: isEn ? '✓ APK installed successfully' : '✓ APK 安装成功',
+          message: s.t.mirrorToastApkInstalled,
         ),
       );
       return;
@@ -588,7 +561,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       unawaited(
         bridge.showSessionToast(
           sessionId: sessionId,
-          message: isEn ? 'Sending $name...' : '正在传输 $name...',
+          message: s.t.mirrorToastSendingFile(name),
           persistent: true,
         ),
       );
@@ -599,9 +572,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       unawaited(
         bridge.showSessionToast(
           sessionId: sessionId,
-          message: isEn
-              ? '✓ File pushed to device'
-              : '✓ 文件已传输到手机',
+          message: s.t.mirrorToastFilePushed,
         ),
       );
       return;
@@ -611,7 +582,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       unawaited(
         bridge.showSessionToast(
           sessionId: sessionId,
-          message: isEn ? '✕ $line' : '✕ 传输/安装失败：$line',
+          message: s.t.mirrorToastTransferFailed(line),
           isError: true,
         ),
       );
@@ -661,15 +632,13 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
             session.sessionId,
             '[toolbar] 截图已保存$clipNote: ${result.filePath}',
           );
-          final isEn = _isEnglishUi;
+          final s = _strings;
           unawaited(
             ref.read(mirrorOverlayBridgeProvider).showSessionToast(
                   sessionId: session.sessionId,
                   message: result.copiedToClipboard
-                      ? (isEn
-                          ? 'Screenshot saved & copied'
-                          : '截图已保存并复制到剪贴板')
-                      : (isEn ? 'Screenshot saved' : '截图已保存'),
+                      ? s.t.mirrorToastScreenshotSavedCopied
+                      : s.t.mirrorToastScreenshotSaved,
                 ),
           );
         case 'record':
@@ -689,8 +658,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
               unawaited(
                 ref.read(mirrorOverlayBridgeProvider).showSessionToast(
                       sessionId: session.sessionId,
-                      message:
-                          _isEnglishUi ? 'Recording started...' : '开始录屏...',
+                      message: _strings.t.mirrorToastRecordingStarted,
                     ),
               );
             } else if (rec.status == ScreenRecordingStatus.saved) {
@@ -721,15 +689,13 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
             session.sessionId,
             nextOff ? '[toolbar] 已切换为熄屏投屏（关闭手机屏幕）' : '[toolbar] 已点亮手机物理屏幕',
           );
-          final isEn = _isEnglishUi;
+          final s = _strings;
           unawaited(
             ref.read(mirrorOverlayBridgeProvider).showSessionToast(
                   sessionId: session.sessionId,
                   message: nextOff
-                      ? (isEn
-                          ? 'Screen off (Alt+Shift+O to wake)'
-                          : '已熄屏投屏（Alt+Shift+O 亮屏）')
-                      : (isEn ? 'Phone screen turned on' : '已点亮手机屏幕'),
+                      ? s.t.mirrorToastScreenOff
+                      : s.t.mirrorToastScreenOn,
                 ),
           );
       }
@@ -741,9 +707,7 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       unawaited(
         ref.read(mirrorOverlayBridgeProvider).showSessionToast(
               sessionId: session.sessionId,
-              message: _isEnglishUi
-                  ? 'Action failed: $e'
-                  : '操作失败: $e',
+              message: _strings.t.mirrorToastActionFailed('$e'),
               isError: true,
             ),
       );
@@ -913,15 +877,13 @@ class MirrorSessionNotifier extends Notifier<Map<String, MirrorSessionRecord>> {
       sessionId,
       nextOff ? '[remote] 已切换为熄屏投屏（关闭手机屏幕）' : '[remote] 已点亮手机物理屏幕',
     );
-    final isEn = _isEnglishUi;
+    final s = _strings;
     unawaited(
       ref.read(mirrorOverlayBridgeProvider).showSessionToast(
             sessionId: sessionId,
             message: nextOff
-                ? (isEn
-                    ? 'Screen off (Alt+Shift+O to wake)'
-                    : '已熄屏投屏（Alt+Shift+O 亮屏）')
-                : (isEn ? 'Phone screen turned on' : '已点亮手机屏幕'),
+                ? s.t.mirrorToastScreenOff
+                : s.t.mirrorToastScreenOn,
           ),
     );
   }
