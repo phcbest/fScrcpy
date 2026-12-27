@@ -160,9 +160,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            s.isEn
-                ? 'Aligned with Android Studio ADB: $studioAdbPath'
-                : '已一键对齐 Android Studio ADB：$studioAdbPath',
+            s.t.settingsAlignedWithAndroidStudioAdb(studioAdbPath),
           ),
           duration: const Duration(seconds: 3),
         ),
@@ -187,9 +185,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            s.isEn
-                ? 'Restored automatic ADB resolution.'
-                : '已恢复 ADB 自动解析（内置 / 应用数据目录 / PATH）。',
+            s.t.settingsRestoredAutomaticAdbResolution,
           ),
           duration: const Duration(seconds: 2),
         ),
@@ -209,9 +205,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              s.isEn
-                  ? 'Invalid port number. Please enter an integer between 1 and 65535.'
-                  : '端口号无效，请输入 1 ~ 65535 之间的整数。',
+              s.t.settingsInvalidPortNumberPleaseEnter,
             ),
             duration: const Duration(seconds: 3),
           ),
@@ -233,9 +227,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            s.isEn
-                ? 'ADB Server endpoint saved (${endpoint.address}), reconnecting...'
-                : 'ADB Server 端口配置已保存（${endpoint.address}），正在重新连接...',
+            s.t.settingsAdbServerEndpointSavedReconnecting(endpoint.address),
           ),
           duration: const Duration(seconds: 2),
         ),
@@ -262,9 +254,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              s.isEn
-                  ? 'Invalid port number (1-65535).'
-                  : '端口号无效（请输入 1 ~ 65535）。',
+              s.t.settingsInvalidPortNumber165535,
             ),
           ),
         );
@@ -285,9 +275,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            s.isEn
-                ? 'Connected to ADB Server at ${probeTarget.address} (protocol v$version)'
-                : '连接成功：${probeTarget.address}（ADB 协议版本 v$version）',
+            s.t.settingsConnectedToAdbServerAt(probeTarget.address, version),
           ),
           duration: const Duration(seconds: 3),
         ),
@@ -297,9 +285,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            s.isEn
-                ? 'Cannot reach ADB Server at ${probeTarget.address}: $e'
-                : '无法连接 ${probeTarget.address}：$e',
+            s.t.settingsCannotReachAdbServerAt(probeTarget.address, e),
           ),
           duration: const Duration(seconds: 4),
         ),
@@ -538,26 +524,22 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
         _SettingsGroupCard(
           title: s.languageSectionTitle,
           description: s.languageSectionDesc,
-          child: SegmentedButton<AppLanguage>(
-            segments: [
-              ButtonSegment(
-                value: AppLanguage.system,
-                label: Text(s.langSystem),
-                icon: const Icon(Icons.translate_rounded, size: 16),
-              ),
-              ButtonSegment(
-                value: AppLanguage.zh,
-                label: Text(s.langZh),
-              ),
-              ButtonSegment(
-                value: AppLanguage.en,
-                label: Text(s.langEn),
-              ),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final lang in AppLanguage.values)
+                ChoiceChip(
+                  avatar: lang == AppLanguage.system
+                      ? const Icon(Icons.translate_rounded, size: 16)
+                      : null,
+                  label: Text(
+                    lang == AppLanguage.system ? s.langSystem : lang.nativeLabel,
+                  ),
+                  selected: settings.language == lang,
+                  onSelected: (_) => notifier.setLanguage(lang),
+                ),
             ],
-            selected: <AppLanguage>{settings.language},
-            onSelectionChanged: (sel) {
-              if (sel.isNotEmpty) notifier.setLanguage(sel.first);
-            },
           ),
         ),
         const SizedBox(height: 16),
@@ -625,14 +607,12 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
 
     final inPlaceSupported = updateState.canApplyInPlace ?? true;
     final modeBadge = inPlaceSupported
-        ? (s.isEn ? 'Install-Free In-Place Swap' : '免安装原地热替换')
-        : (s.isEn ? 'Read-Only Dir Fallback' : '只读目录降级模式');
+        ? (s.t.settingsInstallFreeInPlaceSwap)
+        : (s.t.settingsReadOnlyDirFallback);
 
     return _SettingsGroupCard(
-      title: s.isEn ? 'App Auto-Update (Install-Free)' : '应用免安装自动更新',
-      description: s.isEn
-          ? 'Downloads the verified portable release archive with SHA-256 check, swaps files in-place on restart (preserving portable.flag & portable_data/), and rolls back automatically on error.'
-          : '自动下载对应架构免安装包并强校验 SHA-256，重启时自动备份旧版并原地热替换（完整保留 portable.flag 与 portable_data/），异常自动回滚；复用运行时设置中的 GitHub 镜像前缀。',
+      title: s.t.settingsAppAutoUpdateInstallFree,
+      description: s.t.settingsDownloadsTheVerifiedPortableRelease,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -649,9 +629,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  s.isEn
-                      ? 'Current: ${AppVersion.display} · $modeBadge'
-                      : '当前版本：${AppVersion.display} · $modeBadge',
+                  s.t.settingsCurrent(AppVersion.display, modeBadge),
                   style: AppTypography.mono(
                     context,
                     fontSize: 12,
@@ -670,7 +648,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      s.isEn ? 'Already up to date' : '已是最新版本',
+                      s.t.settingsAlreadyUpToDate,
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.green,
@@ -686,9 +664,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
             contentPadding: EdgeInsets.zero,
             value: settings.autoCheckAppUpdates,
             title: Text(
-              s.isEn
-                  ? 'Check for updates automatically on startup'
-                  : '启动时在后台静默检查更新',
+              s.t.settingsCheckForUpdatesAutomaticallyOn,
               style: const TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w500,
@@ -702,18 +678,14 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
             contentPadding: EdgeInsets.zero,
             value: settings.includePrereleaseUpdates,
             title: Text(
-              s.isEn
-                  ? 'Include Beta / Pre-release builds'
-                  : '接收 Beta / 预览版更新推送',
+              s.t.settingsIncludeBetaPreReleaseBuilds,
               style: const TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w500,
               ),
             ),
             subtitle: Text(
-              s.isEn
-                  ? 'Receive early access to -beta and -rc tags published on GitHub Releases.'
-                  : '开启后可自动检测 GitHub Releases 中的 -beta / -rc 预发布测试版。',
+              s.t.settingsReceiveEarlyAccessToBeta,
               style: Theme.of(context).textTheme.bodySmall,
             ),
             onChanged: (v) => notifier.setAppUpdatePreferences(
@@ -736,7 +708,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(s.isEn ? 'Check for Updates' : '检查更新'),
+                label: Text(s.t.settingsCheckForUpdates),
               ),
               if (progress.stage == AppUpdateStage.downloading)
                 TextButton.icon(
@@ -785,9 +757,11 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              s.isEn
-                                  ? 'New version available: v${release.version}${release.isPrerelease ? " (Pre-release)" : ""}'
-                                  : '发现新版本：v${release.version}${release.isPrerelease ? "（预览版）" : ""}',
+                              release.isPrerelease
+                                  ? s.t.settingsNewVersionPrerelease(
+                                      release.version)
+                                  : s.t.settingsNewVersionAvailable(
+                                      release.version),
                               style:
                                   const TextStyle(fontWeight: FontWeight.w700),
                             ),
@@ -812,10 +786,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                           ),
                           label: Text(
                             staged.applyMode == AppUpdateApplyMode.manualPackage
-                                ? (s.isEn ? 'Open Package' : '打开安装包')
-                                : (s.isEn
-                                    ? 'Restart & Update'
-                                    : '立即重启并更新'),
+                                ? (s.t.shellOpenPackage)
+                                : (s.t.settingsRestartUpdate),
                           ),
                         )
                       else
@@ -825,7 +797,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                               : updateNotifier.downloadAndStageUpdate,
                           icon: const Icon(Icons.download_rounded, size: 18),
                           label: Text(
-                            s.isEn ? 'Download Update' : '下载免安装包',
+                            s.t.settingsDownloadUpdate,
                           ),
                         ),
                     ],
@@ -842,7 +814,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                           updateNotifier.openReleaseUrl(release.htmlUrl),
                       icon: const Icon(Icons.open_in_new_rounded, size: 14),
                       label: Text(
-                        s.isEn ? 'View Release Notes on GitHub' : '在 GitHub 查看更新日志',
+                        s.t.settingsViewReleaseNotesOnGithub,
                         style: const TextStyle(fontSize: 12),
                       ),
                     ),
@@ -865,19 +837,13 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
       final rxMb = (progress.receivedBytes / (1024 * 1024)).toStringAsFixed(1);
       final totalMb = (progress.totalBytes / (1024 * 1024)).toStringAsFixed(1);
       final pct = ((progress.fraction ?? 0) * 100).toStringAsFixed(0);
-      return s.isEn
-          ? 'Downloading... $rxMb / $totalMb MB ($pct%)'
-          : '正在下载免安装包... $rxMb / $totalMb MB ($pct%)';
+      return s.t.settingsDownloadingMb(rxMb, totalMb, pct);
     }
     return switch (progress.stage) {
       AppUpdateStage.verifying =>
-        s.isEn ? 'Verifying SHA-256 checksum...' : '正在校验 SHA-256 完整性...',
-      AppUpdateStage.staging => s.isEn
-          ? 'Extracting into isolated staging directory...'
-          : '正在解压至隔离暂存目录...',
-      AppUpdateStage.applying => s.isEn
-          ? 'Handing off to updater & restarting...'
-          : '正在交接原地替换脚本并重启...',
+        s.t.settingsVerifyingSha256Checksum,
+      AppUpdateStage.staging => s.t.settingsExtractingIntoIsolatedStagingDirectory,
+      AppUpdateStage.applying => s.t.settingsHandingOffToUpdaterRestarting,
       _ => progress.message,
     };
   }
@@ -917,7 +883,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                         suffixIcon: _captureDirController.text.isEmpty
                             ? null
                             : IconButton(
-                                tooltip: s.isEn ? 'Clear' : '清空',
+                                tooltip: s.t.coreClear,
                                 icon: const Icon(Icons.clear, size: 18),
                                 onPressed: () {
                                   _captureDirController.clear();
@@ -964,7 +930,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                   FilledButton.tonalIcon(
                     onPressed: _saveCaptureDirectory,
                     icon: const Icon(Icons.save_outlined, size: 16),
-                    label: Text(s.isEn ? 'Save Path' : '保存路径'),
+                    label: Text(s.t.settingsSavePath),
                   ),
                   OutlinedButton.icon(
                     onPressed: () {
@@ -995,9 +961,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
             contentPadding: EdgeInsets.zero,
             title: Text(s.clipboardOptionTitle),
             subtitle: Text(
-              s.isEn
-                  ? 'Windows supports universal CF_DIB + lossless PNG paste'
-                  : 'Windows 原生写入 CF_DIB + 无损 PNG 双格式，直接 Ctrl+V 粘贴',
+              s.t.settingsWindowsSupportsUniversalCfDib,
               style: Theme.of(context).textTheme.bodySmall,
             ),
             value: settings.copyScreenshotToClipboard,
@@ -1062,9 +1026,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(s.timeMachineEnableTitle),
                 subtitle: Text(
-                  s.isEn
-                      ? 'Saves into timemachine_<Device>_<Package>_<Time>/ inside the capture folder above'
-                      : '崩溃现场自动保存在上方截图目录中的 timemachine_<设备>_<包名>_<时间>/ 文件夹内',
+                  s.t.settingsSavesIntoTimemachineDevicePackage,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 value: settings.crashTimeMachineEnabled,
@@ -1096,89 +1058,88 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
   ) {
     final notifier = ref.read(appSettingsProvider.notifier);
     final colorScheme = Theme.of(context).colorScheme;
-    final isEn = s.isEn;
     final preset = settings.mouseBindPreset;
 
     final mouseBindings = switch (preset) {
       ScrcpyMouseBindPreset.standard => <(String, String, IconData)>[
           (
-            isEn ? 'Right Click' : '鼠标右键',
-            isEn ? 'Back (or wake screen)' : '返回上一页（熄屏时亮屏）',
+            s.t.settingsRightClick,
+            s.t.settingsBackOrWakeScreen,
             Icons.arrow_back_rounded,
           ),
           (
-            isEn ? 'Middle Click' : '滚轮按下 (中键)',
-            isEn ? 'Home' : '回到桌面 (Home)',
+            s.t.settingsMiddleClick,
+            s.t.settingsHome,
             Icons.home_outlined,
           ),
           (
-            isEn ? 'Shift + Right / Side 4' : 'Shift + 右键 / 侧键 4',
-            isEn ? 'Recents / App Switch' : '多任务切换 (最近应用)',
+            s.t.settingsShiftRightSide4,
+            s.t.settingsRecentsAppSwitch,
             Icons.crop_square_rounded,
           ),
           (
-            isEn ? 'Shift + Middle / Side 5' : 'Shift + 中键 / 侧键 5',
-            isEn ? 'Expand Notifications' : '下拉展开通知栏',
+            s.t.settingsShiftMiddleSide5,
+            s.t.settingsExpandNotifications,
             Icons.notifications_none_rounded,
           ),
         ],
       ScrcpyMouseBindPreset.recentsOnMiddle => <(String, String, IconData)>[
           (
-            isEn ? 'Right Click' : '鼠标右键',
-            isEn ? 'Back (or wake screen)' : '返回上一页（熄屏时亮屏）',
+            s.t.settingsRightClick,
+            s.t.settingsBackOrWakeScreen,
             Icons.arrow_back_rounded,
           ),
           (
-            isEn ? 'Middle Click' : '滚轮按下 (中键)',
-            isEn ? 'Recents / App Switch' : '多任务切换（三键无侧键单手神器）',
+            s.t.settingsMiddleClick,
+            s.t.settingsRecentsAppSwitch2,
             Icons.crop_square_rounded,
           ),
           (
-            isEn ? 'Shift + Right / Side 4' : 'Shift + 右键 / 侧键 4',
-            isEn ? 'Home' : '回到桌面 (Home)',
+            s.t.settingsShiftRightSide4,
+            s.t.settingsHome,
             Icons.home_outlined,
           ),
           (
-            isEn ? 'Shift + Middle / Side 5' : 'Shift + 中键 / 侧键 5',
-            isEn ? 'Expand Notifications' : '下拉展开通知栏',
+            s.t.settingsShiftMiddleSide5,
+            s.t.settingsExpandNotifications,
             Icons.notifications_none_rounded,
           ),
         ],
       ScrcpyMouseBindPreset.passthrough => <(String, String, IconData)>[
           (
-            isEn ? 'Right / Middle Click' : '右键 / 中键直接点击',
-            isEn ? 'Forward directly to Android app/game' : '原样透传给手机游戏或远程 App',
+            s.t.settingsRightMiddleClick,
+            s.t.settingsForwardDirectlyToAndroidApp,
             Icons.sports_esports_outlined,
           ),
           (
-            isEn ? 'Shift + Right Click' : 'Shift + 鼠标右键',
-            isEn ? 'Back' : '返回上一页 (Back)',
+            s.t.settingsShiftRightClick,
+            s.t.settingsBack,
             Icons.arrow_back_rounded,
           ),
           (
-            isEn ? 'Shift + Middle Click' : 'Shift + 滚轮中键',
-            isEn ? 'Home' : '回到桌面 (Home)',
+            s.t.settingsShiftMiddleClick,
+            s.t.settingsHome,
             Icons.home_outlined,
           ),
           (
-            isEn ? 'Shift + Side 4' : 'Shift + 侧键 4',
-            isEn ? 'Recents / App Switch' : '多任务切换 (最近应用)',
+            s.t.settingsShiftSide4,
+            s.t.settingsRecentsAppSwitch,
             Icons.crop_square_rounded,
           ),
         ],
     };
 
     final keyboardItems = <(String, String)>[
-      ('Alt + B', isEn ? 'Back' : '返回'),
-      ('Alt + H', isEn ? 'Home' : '主页'),
-      ('Alt + S', isEn ? 'Recents' : '多任务'),
-      ('Alt + O', isEn ? 'Phone Screen Off' : '熄屏投屏'),
-      ('Alt + Shift + O', isEn ? 'Wake Phone Screen' : '点亮手机屏幕'),
-      ('Alt + F', isEn ? 'Toggle Fullscreen' : '全屏切换'),
-      ('Alt + R', isEn ? 'Rotate Screen' : '旋转屏幕'),
-      ('Alt + ↑ / ↓', isEn ? 'Volume + / -' : '音量加 / 减'),
-      ('Alt + N', isEn ? 'Notifications' : '展开通知栏'),
-      ('Ctrl + C / V', isEn ? 'Sync Clipboard' : '电脑手机双向剪贴板'),
+      ('Alt + B', s.t.coreBack),
+      ('Alt + H', s.t.coreHome),
+      ('Alt + S', s.t.settingsRecents),
+      ('Alt + O', s.t.settingsPhoneScreenOff),
+      ('Alt + Shift + O', s.t.settingsWakePhoneScreen),
+      ('Alt + F', s.t.settingsToggleFullscreen),
+      ('Alt + R', s.t.coreRotateScreen),
+      ('Alt + ↑ / ↓', s.t.settingsVolume),
+      ('Alt + N', s.t.settingsNotifications),
+      ('Ctrl + C / V', s.t.settingsSyncClipboard),
     ];
 
     return Column(
@@ -1195,15 +1156,15 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                 segments: [
                   ButtonSegment(
                     value: ScrcpyMouseBindPreset.standard,
-                    label: Text(isEn ? 'Standard' : '标准模式（推荐）'),
+                    label: Text(s.t.settingsMouseStandard),
                   ),
                   ButtonSegment(
                     value: ScrcpyMouseBindPreset.recentsOnMiddle,
-                    label: Text(isEn ? '3-Button (M=Recents)' : '三键（中键多任务）'),
+                    label: Text(s.t.settingsMouseThreeButton),
                   ),
                   ButtonSegment(
                     value: ScrcpyMouseBindPreset.passthrough,
-                    label: Text(isEn ? 'Game Passthrough' : '游戏透传'),
+                    label: Text(s.t.settingsMouseGamePassthrough),
                   ),
                 ],
                 selected: <ScrcpyMouseBindPreset>{preset},
@@ -1282,9 +1243,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
         const SizedBox(height: 16),
         _SettingsGroupCard(
           title: s.shortcutsKeyboardSection,
-          description: isEn
-              ? 'Built-in scrcpy shortcuts active whenever the mirroring window is focused.'
-              : '投屏窗口获得焦点时直接生效的常用键盘快捷键。',
+          description: s.t.settingsShortcutsKeyboardDesc,
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1409,7 +1368,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
               for (final preset in AppAccentColor.values)
                 _AccentSwatchCard(
                   preset: preset,
-                  label: s.isEn ? preset.enName : preset.zhName,
+                  label: s.accentColorLabel(preset),
                   selected: settings.accentColor == preset,
                   borderColor: colorScheme.outlineVariant,
                   onTap: () => notifier.setAccentColor(preset),
@@ -1445,10 +1404,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
         ),
         const SizedBox(height: 16),
         _SettingsGroupCard(
-          title: s.isEn ? 'ADB Server Host & Port' : 'ADB Server 端口与地址',
-          description: s.isEn
-              ? 'Leave blank to inherit ANDROID_ADB_SERVER_PORT (or default 127.0.0.1:5037). Automatically propagated to adb CLI, scrcpy mirroring, and screen recording.'
-              : '留空将自动继承环境变量 ANDROID_ADB_SERVER_PORT（否则默认 127.0.0.1:5037）。保存后同步透传至工作台、无线配对、scrcpy 投屏与录屏子进程。',
+          title: s.t.settingsAdbServerHostPort,
+          description: s.t.settingsLeaveBlankToInheritAndroid,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1469,9 +1426,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      s.isEn
-                          ? 'Active endpoint: ${activeEndpoint.address} (${s.adbEndpointSourceLabel(activeEndpoint.source)})'
-                          : '当前生效端点：${activeEndpoint.address}（${s.adbEndpointSourceLabel(activeEndpoint.source)}）',
+                      s.t.settingsActiveEndpoint(activeEndpoint.address, s.adbEndpointSourceLabel(activeEndpoint.source)),
                       style: AppTypography.mono(
                         context,
                         fontSize: 12,
@@ -1489,9 +1444,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                     child: TextField(
                       controller: _adbHostController,
                       decoration: InputDecoration(
-                        labelText: s.isEn
-                            ? 'ADB Server Host (optional)'
-                            : 'ADB Server 主机地址（可选）',
+                        labelText: s.t.settingsAdbServerHostOptional,
                         hintText: AdbServerEndpoint.defaultHost,
                         border: const OutlineInputBorder(),
                         isDense: true,
@@ -1510,9 +1463,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                         LengthLimitingTextInputFormatter(5),
                       ],
                       decoration: InputDecoration(
-                        labelText: s.isEn
-                            ? 'ADB Server Port (1-65535)'
-                            : 'ADB Server 端口（1-65535）',
+                        labelText: s.t.settingsAdbServerPort165535,
                         hintText: '${AdbServerEndpoint.defaultPort}',
                         border: const OutlineInputBorder(),
                         isDense: true,
@@ -1527,18 +1478,14 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                 contentPadding: EdgeInsets.zero,
                 value: settings.autoFallbackAdbPort,
                 title: Text(
-                  s.isEn
-                      ? 'Auto-switch to a free port if local port is occupied'
-                      : '本地端口被非 ADB 进程占用时自动切换备用端口',
+                  s.t.settingsAutoSwitchToAFree,
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 subtitle: Text(
-                  s.isEn
-                      ? 'Reuses healthy ADB servers (like Android Studio) automatically; only switches to 5038+ when a non-ADB process squats on the port.'
-                      : '遇到 Android Studio 等正常 ADB Server 会自动复用不抢占；仅在端口被非 ADB 进程占死时才自动切往 5038+ 启动干净实例。',
+                  s.t.settingsReusesHealthyAdbServersLike,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 onChanged: (enabled) {
@@ -1566,7 +1513,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                           )
                         : const Icon(Icons.save_outlined, size: 18),
                     label: Text(
-                      s.isEn ? 'Save & Reconnect' : '保存并重连',
+                      s.t.settingsSaveReconnect,
                     ),
                   ),
                   OutlinedButton.icon(
@@ -1580,7 +1527,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                           )
                         : const Icon(Icons.network_check_rounded, size: 18),
                     label: Text(
-                      s.isEn ? 'Test Connection' : '测试连接',
+                      s.t.settingsTestConnection,
                     ),
                   ),
                   if (_adbHostController.text.isNotEmpty ||
@@ -1589,7 +1536,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                       onPressed:
                           _savingAdbServer ? null : _resetAdbServerConfig,
                       child: Text(
-                        s.isEn ? 'Reset Default (5037)' : '恢复默认 (5037)',
+                        s.t.settingsResetDefault5037,
                       ),
                     ),
                 ],
@@ -1599,10 +1546,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
         ),
         const SizedBox(height: 16),
         _SettingsGroupCard(
-          title: s.isEn ? 'Executable Path Overrides' : '自定义可执行文件路径',
-          description: s.isEn
-              ? 'Leave blank to resolve automatically: App Data Dir -> Built-in -> System PATH.'
-              : '留空则自动按优先级查找：应用数据目录 > 应用内置目录 > 系统 PATH。',
+          title: s.t.settingsExecutablePathOverrides,
+          description: s.t.settingsLeaveBlankToResolveAutomatically,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1612,14 +1557,14 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                     child: TextField(
                       controller: _adbController,
                       decoration: InputDecoration(
-                        labelText: s.isEn ? 'Custom adb path' : '自定义 adb 路径',
+                        labelText: s.t.settingsCustomAdbPath,
                         hintText: r'C:\platform-tools\adb.exe',
                         border: const OutlineInputBorder(),
                         isDense: true,
                         suffixIcon: _adbController.text.isEmpty
                             ? null
                             : IconButton(
-                                tooltip: s.isEn ? 'Clear' : '清空',
+                                tooltip: s.t.coreClear,
                                 icon: const Icon(Icons.clear, size: 18),
                                 onPressed: () {
                                   _adbController.clear();
@@ -1633,7 +1578,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                   const SizedBox(width: 8),
                   OutlinedButton(
                     onPressed: () => _pickExecutable(_adbController),
-                    child: Text(s.isEn ? 'Browse...' : '浏览...'),
+                    child: Text(s.t.coreBrowse),
                   ),
                 ],
               ),
@@ -1645,14 +1590,14 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                       controller: _scrcpyController,
                       decoration: InputDecoration(
                         labelText:
-                            s.isEn ? 'Custom scrcpy path' : '自定义 scrcpy 路径',
+                            s.t.settingsCustomScrcpyPath,
                         hintText: r'D:\tools\scrcpy-win64\scrcpy.exe',
                         border: const OutlineInputBorder(),
                         isDense: true,
                         suffixIcon: _scrcpyController.text.isEmpty
                             ? null
                             : IconButton(
-                                tooltip: s.isEn ? 'Clear' : '清空',
+                                tooltip: s.t.coreClear,
                                 icon: const Icon(Icons.clear, size: 18),
                                 onPressed: () {
                                   _scrcpyController.clear();
@@ -1666,7 +1611,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                   const SizedBox(width: 8),
                   OutlinedButton(
                     onPressed: () => _pickExecutable(_scrcpyController),
-                    child: Text(s.isEn ? 'Browse...' : '浏览...'),
+                    child: Text(s.t.coreBrowse),
                   ),
                 ],
               ),
@@ -1680,7 +1625,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.save_outlined, size: 18),
-                label: Text(s.isEn ? 'Save & Re-probe' : '保存路径并重新检测'),
+                label: Text(s.t.settingsSaveReProbe),
               ),
             ],
           ),
@@ -1707,12 +1652,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
         : cs.onSurfaceVariant;
 
     return _SettingsGroupCard(
-      title: s.isEn
-          ? 'Android Studio Companion Plugin'
-          : 'Android Studio 插件双向联动',
-      description: s.isEn
-          ? 'Lightweight 87 KB IDE companion for multi-project auto-sync, toolbar 1-click high-FPS mirror, Activity/DeepLink gutter launch, PSI jump-to-source, and 1-click Attach Debugger.'
-          : '内置 87 KB 轻量级 Android Studio 插件，零配置同步多工程上下文，支持 AS 工具栏一键独立高帧投屏、行号旁闪电拉起 Activity/DeepLink、PSI 跳源码与一键 Attach 调试器。',
+      title: s.t.settingsAndroidStudioCompanionPlugin,
+      description: s.t.settingsLightweight87KbIdeCompanion,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1738,12 +1679,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                     const SizedBox(width: 5),
                     Text(
                       connected
-                          ? (s.isEn
-                              ? 'Connected · ${focused?.name ?? client!.ideName}'
-                              : '已连接 · ${focused?.name ?? client!.ideName}')
-                          : (s.isEn
-                              ? 'Not connected · Local bridge port ${bridge.port ?? "-"}'
-                              : '未连接 · 本地 Bridge 端口 ${bridge.port ?? "-"} 已就绪'),
+                          ? (s.t.shellConnected(focused?.name ?? client!.ideName))
+                          : (s.t.settingsNotConnectedLocalBridgePort(bridge.port ?? "-")),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -1780,12 +1717,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                 ),
                 label: Text(
                   connected
-                      ? (s.isEn
-                          ? 'Manage Connected IDE & Plugin'
-                          : '查看联动工程 / 管理插件')
-                      : (s.isEn
-                          ? 'One-Click Install Guide'
-                          : '打开一键安装插件引导'),
+                      ? (s.t.settingsManageConnectedIdePlugin)
+                      : (s.t.settingsOneClickInstallGuide),
                 ),
               ),
             ],
@@ -1816,49 +1749,39 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
           isDark ? const Color(0xFF143524) : const Color(0xFFDCFCE7),
           isDark ? const Color(0xFF86EFAC) : const Color(0xFF166534),
           Icons.verified_rounded,
-          s.isEn
-              ? 'Aligned with Android Studio (Conflict-Free)'
-              : '已对齐 Android Studio（免断连护航）',
+          s.t.settingsAlignedWithAndroidStudioConflict,
         ),
       AdbAlignmentStatus.protocolConflict => (
           colorScheme.errorContainer,
           colorScheme.onErrorContainer,
           Icons.warning_amber_rounded,
-          s.isEn
-              ? 'Protocol Conflict (Will Kill Shared ADB Server)'
-              : 'ADB 协议版本冲突（会导致 AS 断点与 Logcat 断连）',
+          s.t.settingsProtocolConflictWillKillShared,
         ),
       AdbAlignmentStatus.revisionMismatch => (
           isDark ? const Color(0xFF3E2C12) : const Color(0xFFFEF3C7),
           isDark ? const Color(0xFFFCD34D) : const Color(0xFF92400E),
           Icons.sync_problem_rounded,
-          s.isEn
-              ? 'Platform-Tools Version Differs (Recommended to Align)'
-              : 'Platform-Tools 版本与 Android Studio 不一致（建议一键对齐）',
+          s.t.settingsPlatformToolsVersionDiffersRecommended,
         ),
       AdbAlignmentStatus.sameVersionDifferentPath => (
           colorScheme.secondaryContainer.withValues(alpha: 0.7),
           colorScheme.onSecondaryContainer,
           Icons.check_circle_outline_rounded,
-          s.isEn
-              ? 'Versions Match (Different Binary Path)'
-              : '版本一致（可执行文件路径不同，可选对齐）',
+          s.t.settingsVersionsMatchDifferentBinaryPath,
         ),
       AdbAlignmentStatus.sdkNotFound => (
           colorScheme.surfaceContainerHighest,
           colorScheme.onSurfaceVariant,
           Icons.search_off_rounded,
           isProbing
-              ? (s.isEn ? 'Scanning Android Studio SDK...' : '正在探测 Android Studio SDK...')
-              : (s.isEn
-                  ? 'No local Android Studio SDK detected'
-                  : '未探测到本机 Android Studio SDK'),
+              ? (s.t.settingsScanningAndroidStudioSdk)
+              : (s.t.settingsNoLocalAndroidStudioSdk),
         ),
     };
 
     String formatAdbMeta(BinaryInfo? info) {
       if (info == null || !info.isAvailable) {
-        return s.isEn ? 'Not available' : '不可用';
+        return s.t.settingsNotAvailable;
       }
       final parts = <String>[
         if (info.version != null) 'ADB ${info.version}',
@@ -1869,12 +1792,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
     }
 
     return _SettingsGroupCard(
-      title: s.isEn
-          ? 'Android Studio ADB Alignment Guard'
-          : 'Android Studio ADB 版本冲突探测与对齐',
-      description: s.isEn
-          ? 'Prevents "adb server version mismatch; killing..." from dropping Android Studio debugger, Logcat, and Profiler sessions.'
-          : '自动对比 fScrcpy 与本机 Android Studio SDK 的 adb 协议及版本，一键对齐共享同一个 adb，杜绝互相重启导致 AS 断点与 Logcat 断开。',
+      title: s.t.settingsAndroidStudioAdbAlignmentGuard,
+      description: s.t.settingsPreventsAdbServerVersionMismatch,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1916,7 +1835,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _AdbCompareRow(
-                    label: s.isEn ? 'fScrcpy Active ADB' : '当前 fScrcpy ADB',
+                    label: s.t.settingsFscrcpyActiveAdb,
                     versionSummary: formatAdbMeta(alignment.activeAdb),
                     sourceTag: s.binarySourceLabel(alignment.activeAdb.source),
                     path: alignment.activeAdb.path ?? s.notFound,
@@ -1924,9 +1843,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                   if (alignment.studioAdb != null) ...[
                     const Divider(height: 14),
                     _AdbCompareRow(
-                      label: s.isEn
-                          ? 'Android Studio SDK ADB'
-                          : 'Android Studio SDK ADB',
+                      label: s.t.settingsAndroidStudioSdkAdb,
                       versionSummary: formatAdbMeta(alignment.studioAdb),
                       sourceTag: alignment.discoverySource ?? 'Android SDK',
                       path: alignment.studioAdb!.path ?? s.notFound,
@@ -1956,9 +1873,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                         )
                       : const Icon(Icons.link_rounded, size: 17),
                   label: Text(
-                    s.isEn
-                        ? 'Align with Android Studio ADB'
-                        : '一键对齐 Android Studio ADB',
+                    s.t.settingsAlignWithAndroidStudioAdb,
                   ),
                 ),
               if (settings.customAdbPath != null &&
@@ -1967,7 +1882,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                   onPressed: _aligningStudioAdb ? null : _resetAdbPathToAuto,
                   icon: const Icon(Icons.restore_rounded, size: 17),
                   label: Text(
-                    s.isEn ? 'Restore Auto ADB' : '恢复自动解析 ADB',
+                    s.t.settingsRestoreAutoAdb,
                   ),
                 ),
               TextButton.icon(
@@ -1975,7 +1890,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                     ? null
                     : () => ref.read(environmentStatusProvider.notifier).refresh(),
                 icon: const Icon(Icons.refresh_rounded, size: 16),
-                label: Text(s.isEn ? 'Re-scan' : '重新探测'),
+                label: Text(s.t.settingsReScan),
               ),
             ],
           ),
@@ -2336,7 +2251,7 @@ class _RuntimeUpdaterSection extends StatelessWidget {
             child: LinearProgressIndicator(),
           ),
           error: (e, _) => Text(
-            '${s.isEn ? "Probe failed" : "探测失败"}: $e',
+            '${s.t.settingsProbeFailed}: $e',
             style: TextStyle(color: colorScheme.error),
           ),
           data: (data) => _EnvironmentSummaryCard(env: data),
