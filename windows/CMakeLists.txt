@@ -114,3 +114,11 @@ if(EXISTS "${EMBEDDED_SCRCPY_DIR}")
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}/runtime/scrcpy"
     COMPONENT Runtime)
 endif()
+
+# Bundle embedded UxPlay AirPlay 2 runtime next to the executable when present.
+set(EMBEDDED_UXPLAY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/uxplay/windows")
+if(EXISTS "${EMBEDDED_UXPLAY_DIR}")
+  install(DIRECTORY "${EMBEDDED_UXPLAY_DIR}/"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}/runtime/uxplay"
+    COMPONENT Runtime)
+endif()

@@ -140,6 +140,18 @@ jobs:
         shell: pwsh
         run: ./scripts/fetch_scrcpy.ps1
 
+      - name: Cache bundled UxPlay AirPlay runtime
+        uses: actions/cache@v4
+        with:
+          path: third_party/uxplay/windows
+          key: uxplay-runtime-windows-${{ matrix.arch }}-v1
+
+      - name: Fetch bundled UxPlay AirPlay runtime (iOS / iPadOS)
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./scripts/fetch_uxplay.ps1 -Arch "${{ matrix.arch }}" -Optional
+
       - name: Install Dart dependencies
         run: flutter pub get
 

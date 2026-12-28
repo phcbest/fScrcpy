@@ -50,7 +50,10 @@ app.*.map.json
 # Local release packaging outputs
 /dist/
 
-# Bundled runtime binaries (fetched via scripts/fetch_scrcpy.ps1 before release builds)
+# Bundled runtime binaries (fetched via scripts/fetch_scrcpy.ps1 & fetch_uxplay.ps1)
 /third_party/scrcpy/windows/
 /third_party/scrcpy/macos/
 /third_party/scrcpy/linux/
+/third_party/uxplay/windows/
+/third_party/uxplay/macos/
+/third_party/uxplay/linux/
