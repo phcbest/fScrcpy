@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../core/storage/app_settings_store.dart';
+import '../features/ios/ios_mirror_notifier.dart';
 import '../features/settings/close_action_dialog.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'app_localizations.dart';
@@ -188,6 +189,12 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
     } catch (_) {}
     try {
       await ref.read(mirrorSessionsProvider.notifier).stopAllSessions();
+    } catch (_) {}
+    try {
+      await ref.read(iosAirPlayProvider.notifier).stopReceiver();
+    } catch (_) {}
+    try {
+      await ref.read(iosWdaControllerProvider.notifier).disconnect();
     } catch (_) {}
   }
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../adb/device_shortcuts_service.dart';
+import '../ios/ios_mirror_config.dart';
 import '../scrcpy/scrcpy_launch_config.dart';
 import 'app_data_paths.dart';
 
@@ -162,6 +163,7 @@ class AppSettings {
     this.recentDeepLinks = const [],
     this.deviceAliases = const {},
     this.globalMirrorConfig = const ScrcpyLaunchConfig(),
+    this.iosMirrorConfig = const IosAirPlayConfig(),
     this.deviceWindowBounds = const {},
     this.themeMode = ThemeMode.system,
     this.accentColor = AppAccentColor.cobalt,
@@ -199,6 +201,7 @@ class AppSettings {
   final List<String> recentDeepLinks;
   final Map<String, String> deviceAliases;
   final ScrcpyLaunchConfig globalMirrorConfig;
+  final IosAirPlayConfig iosMirrorConfig;
   final Map<String, DeviceWindowBounds> deviceWindowBounds;
   final ThemeMode themeMode;
   final AppAccentColor accentColor;
@@ -260,6 +263,7 @@ class AppSettings {
     List<String>? recentDeepLinks,
     Map<String, String>? deviceAliases,
     ScrcpyLaunchConfig? globalMirrorConfig,
+    IosAirPlayConfig? iosMirrorConfig,
     Map<String, DeviceWindowBounds>? deviceWindowBounds,
     ThemeMode? themeMode,
     AppAccentColor? accentColor,
@@ -311,6 +315,7 @@ class AppSettings {
       recentDeepLinks: recentDeepLinks ?? this.recentDeepLinks,
       deviceAliases: deviceAliases ?? this.deviceAliases,
       globalMirrorConfig: globalMirrorConfig ?? this.globalMirrorConfig,
+      iosMirrorConfig: iosMirrorConfig ?? this.iosMirrorConfig,
       deviceWindowBounds: deviceWindowBounds ?? this.deviceWindowBounds,
       themeMode: themeMode ?? this.themeMode,
       accentColor: accentColor ?? this.accentColor,
@@ -352,6 +357,7 @@ class AppSettings {
       'deviceAliases': deviceAliases,
       'mirrorConfigSchemaVersion': currentMirrorConfigSchemaVersion,
       'globalMirrorConfig': globalMirrorConfig.withoutWindowBounds().toJson(),
+      'iosMirrorConfig': iosMirrorConfig.toJson(),
       'deviceWindowBounds': deviceWindowBounds.map(
         (key, value) => MapEntry(key, value.toJson()),
       ),
@@ -558,6 +564,11 @@ class AppSettings {
       recentDeepLinks: List<String>.unmodifiable(links),
       deviceAliases: Map<String, String>.unmodifiable(aliases),
       globalMirrorConfig: globalMirrorConfig,
+      iosMirrorConfig: json['iosMirrorConfig'] is Map<String, dynamic>
+          ? IosAirPlayConfig.fromJson(
+              json['iosMirrorConfig'] as Map<String, dynamic>,
+            )
+          : const IosAirPlayConfig(),
       deviceWindowBounds:
           Map<String, DeviceWindowBounds>.unmodifiable(windowBounds),
       themeMode: themeMode,

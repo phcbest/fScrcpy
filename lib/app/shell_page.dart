@@ -14,6 +14,7 @@ import '../core/adb/device_shortcuts_service.dart';
 import '../core/adb/dropped_transfer_classifier.dart';
 import '../core/adb/models/adb_device.dart';
 import '../core/binary/binary_info.dart';
+import '../core/ios/airplay_receiver_driver.dart';
 import '../core/platform/desktop_file_drop_service.dart';
 import '../core/scrcpy/mirror_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
@@ -24,6 +25,8 @@ import '../features/bridge/studio_companion_dialog.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/devices/wireless_connect_dialog.dart';
 import '../features/files/device_files_tab.dart';
+import '../features/ios/ios_mirror_notifier.dart';
+import '../features/ios/ios_mirror_workspace.dart';
 import '../features/logcat/device_logcat_tab.dart';
 import '../features/mirroring/crash_time_machine_notifier.dart';
 import '../features/mirroring/mirror_config_panel.dart';
@@ -52,6 +55,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
   double _consoleHeight = 230;
   String? _consoleFocusedSessionId;
   bool _showSettingsCenter = false;
+  bool _showIosWorkspace = false;
   SettingsSection _settingsSection = SettingsSection.general;
   bool _ideBannerDismissed = false;
 
@@ -265,6 +269,14 @@ class _ShellPageState extends ConsumerState<ShellPage>
     setState(() {
       _settingsSection = section;
       _showSettingsCenter = true;
+      _showIosWorkspace = false;
+    });
+  }
+
+  void _openIosWorkspace() {
+    setState(() {
+      _showSettingsCenter = false;
+      _showIosWorkspace = true;
     });
   }
 
@@ -496,6 +508,17 @@ class _ShellPageState extends ConsumerState<ShellPage>
       Tab(icon: const Icon(Icons.terminal_rounded, size: 18), text: s.tabTools),
     ];
 
+    final iosAirPlay = ref.watch(iosAirPlayProvider);
+    final iosWda = ref.watch(iosWdaControllerProvider);
+    final iosActive = iosAirPlay.isActive || iosWda.isConnected;
+    final iosStatusText = iosAirPlay.status == AirPlayReceiverState.mirroring
+        ? s.t.iosNavSubtitleMirroring
+        : (iosWda.isConnected
+            ? s.t.iosNavSubtitleControlled
+            : (iosAirPlay.isActive
+                ? s.t.iosNavSubtitleListening
+                : s.t.iosNavSubtitleDefault));
+
     return Scaffold(
       body: Column(
         children: [
@@ -509,9 +532,13 @@ class _ShellPageState extends ConsumerState<ShellPage>
                   ideBridge: ideBridge,
                   activeMirrorSerials: activeSerials,
                   settingsSelected: _showSettingsCenter,
+                  iosSelected: _showIosWorkspace,
+                  iosActive: iosActive,
+                  iosStatusText: iosStatusText,
                   onSelectDevice: (serial) {
                     setState(() {
                       _showSettingsCenter = false;
+                      _showIosWorkspace = false;
                       _filesTargetDir = null;
                     });
                     ref
@@ -522,6 +549,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
                   onDisconnectWireless: _disconnectWireless,
                   onRemoveOfflineDevice: _removeOfflineDevice,
                   onOpenWireless: _openWirelessConnect,
+                  onOpenIosWorkspace: _openIosWorkspace,
                   onOpenIdeBridge: _showIdeBridgeDialog,
                   onOpenSettings: () => _openSettings(SettingsSection.general),
                   onReconnect: () => ref
@@ -569,7 +597,9 @@ class _ShellPageState extends ConsumerState<ShellPage>
                                       () => _showSettingsCenter = false,
                                     ),
                                   )
-                                : selected == null
+                                : _showIosWorkspace
+                                    ? const IosMirrorWorkspace()
+                                    : selected == null
                                     ? _EmptyWorkspace(
                                         registry: registry,
                                         env: envAsync.value,
@@ -1046,11 +1076,15 @@ class _DeviceSidebar extends StatefulWidget {
     required this.ideBridge,
     required this.activeMirrorSerials,
     required this.settingsSelected,
+    required this.iosSelected,
+    required this.iosActive,
+    required this.iosStatusText,
     required this.onSelectDevice,
     required this.onToggleMirrorDevice,
     required this.onDisconnectWireless,
     required this.onRemoveOfflineDevice,
     required this.onOpenWireless,
+    required this.onOpenIosWorkspace,
     required this.onOpenIdeBridge,
     required this.onOpenSettings,
     required this.onReconnect,
@@ -1062,11 +1096,15 @@ class _DeviceSidebar extends StatefulWidget {
   final CompanionBridgeState ideBridge;
   final Set<String> activeMirrorSerials;
   final bool settingsSelected;
+  final bool iosSelected;
+  final bool iosActive;
+  final String iosStatusText;
   final ValueChanged<String> onSelectDevice;
   final ValueChanged<ManagedDevice> onToggleMirrorDevice;
   final ValueChanged<String> onDisconnectWireless;
   final ValueChanged<ManagedDevice> onRemoveOfflineDevice;
   final VoidCallback onOpenWireless;
+  final VoidCallback onOpenIosWorkspace;
   final VoidCallback onOpenIdeBridge;
   final VoidCallback onOpenSettings;
   final VoidCallback onReconnect;
@@ -1397,6 +1435,56 @@ class _DeviceSidebarState extends State<_DeviceSidebar> {
                     ),
             ),
             Divider(height: 1, color: colorScheme.outlineVariant),
+            ListTile(
+              dense: true,
+              selected: widget.iosSelected,
+              selectedTileColor:
+                  colorScheme.primaryContainer.withValues(alpha: 0.45),
+              leading: Icon(
+                Icons.tablet_mac_rounded,
+                size: 18,
+                color: widget.iosActive
+                    ? Colors.green
+                    : (widget.iosSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant),
+              ),
+              title: Text(
+                s.t.iosNavTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                widget.iosStatusText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: widget.iosActive
+                      ? Colors.green.shade600
+                      : colorScheme.onSurfaceVariant,
+                ),
+              ),
+              trailing: widget.iosActive
+                  ? Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Colors.green,
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  : Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+              onTap: widget.onOpenIosWorkspace,
+            ),
+            Divider(
+              height: 1,
+              color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+            ),
             Builder(
               builder: (context) {
                 final ide = widget.ideBridge;

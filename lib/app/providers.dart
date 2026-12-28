@@ -12,6 +12,7 @@ import '../core/adb/device_shortcuts_service.dart';
 import '../core/binary/binary_info.dart';
 import '../core/binary/binary_manager.dart';
 import '../core/binary/runtime_manager.dart';
+import '../core/ios/ios_mirror_config.dart';
 import '../core/scrcpy/mirror_driver.dart';
 import '../core/scrcpy/mirror_overlay_bridge.dart';
 import '../core/scrcpy/scrcpy_cli_driver.dart';
@@ -393,6 +394,13 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     final updated = current.copyWith(
       quickTextSnippets: List<QuickTextSnippet>.unmodifiable(next),
     );
+    state = AsyncData(updated);
+    await ref.read(appSettingsStoreProvider).save(updated);
+  }
+
+  Future<void> setIosMirrorConfig(IosAirPlayConfig config) async {
+    final current = state.asData?.value ?? const AppSettings();
+    final updated = current.copyWith(iosMirrorConfig: config);
     state = AsyncData(updated);
     await ref.read(appSettingsStoreProvider).save(updated);
   }
