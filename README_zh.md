@@ -5,11 +5,11 @@
 <h1 align="center">fScrcpy</h1>
 
 <p align="center">
-  <strong>基于 Flutter 构建的现代化跨平台桌面端 ADB 工具箱与 scrcpy 投屏编排工作台（支持 Windows / macOS / Linux）。</strong>
+  <strong>基于 Flutter 构建的现代化跨平台桌面端 Android（ADB / scrcpy）与 iOS / iPadOS（AirPlay 2 + WDA）投屏与调试工作台（支持 Windows / macOS / Linux）。</strong>
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README_zh.md">简体中文</a> · <a href="https://github.com/phcbest/fScrcpy/releases">下载发行版</a> · <a href="CHANGELOG.md">更新日志</a>
+  <a href="README.md">English</a> · <a href="README_zh.md">简体中文</a> · <a href="docs/IOS_IPADOS_GUIDE.md">iOS / iPadOS 使用手册</a> · <a href="https://github.com/phcbest/fScrcpy/releases">下载发行版</a> · <a href="CHANGELOG.md">更新日志</a>
 </p>
 
 <p align="center">
@@ -140,9 +140,14 @@
 - **`scrcpy` 内核在线热升级与回滚**：支持 GitHub Releases / 镜像加速 / 自定义 `manifest.json`、流式下载与取消、SHA-256 校验、独立目录解压、冒烟自检、原子切换与随时回滚。
 - **真·便携模式（Portable Mode）**：程序同级存在 `portable.flag` 时，所有配置与热升级运行时均读写在 `<exe同级>/portable_data/`，拷进 U 盘即走，C 盘零残留。
 
+### iOS / iPadOS 无线投屏与纯软件键鼠操控（与 Android 彻底解耦）
+- **完全独立解耦架构**：独立侧边栏工作区（`lib/core/ios/` 与 `lib/features/ios/`），与 Android ADB / `scrcpy` 零耦合，可在同一工作台同时投屏 Android 手机与 iPhone / iPad。
+- **零签名 AirPlay 2 无线投屏（`UxPlay` 编排）**：无需数据线、无需签名与越狱，为 iPhone 与 iPad 提供 60fps H.264/HEVC 高清画面与音频同步；内置 `uxplay` / Windows `Bonjour` / USB 转发工具自动环境探测，支持自定义接收端名称、720p–4K 分辨率、30/60fps、4 位 PIN 码保护与实时日志面板。
+- **纯软件精准键鼠操控（`WebDriverAgent`）**：纯 Dart 零依赖实现 W3C WebDriver 操控客户端，支持自动探测并调用本机 `iproxy` / `pymobiledevice3` / `go-ios` 转发 USB 端口（`8100` / `9100`）或直连局域网 WDA；内置交互式实时画布（MJPEG 流 + 截帧自动降级），支持像素级点击、长按、拖拽滑动、滚轮滚动、中英文输入、Home / 锁屏 / 唤醒 / 音量 / 横竖屏同步与截图。详见完整 **[iOS / iPadOS 使用手册](docs/IOS_IPADOS_GUIDE.md)**。
+
 ### 原生感桌面端体验
 - **冷启动零白屏与居中显窗**：启动前同步预加载用户主题配置 + Win32 原生主题底刷/标题栏联动 + 首帧绘制完成再显窗，彻底告别冷启动闪白。
-- **常驻系统托盘与中英双语设置中心**：支持最小化到系统托盘（隐藏任务栏）、实时切换 **简体中文 / English**、浅色/深色/跟随系统、多套精选主题配色与中英文对齐字体栈。
+- **常驻系统托盘与 6 语种国际化设置中心**：支持最小化到系统托盘（隐藏任务栏）、基于 Flutter `gen-l10n` ARB 的 **6 语种实时热切换（English / 简体中文 / 繁體中文 / 日本語 / 한국어 / Español）**、浅色/深色/跟随系统、多套精选主题配色与中英文对齐字体栈。
 
 ---
 
