@@ -5,7 +5,7 @@
 <h1 align="center">fScrcpy</h1>
 
 <p align="center">
-  <strong>A modern Flutter desktop Android (ADB / scrcpy) &amp; iOS / iPadOS (AirPlay 2 + WDA) workbench for Windows, macOS, and Linux.</strong>
+  <strong>A modern Flutter desktop Android (ADB / scrcpy) &amp; iOS / iPadOS (AirPlay 2) workbench for Windows, macOS, and Linux.</strong>
 </p>
 
 <p align="center">
@@ -140,10 +140,9 @@ Instead of polling `adb devices` in a loop or reimplementing fragile video decod
 - **Safe `scrcpy` runtime hot-updates & rollback**: Check GitHub Releases (with optional mirror prefix or custom `manifest.json`), stream download with progress & cancellation, verify SHA-256, extract in a background `Isolate`, run `--version` smoke test, atomically switch `active.json`, or roll back at any time.
 - **True Portable Mode**: Placing `portable.flag` beside `fscrcpy.exe` redirects all config and hot-updated runtimes into `<exeDir>/portable_data/`, leaving zero footprint in `%APPDATA%`.
 
-### iOS & iPadOS Wireless Mirroring & Pure-Software Control (Decoupled)
-- **100% decoupled from Android**: Lives in its own sidebar workspace (`lib/core/ios/` & `lib/features/ios/`) so Android and iPhone/iPad sessions run side-by-side without interfering with ADB or `scrcpy`.
-- **Zero-signing AirPlay 2 wireless mirroring (`UxPlay`)**: 60fps H.264/HEVC video + audio sync for both iPhone and iPad, with automatic environment checks (`uxplay`, Windows `Bonjour Service` / macOS mDNS / Linux Avahi), receiver name, resolution (`720p–4K`), FPS (`30/60`), optional 4-digit PIN, and live receiver logs.
-- **Pure-software touch & keyboard control (`WebDriverAgent`)**: Built-in zero-dependency W3C WebDriver client + optional auto USB port forwarder (`iproxy` / `pymobiledevice3` / `go-ios`) and live MJPEG/screenshot control canvas supporting pixel-accurate click, long-press, drag/swipe, wheel scroll, CJK/English text input, Home/Lock/Unlock/Volume keys, rotation sync, and screenshots. See the full **[iOS & iPadOS Guide](docs/IOS_IPADOS_GUIDE.md)**.
+### iOS & iPadOS AirPlay 2 Wireless Mirroring (Decoupled)
+- **100% decoupled from Android**: Lives in its own subsystem (`lib/core/ios/` & `lib/features/ios/`) and integrates smoothly into the unified device sidebar so Android and iPhone/iPad sessions run side-by-side without interfering with ADB or `scrcpy`.
+- **Zero-signing AirPlay 2 wireless mirroring (`UxPlay`)**: 60fps H.264/HEVC video + audio sync for both iPhone and iPad with pre-bundled Windows runtime, in-app 1-click download / offline ZIP import, automatic environment checks (`uxplay`, Windows `Bonjour` / macOS mDNS / Linux Avahi), receiver name, resolution (`720p–4K`), FPS (`30/60`), optional 4-digit PIN, and live receiver logs. See the full **[iOS & iPadOS Guide](docs/IOS_IPADOS_GUIDE.md)**.
 
 ### Desktop Craftsmanship
 - **Zero-white-flash centered launch**: Preloads user settings before frame 1, syncs Win32 titlebar & `WM_ERASEBKGND` theme brush, and defers window reveal until the first themed frame presents.
