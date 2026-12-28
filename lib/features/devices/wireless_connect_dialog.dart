@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -7,9 +8,20 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../app/app_localizations.dart';
 import '../../app/providers.dart';
+import '../../core/ios/airplay_receiver_driver.dart';
+import '../../core/ios/ios_runtime_resolver.dart';
+import '../../core/storage/app_settings_store.dart';
+import '../ios/ios_mirror_notifier.dart';
 
 class WirelessConnectDialog extends ConsumerStatefulWidget {
-  const WirelessConnectDialog({super.key});
+  const WirelessConnectDialog({
+    super.key,
+    this.initialTab = 0,
+    this.onOpenIosPanel,
+  });
+
+  final int initialTab;
+  final VoidCallback? onOpenIosPanel;
 
   @override
   ConsumerState<WirelessConnectDialog> createState() =>
@@ -46,7 +58,11 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(
+      length: 4,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 3),
+    );
     _regenerateQrCredentials();
     _startMdnsPolling();
   }
@@ -276,16 +292,19 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
         ],
       ),
       content: SizedBox(
-        width: 470,
-        height: 360,
+        width: 520,
+        height: 380,
         child: Column(
           children: [
             TabBar(
               controller: _tabController,
+              isScrollable: true,
+              tabAlignment: TabAlignment.center,
               tabs: [
                 Tab(text: s.wirelessTabQr),
                 Tab(text: s.wirelessTabCode),
                 Tab(text: s.wirelessTabIp),
+                Tab(text: s.t.iosTabAirPlay),
               ],
             ),
             const SizedBox(height: 14),
@@ -450,6 +469,8 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
                       ],
                     ],
                   ),
+                  // Tab 4: Apple iPhone / iPad AirPlay 2
+                  _buildAppleAirPlayTab(context, s, colorScheme),
                 ],
               ),
             ),
@@ -462,6 +483,215 @@ class _WirelessConnectDialogState extends ConsumerState<WirelessConnectDialog>
           child: Text(s.close),
         ),
       ],
+    );
+  }
+
+  Widget _buildAppleAirPlayTab(
+    BuildContext context,
+    AppStrings s,
+    ColorScheme cs,
+  ) {
+    final settings =
+        ref.watch(appSettingsProvider).value ?? const AppSettings();
+    final cfg = settings.iosMirrorConfig;
+    final env = ref.watch(iosEnvironmentProvider).value;
+    final airPlay = ref.watch(iosAirPlayProvider);
+    final installer = ref.watch(uxPlayInstallerProvider);
+
+    final uxReady = env?.uxPlay.isAvailable ?? false;
+    final bonjourMissing =
+        env != null && env.bonjourStatus == IosBonjourStatus.missing;
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.7)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.tablet_mac_rounded,
+                      size: 18,
+                      color: airPlay.isActive ? Colors.green : cs.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        s.t.iosAirPlayCardTitle,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (airPlay.isActive ? Colors.green : cs.outline)
+                            .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        airPlay.status == AirPlayReceiverState.mirroring
+                            ? s.t.iosAirPlayStatusMirroring
+                            : (airPlay.isActive
+                                ? s.t.iosAirPlayStatusListening
+                                : s.t.iosAirPlayStatusStopped),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: airPlay.isActive
+                              ? Colors.green.shade700
+                              : cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  s.t.iosAirPlayGuideSteps(cfg.normalizedReceiverName),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (airPlay.activePin != null && airPlay.activePin!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: cs.primaryContainer.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                s.t.iosActivePinBanner(airPlay.activePin!),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: cs.onPrimaryContainer,
+                ),
+              ),
+            ),
+          ],
+          if (bonjourMissing) ...[
+            const SizedBox(height: 10),
+            Text(
+              s.t.iosEnvBonjourMissing,
+              style: TextStyle(fontSize: 12, color: cs.error),
+            ),
+          ],
+          if (installer.isBusy) ...[
+            const SizedBox(height: 10),
+            LinearProgressIndicator(value: installer.fraction),
+            const SizedBox(height: 4),
+            Text(
+              installer.message,
+              style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+            ),
+          ] else if (installer.errorMessage != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              installer.errorMessage!,
+              style: TextStyle(fontSize: 11.5, color: cs.error),
+            ),
+          ],
+          if (airPlay.errorMessage != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              airPlay.errorMessage!,
+              style: TextStyle(fontSize: 11.5, color: cs.error),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!uxReady && (Platform.isWindows || Platform.isMacOS))
+                FilledButton.icon(
+                  onPressed: installer.isBusy
+                      ? null
+                      : () async {
+                          final ok = Platform.isWindows
+                              ? await ref
+                                  .read(uxPlayInstallerProvider.notifier)
+                                  .downloadLatestWindows()
+                              : await ref
+                                  .read(uxPlayInstallerProvider.notifier)
+                                  .installViaHomebrew();
+                          if (ok && mounted) {
+                            await ref
+                                .read(iosAirPlayProvider.notifier)
+                                .startReceiver();
+                          }
+                        },
+                  icon: const Icon(Icons.download_rounded, size: 17),
+                  label: Text(
+                    Platform.isWindows
+                        ? s.t.iosDownloadUxPlay
+                        : s.t.iosInstallUxPlayBrew,
+                  ),
+                )
+              else
+                FilledButton.icon(
+                  style: airPlay.isActive
+                      ? FilledButton.styleFrom(
+                          backgroundColor: cs.error,
+                          foregroundColor: cs.onError,
+                        )
+                      : null,
+                  onPressed: () async {
+                    if (airPlay.isActive) {
+                      await ref
+                          .read(iosAirPlayProvider.notifier)
+                          .stopReceiver();
+                    } else {
+                      await ref
+                          .read(iosAirPlayProvider.notifier)
+                          .startReceiver();
+                    }
+                  },
+                  icon: Icon(
+                    airPlay.isActive
+                        ? Icons.stop_rounded
+                        : Icons.play_arrow_rounded,
+                    size: 18,
+                  ),
+                  label: Text(
+                    airPlay.isActive
+                        ? s.t.iosAirPlayStop
+                        : s.t.iosAirPlayStart,
+                  ),
+                ),
+              if (widget.onOpenIosPanel != null)
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    widget.onOpenIosPanel!();
+                  },
+                  icon: const Icon(Icons.touch_app_rounded, size: 16),
+                  label: Text(s.t.iosOpenIosPanel),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

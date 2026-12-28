@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,10 +14,13 @@ import '../../core/app_version.dart';
 import '../../core/binary/binary_info.dart';
 import '../../core/binary/runtime_manager.dart';
 import '../../core/binary/runtime_models.dart';
+import '../../core/ios/ios_mirror_config.dart';
+import '../../core/ios/ios_runtime_resolver.dart';
 import '../../core/scrcpy/scrcpy_launch_config.dart';
 import '../../core/storage/app_settings_store.dart';
 import '../../core/update/app_update_models.dart';
 import '../bridge/studio_companion_dialog.dart';
+import '../ios/ios_mirror_notifier.dart';
 import '../mirroring/mirror_shortcuts_guide_dialog.dart';
 import 'runtime_updater_notifier.dart';
 
@@ -26,6 +31,7 @@ enum SettingsSection {
   appearance,
   runtime,
   paths,
+  ios,
 }
 
 /// Full-featured Settings Center integrated into the desktop workbench.
@@ -52,6 +58,10 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
   late final TextEditingController _mirrorController;
   late final TextEditingController _manifestController;
   late final TextEditingController _captureDirController;
+  late final TextEditingController _iosReceiverNameController;
+  late final TextEditingController _iosPinController;
+  late final TextEditingController _iosWdaUrlController;
+  late final TextEditingController _iosMjpegPortController;
   bool _savingPaths = false;
   bool _savingAdbServer = false;
   bool _testingAdbServer = false;
@@ -76,6 +86,13 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
         TextEditingController(text: settings?.runtimeCustomManifestUrl ?? '');
     _captureDirController =
         TextEditingController(text: settings?.captureSaveDir ?? '');
+    final iosCfg = settings?.iosMirrorConfig ?? const IosAirPlayConfig();
+    _iosReceiverNameController =
+        TextEditingController(text: iosCfg.receiverName);
+    _iosPinController = TextEditingController(text: iosCfg.pinCode);
+    _iosWdaUrlController = TextEditingController(text: iosCfg.wdaEndpoint);
+    _iosMjpegPortController =
+        TextEditingController(text: '${iosCfg.wdaMjpegPort}');
   }
 
   @override
@@ -95,7 +112,40 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
     _mirrorController.dispose();
     _manifestController.dispose();
     _captureDirController.dispose();
+    _iosReceiverNameController.dispose();
+    _iosPinController.dispose();
+    _iosWdaUrlController.dispose();
+    _iosMjpegPortController.dispose();
     super.dispose();
+  }
+
+  Future<void> _updateIosConfig(
+    IosAirPlayConfig Function(IosAirPlayConfig current) transform,
+  ) async {
+    final current =
+        (ref.read(appSettingsProvider).value ?? const AppSettings())
+            .iosMirrorConfig;
+    await ref
+        .read(appSettingsProvider.notifier)
+        .setIosMirrorConfig(transform(current));
+  }
+
+  Future<void> _commitIosTextFields() async {
+    final mjpegPort = int.tryParse(_iosMjpegPortController.text.trim());
+    await _updateIosConfig(
+      (c) => c.copyWith(
+        receiverName: _iosReceiverNameController.text.trim().isEmpty
+            ? 'fScrcpy'
+            : _iosReceiverNameController.text.trim(),
+        pinCode: _iosPinController.text.replaceAll(RegExp(r'[^0-9]'), ''),
+        wdaEndpoint: _iosWdaUrlController.text.trim().isEmpty
+            ? 'http://127.0.0.1:8100'
+            : _iosWdaUrlController.text.trim(),
+        wdaMjpegPort: (mjpegPort != null && mjpegPort >= 1 && mjpegPort <= 65535)
+            ? mjpegPort
+            : c.wdaMjpegPort,
+      ),
+    );
   }
 
   Future<void> _pickCaptureDirectory() async {
@@ -440,6 +490,14 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                         onTap: () =>
                             setState(() => _section = SettingsSection.paths),
                       ),
+                      const SizedBox(height: 4),
+                      _NavTile(
+                        icon: Icons.tablet_mac_rounded,
+                        label: s.t.iosNavTitle,
+                        selected: _section == SettingsSection.ios,
+                        onTap: () =>
+                            setState(() => _section = SettingsSection.ios),
+                      ),
                     ],
                   ),
                 ),
@@ -500,6 +558,8 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                         ),
                       SettingsSection.paths =>
                         _buildPathsSection(context, s, settings),
+                      SettingsSection.ios =>
+                        _buildIosSection(context, s, settings),
                     },
                   ),
                 ),
@@ -1631,6 +1691,383 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildIosSection(
+    BuildContext context,
+    AppStrings s,
+    AppSettings settings,
+  ) {
+    final iosCfg = settings.iosMirrorConfig;
+    final airPlayActive = ref.watch(iosAirPlayProvider).isActive;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildIosUxPlayRuntimeCard(context, s, settings),
+        const SizedBox(height: 16),
+        _SettingsGroupCard(
+          title: s.t.iosAirPlayCardTitle,
+          description: s.t.iosAirPlayCardDesc,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _iosReceiverNameController,
+                enabled: !airPlayActive,
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: s.t.iosReceiverNameLabel,
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.airplay_rounded, size: 18),
+                ),
+                onSubmitted: (_) => _commitIosTextFields(),
+                onTapOutside: (_) => _commitIosTextFields(),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: DropdownButtonFormField<IosAirPlayResolutionPreset>(
+                      initialValue: iosCfg.resolution,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: s.t.iosResolutionLabel,
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        for (final preset in IosAirPlayResolutionPreset.values)
+                          DropdownMenuItem(
+                            value: preset,
+                            child: Text(preset.shortLabel),
+                          ),
+                      ],
+                      onChanged: airPlayActive
+                          ? null
+                          : (v) {
+                              if (v != null) {
+                                _updateIosConfig(
+                                  (c) => c.copyWith(resolution: v),
+                                );
+                              }
+                            },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: DropdownButtonFormField<int>(
+                      initialValue: iosCfg.maxFps <= 30 ? 30 : 60,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: s.t.iosFpsLabel,
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 60, child: Text('60 fps')),
+                        DropdownMenuItem(value: 30, child: Text('30 fps')),
+                      ],
+                      onChanged: airPlayActive
+                          ? null
+                          : (v) {
+                              if (v != null) {
+                                _updateIosConfig((c) => c.copyWith(maxFps: v));
+                              }
+                            },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.t.iosAudioToggle),
+                value: iosCfg.enableAudio,
+                onChanged: airPlayActive
+                    ? null
+                    : (v) => _updateIosConfig((c) => c.copyWith(enableAudio: v)),
+              ),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.t.iosLowLatencyToggle),
+                value: iosCfg.lowLatency,
+                onChanged: airPlayActive
+                    ? null
+                    : (v) => _updateIosConfig((c) => c.copyWith(lowLatency: v)),
+              ),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.t.iosPinToggle),
+                value: iosCfg.enablePin,
+                onChanged: airPlayActive
+                    ? null
+                    : (v) => _updateIosConfig((c) => c.copyWith(enablePin: v)),
+              ),
+              if (iosCfg.enablePin) ...[
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: 240,
+                  child: TextField(
+                    controller: _iosPinController,
+                    enabled: !airPlayActive,
+                    maxLength: 4,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      isDense: true,
+                      counterText: '',
+                      hintText: s.t.iosPinCodeHint,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => _commitIosTextFields(),
+                    onTapOutside: (_) => _commitIosTextFields(),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SettingsGroupCard(
+          title: s.t.iosWdaCardTitle,
+          description: s.t.iosWdaCardDesc,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _iosWdaUrlController,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: s.t.iosWdaEndpointLabel,
+                        border: const OutlineInputBorder(),
+                        prefixIcon: const Icon(Icons.link_rounded, size: 17),
+                      ),
+                      onSubmitted: (_) => _commitIosTextFields(),
+                      onTapOutside: (_) => _commitIosTextFields(),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 1,
+                    child: TextField(
+                      controller: _iosMjpegPortController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(5),
+                      ],
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: s.t.iosWdaMjpegPortLabel,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onSubmitted: (_) => _commitIosTextFields(),
+                      onTapOutside: (_) => _commitIosTextFields(),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.t.iosWdaAutoForwardUsb),
+                value: iosCfg.autoForwardUsb,
+                onChanged: (v) =>
+                    _updateIosConfig((c) => c.copyWith(autoForwardUsb: v)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildIosUxPlayRuntimeCard(
+    BuildContext context,
+    AppStrings s,
+    AppSettings settings,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final envAsync = ref.watch(iosEnvironmentProvider);
+    final env = envAsync.value;
+    final installer = ref.watch(uxPlayInstallerProvider);
+    final iosCfg = settings.iosMirrorConfig;
+
+    final sourceLabel = switch (env?.uxPlay.sourceLabel) {
+      'bundled' => s.t.iosSourceBundled,
+      'managed' => s.t.iosSourceManaged,
+      'custom' => s.t.iosSourceCustom,
+      final other? => other,
+      null => s.notInstalled,
+    };
+
+    final bonjourText = switch (env?.bonjourStatus) {
+      IosBonjourStatus.nativeSupported => s.t.iosEnvBonjourNative,
+      IosBonjourStatus.running => s.t.iosEnvBonjourRunning,
+      IosBonjourStatus.installedStopped => s.t.iosEnvBonjourStopped,
+      IosBonjourStatus.missing => s.t.iosEnvBonjourMissing,
+      _ => s.detecting,
+    };
+
+    return _SettingsGroupCard(
+      title: s.t.iosRuntimeCardTitle,
+      description: s.t.iosRuntimeCardDesc,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Chip(
+                avatar: Icon(
+                  (env?.uxPlay.isAvailable ?? false)
+                      ? Icons.check_circle_rounded
+                      : Icons.error_outline_rounded,
+                  size: 16,
+                  color: (env?.uxPlay.isAvailable ?? false)
+                      ? Colors.green
+                      : cs.error,
+                ),
+                label: Text(
+                  (env?.uxPlay.isAvailable ?? false)
+                      ? s.t.iosEnvUxPlayReady(sourceLabel)
+                      : s.t.iosEnvUxPlayMissing,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              Chip(
+                avatar: const Icon(Icons.wifi_tethering_rounded, size: 15),
+                label: Text(bonjourText, style: const TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+          if (env?.uxPlay.executablePath != null) ...[
+            const SizedBox(height: 6),
+            SelectableText(
+              env!.uxPlay.executablePath!,
+              style: AppTypography.mono(
+                context,
+                fontSize: 11,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (installer.isBusy) ...[
+            const SizedBox(height: 10),
+            LinearProgressIndicator(value: installer.fraction),
+            const SizedBox(height: 4),
+            Text(
+              installer.message,
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+          ] else if (installer.errorMessage != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              installer.errorMessage!,
+              style: TextStyle(fontSize: 12, color: cs.error),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (Platform.isWindows || Platform.isMacOS)
+                FilledButton.icon(
+                  onPressed: installer.isBusy
+                      ? null
+                      : () async {
+                          if (Platform.isWindows) {
+                            await ref
+                                .read(uxPlayInstallerProvider.notifier)
+                                .downloadLatestWindows();
+                          } else {
+                            await ref
+                                .read(uxPlayInstallerProvider.notifier)
+                                .installViaHomebrew();
+                          }
+                        },
+                  icon: const Icon(Icons.download_rounded, size: 17),
+                  label: Text(
+                    Platform.isWindows
+                        ? s.t.iosDownloadUxPlay
+                        : s.t.iosInstallUxPlayBrew,
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: installer.isBusy
+                    ? null
+                    : () async {
+                        final picked = await openFile(
+                          acceptedTypeGroups: const <XTypeGroup>[
+                            XTypeGroup(
+                              label: 'ZIP Archive',
+                              extensions: <String>['zip'],
+                            ),
+                          ],
+                        );
+                        if (picked == null) return;
+                        await ref
+                            .read(uxPlayInstallerProvider.notifier)
+                            .importOfflineZip(picked.path);
+                      },
+                icon: const Icon(Icons.archive_outlined, size: 16),
+                label: Text(s.t.iosImportUxPlayZip),
+              ),
+              OutlinedButton.icon(
+                onPressed: installer.isBusy
+                    ? null
+                    : () async {
+                        final picked = await openFile(
+                          acceptedTypeGroups: Platform.isWindows
+                              ? const <XTypeGroup>[
+                                  XTypeGroup(
+                                    label: 'Executable',
+                                    extensions: <String>['exe'],
+                                  ),
+                                ]
+                              : const <XTypeGroup>[],
+                        );
+                        if (picked == null) return;
+                        await ref
+                            .read(appSettingsProvider.notifier)
+                            .setIosMirrorConfig(
+                              iosCfg.copyWith(customUxPlayPath: picked.path),
+                            );
+                        await ref
+                            .read(iosEnvironmentProvider.notifier)
+                            .refresh();
+                      },
+                icon: const Icon(Icons.folder_open_rounded, size: 16),
+                label: Text(s.t.iosEnvBrowseUxPlay),
+              ),
+              if (iosCfg.customUxPlayPath != null)
+                TextButton(
+                  onPressed: () async {
+                    await ref
+                        .read(appSettingsProvider.notifier)
+                        .setIosMirrorConfig(
+                          iosCfg.copyWith(clearCustomUxPlayPath: true),
+                        );
+                    await ref.read(iosEnvironmentProvider.notifier).refresh();
+                  },
+                  child: Text(s.t.iosEnvClearUxPlay),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

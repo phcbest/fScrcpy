@@ -4,8 +4,10 @@ import 'package:fscrcpy/app/app.dart';
 import 'package:fscrcpy/app/providers.dart';
 import 'package:fscrcpy/core/adb/adb_socket_client.dart';
 import 'package:fscrcpy/core/binary/binary_info.dart';
+import 'package:fscrcpy/core/ios/usbmuxd_client.dart';
 import 'package:fscrcpy/core/storage/app_settings_store.dart';
 import 'package:fscrcpy/features/devices/device_registry_notifier.dart';
+import 'package:fscrcpy/features/ios/ios_mirror_notifier.dart';
 
 class _FakeAppSettingsNotifier extends AppSettingsNotifier {
   @override
@@ -36,6 +38,11 @@ class _FakeDeviceRegistryNotifier extends DeviceRegistryNotifier {
       );
 }
 
+class _FakeIosUsbDevicesNotifier extends IosUsbDevicesNotifier {
+  @override
+  Map<int, UsbmuxdDevice> build() => const <int, UsbmuxdDevice>{};
+}
+
 void main() {
   testWidgets('FScrcpyApp renders empty workbench cleanly', (tester) async {
     await tester.pumpWidget(
@@ -44,6 +51,7 @@ void main() {
           appSettingsProvider.overrideWith(_FakeAppSettingsNotifier.new),
           environmentStatusProvider.overrideWith(_FakeEnvironmentNotifier.new),
           deviceRegistryProvider.overrideWith(_FakeDeviceRegistryNotifier.new),
+          iosUsbDevicesProvider.overrideWith(_FakeIosUsbDevicesNotifier.new),
         ],
         child: const FScrcpyApp(),
       ),

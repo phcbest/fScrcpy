@@ -11,18 +11,24 @@ import '../../app/app_localizations.dart';
 import '../../app/app_typography.dart';
 import '../../app/providers.dart';
 import '../../core/ios/airplay_receiver_driver.dart';
+import '../../core/ios/ios_device.dart';
 import '../../core/ios/ios_mirror_config.dart';
 import '../../core/ios/ios_runtime_resolver.dart';
 import '../../core/ios/wda_control_client.dart';
 import '../../core/storage/app_settings_store.dart';
 import 'ios_mirror_notifier.dart';
 
-/// Completely decoupled iOS & iPadOS workspace combining:
+/// Completely decoupled iOS & iPadOS device workspace combining:
 /// 1. Zero-signing AirPlay 2 wireless display & audio via `uxplay`
 /// 2. Pure-software WebDriverAgent (WDA) touch, swipe, scroll, keyboard &
 ///    hardware-key control with an interactive live preview canvas.
 class IosMirrorWorkspace extends ConsumerStatefulWidget {
-  const IosMirrorWorkspace({super.key});
+  const IosMirrorWorkspace({
+    super.key,
+    this.selectedDevice,
+  });
+
+  final ManagedIosDevice? selectedDevice;
 
   @override
   ConsumerState<IosMirrorWorkspace> createState() => _IosMirrorWorkspaceState();
@@ -77,6 +83,16 @@ class _IosMirrorWorkspaceState extends ConsumerState<IosMirrorWorkspace> {
     if (file == null || !mounted) return;
     await _updateConfig((c) => c.copyWith(customUxPlayPath: file.path));
     await ref.read(iosEnvironmentProvider.notifier).refresh();
+  }
+
+  Future<void> _importOfflineUxPlayZip() async {
+    final file = await openFile(
+      acceptedTypeGroups: const <XTypeGroup>[
+        XTypeGroup(label: 'ZIP Archive', extensions: <String>['zip']),
+      ],
+    );
+    if (file == null || !mounted) return;
+    await ref.read(uxPlayInstallerProvider.notifier).importOfflineZip(file.path);
   }
 
   Future<void> _clearCustomUxPlay() async {
@@ -264,7 +280,9 @@ class _IosMirrorWorkspaceState extends ConsumerState<IosMirrorWorkspace> {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
-              Icons.tablet_mac_rounded,
+              (widget.selectedDevice?.isPad ?? false)
+                  ? Icons.tablet_mac_rounded
+                  : Icons.phone_iphone_rounded,
               color: cs.primary,
               size: 22,
             ),
@@ -275,14 +293,16 @@ class _IosMirrorWorkspaceState extends ConsumerState<IosMirrorWorkspace> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  s.t.iosWorkspaceTitle,
+                  widget.selectedDevice?.displayName ?? s.t.iosWorkspaceTitle,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  s.t.iosWorkspaceSubtitle,
+                  widget.selectedDevice != null
+                      ? '${widget.selectedDevice!.platformTag} · ${widget.selectedDevice!.transportSummary}${widget.selectedDevice!.osVersion.isNotEmpty ? " · ${widget.selectedDevice!.osVersion}" : ""}'
+                      : s.t.iosWorkspaceSubtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -319,6 +339,7 @@ class _IosMirrorWorkspaceState extends ConsumerState<IosMirrorWorkspace> {
   ) {
     final env = envAsync.value;
     final uxReady = env?.uxPlay.isAvailable ?? false;
+    final installer = ref.watch(uxPlayInstallerProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -331,7 +352,15 @@ class _IosMirrorWorkspaceState extends ConsumerState<IosMirrorWorkspace> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildEnvStatusWrap(s, cs, env, config),
-              if (env != null && !uxReady) ...[
+              if (installer.isBusy) ...[
+                const SizedBox(height: 10),
+                LinearProgressIndicator(value: installer.fraction),
+                const SizedBox(height: 4),
+                Text(
+                  installer.message,
+                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                ),
+              ] else if (installer.errorMessage != null) ...[
                 const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.all(10),
@@ -340,12 +369,46 @@ class _IosMirrorWorkspaceState extends ConsumerState<IosMirrorWorkspace> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    s.t.iosEnvUxPlayMissingHint,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: cs.onErrorContainer,
-                    ),
+                    installer.errorMessage!,
+                    style: TextStyle(fontSize: 12, color: cs.onErrorContainer),
                   ),
+                ),
+              ],
+              if (env != null && !uxReady && !installer.isBusy) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (Platform.isWindows || Platform.isMacOS)
+                      FilledButton.icon(
+                        onPressed: () async {
+                          final ok = Platform.isWindows
+                              ? await ref
+                                  .read(uxPlayInstallerProvider.notifier)
+                                  .downloadLatestWindows()
+                              : await ref
+                                  .read(uxPlayInstallerProvider.notifier)
+                                  .installViaHomebrew();
+                          if (ok && mounted) {
+                            await ref
+                                .read(iosAirPlayProvider.notifier)
+                                .startReceiver();
+                          }
+                        },
+                        icon: const Icon(Icons.download_rounded, size: 17),
+                        label: Text(
+                          Platform.isWindows
+                              ? s.t.iosDownloadUxPlay
+                              : s.t.iosInstallUxPlayBrew,
+                        ),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: _importOfflineUxPlayZip,
+                      icon: const Icon(Icons.archive_outlined, size: 16),
+                      label: Text(s.t.iosImportUxPlayZip),
+                    ),
+                  ],
                 ),
               ],
               const SizedBox(height: 12),
@@ -359,18 +422,20 @@ class _IosMirrorWorkspaceState extends ConsumerState<IosMirrorWorkspace> {
                               foregroundColor: cs.onError,
                             )
                           : null,
-                      onPressed: () async {
-                        if (airPlay.isActive) {
-                          await ref
-                              .read(iosAirPlayProvider.notifier)
-                              .stopReceiver();
-                        } else {
-                          await _commitTextFieldsToConfig();
-                          await ref
-                              .read(iosAirPlayProvider.notifier)
-                              .startReceiver();
-                        }
-                      },
+                      onPressed: installer.isBusy
+                          ? null
+                          : () async {
+                              if (airPlay.isActive) {
+                                await ref
+                                    .read(iosAirPlayProvider.notifier)
+                                    .stopReceiver();
+                              } else {
+                                await _commitTextFieldsToConfig();
+                                await ref
+                                    .read(iosAirPlayProvider.notifier)
+                                    .startReceiver();
+                              }
+                            },
                       icon: Icon(
                         airPlay.isActive
                             ? Icons.stop_rounded
@@ -721,7 +786,14 @@ class _IosMirrorWorkspaceState extends ConsumerState<IosMirrorWorkspace> {
       children: [
         _EnvChip(
           label: env.uxPlay.isAvailable
-              ? s.t.iosEnvUxPlayReady(env.uxPlay.sourceLabel ?? 'PATH')
+              ? s.t.iosEnvUxPlayReady(
+                  switch (env.uxPlay.sourceLabel) {
+                    'bundled' => s.t.iosSourceBundled,
+                    'managed' => s.t.iosSourceManaged,
+                    'custom' => s.t.iosSourceCustom,
+                    _ => env.uxPlay.sourceLabel ?? 'PATH',
+                  },
+                )
               : s.t.iosEnvUxPlayMissing,
           color: env.uxPlay.isAvailable ? Colors.green : cs.error,
           tooltip: env.uxPlay.executablePath,
@@ -808,7 +880,11 @@ class _IosMirrorWorkspaceState extends ConsumerState<IosMirrorWorkspace> {
                           await _commitTextFieldsToConfig();
                           await ref
                               .read(iosWdaControllerProvider.notifier)
-                              .connect();
+                              .connect(
+                                selectedUdid: widget.selectedDevice?.udid,
+                                usbmuxDeviceId:
+                                    widget.selectedDevice?.usbmuxDeviceId,
+                              );
                         }
                       },
                 icon: Icon(

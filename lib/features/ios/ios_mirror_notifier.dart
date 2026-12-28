@@ -7,8 +7,11 @@ import 'package:path/path.dart' as p;
 
 import '../../app/providers.dart';
 import '../../core/ios/airplay_receiver_driver.dart';
+import '../../core/ios/ios_device.dart';
 import '../../core/ios/ios_runtime_resolver.dart';
 import '../../core/ios/ios_usb_forwarder.dart';
+import '../../core/ios/usbmuxd_client.dart';
+import '../../core/ios/uxplay_runtime_manager.dart';
 import '../../core/ios/wda_control_client.dart';
 import '../../core/storage/app_data_paths.dart';
 import '../../core/storage/app_settings_store.dart';
@@ -16,6 +19,275 @@ import '../../core/storage/app_settings_store.dart';
 /// Stateless runtime resolver for iOS / iPadOS dependencies.
 final iosRuntimeResolverProvider = Provider<IosRuntimeResolver>((ref) {
   return const IosRuntimeResolver();
+});
+
+final uxPlayRuntimeManagerProvider = Provider<UxPlayRuntimeManager>((ref) {
+  return const UxPlayRuntimeManager();
+});
+
+final usbmuxdClientProvider = Provider<UsbmuxdClient>((ref) {
+  return const UsbmuxdClient();
+});
+
+/// State for in-app 1-click UxPlay download / offline ZIP import / Homebrew install.
+class UxPlayInstallState {
+  const UxPlayInstallState({
+    this.stage = UxPlayInstallStage.idle,
+    this.message = '',
+    this.fraction,
+    this.errorMessage,
+  });
+
+  final UxPlayInstallStage stage;
+  final String message;
+  final double? fraction;
+  final String? errorMessage;
+
+  bool get isBusy =>
+      stage == UxPlayInstallStage.fetchingMetadata ||
+      stage == UxPlayInstallStage.downloading ||
+      stage == UxPlayInstallStage.extracting;
+}
+
+class UxPlayInstallerNotifier extends Notifier<UxPlayInstallState> {
+  @override
+  UxPlayInstallState build() => const UxPlayInstallState();
+
+  Future<bool> downloadLatestWindows() async {
+    if (state.isBusy) return false;
+    final mirrorPrefix =
+        ref.read(appSettingsProvider).value?.runtimeMirrorPrefix;
+    try {
+      await ref.read(uxPlayRuntimeManagerProvider).downloadLatestWindows(
+            mirrorPrefix: mirrorPrefix,
+            onProgress: (p) {
+              state = UxPlayInstallState(
+                stage: p.stage,
+                message: p.message,
+                fraction: p.fraction,
+              );
+            },
+          );
+      // Clear any stale custom path so the newly installed managed runtime wins.
+      final settings =
+          ref.read(appSettingsProvider).value ?? const AppSettings();
+      if (settings.iosMirrorConfig.customUxPlayPath != null) {
+        await ref.read(appSettingsProvider.notifier).setIosMirrorConfig(
+              settings.iosMirrorConfig.copyWith(clearCustomUxPlayPath: true),
+            );
+      }
+      await ref.read(iosEnvironmentProvider.notifier).refresh();
+      return true;
+    } catch (e) {
+      state = UxPlayInstallState(
+        stage: UxPlayInstallStage.failed,
+        message: '',
+        errorMessage: '$e',
+      );
+      return false;
+    }
+  }
+
+  Future<bool> importOfflineZip(String zipPath) async {
+    if (state.isBusy) return false;
+    try {
+      await ref.read(uxPlayRuntimeManagerProvider).importOfflineZip(
+            zipPath,
+            onProgress: (p) {
+              state = UxPlayInstallState(
+                stage: p.stage,
+                message: p.message,
+                fraction: p.fraction,
+              );
+            },
+          );
+      final settings =
+          ref.read(appSettingsProvider).value ?? const AppSettings();
+      if (settings.iosMirrorConfig.customUxPlayPath != null) {
+        await ref.read(appSettingsProvider.notifier).setIosMirrorConfig(
+              settings.iosMirrorConfig.copyWith(clearCustomUxPlayPath: true),
+            );
+      }
+      await ref.read(iosEnvironmentProvider.notifier).refresh();
+      return true;
+    } catch (e) {
+      state = UxPlayInstallState(
+        stage: UxPlayInstallStage.failed,
+        message: '',
+        errorMessage: '$e',
+      );
+      return false;
+    }
+  }
+
+  Future<bool> installViaHomebrew() async {
+    if (state.isBusy) return false;
+    try {
+      await ref.read(uxPlayRuntimeManagerProvider).installViaHomebrew(
+            onProgress: (p) {
+              state = UxPlayInstallState(
+                stage: p.stage,
+                message: p.message,
+                fraction: p.fraction,
+              );
+            },
+          );
+      await ref.read(iosEnvironmentProvider.notifier).refresh();
+      return true;
+    } catch (e) {
+      state = UxPlayInstallState(
+        stage: UxPlayInstallStage.failed,
+        message: '',
+        errorMessage: '$e',
+      );
+      return false;
+    }
+  }
+}
+
+final uxPlayInstallerProvider =
+    NotifierProvider<UxPlayInstallerNotifier, UxPlayInstallState>(
+  UxPlayInstallerNotifier.new,
+);
+
+/// Real-time registry of USB-attached Apple devices streamed directly from the
+/// host `usbmuxd` daemon (`127.0.0.1:27015` on Windows / `/var/run/usbmuxd` on
+/// macOS & Linux) with zero external CLI polling.
+class IosUsbDevicesNotifier extends Notifier<Map<int, UsbmuxdDevice>> {
+  StreamSubscription<UsbmuxdEvent>? _sub;
+  Timer? _retryTimer;
+  bool _disposed = false;
+
+  @override
+  Map<int, UsbmuxdDevice> build() {
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      _retryTimer?.cancel();
+      unawaited(_sub?.cancel());
+    });
+    _connect();
+    return const <int, UsbmuxdDevice>{};
+  }
+
+  void reconnect() {
+    _retryTimer?.cancel();
+    unawaited(_sub?.cancel());
+    _sub = null;
+    _connect();
+  }
+
+  void _connect() {
+    if (_disposed) return;
+    _sub?.cancel();
+    _sub = ref.read(usbmuxdClientProvider).watchDevices().listen(
+      (event) {
+        if (_disposed) return;
+        if (event is UsbmuxdAttachedEvent) {
+          state = Map<int, UsbmuxdDevice>.unmodifiable(<int, UsbmuxdDevice>{
+            ...state,
+            event.device.deviceId: event.device,
+          });
+        } else if (event is UsbmuxdDetachedEvent) {
+          if (state.containsKey(event.deviceId)) {
+            final next = Map<int, UsbmuxdDevice>.of(state)
+              ..remove(event.deviceId);
+            state = Map<int, UsbmuxdDevice>.unmodifiable(next);
+          }
+        }
+      },
+      onError: (_) {
+        if (_disposed) return;
+        if (state.isNotEmpty) state = const <int, UsbmuxdDevice>{};
+        _scheduleRetry();
+      },
+      onDone: () {
+        if (_disposed) return;
+        if (state.isNotEmpty) state = const <int, UsbmuxdDevice>{};
+        _scheduleRetry();
+      },
+    );
+  }
+
+  void _scheduleRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = Timer(const Duration(seconds: 6), _connect);
+  }
+}
+
+final iosUsbDevicesProvider =
+    NotifierProvider<IosUsbDevicesNotifier, Map<int, UsbmuxdDevice>>(
+  IosUsbDevicesNotifier.new,
+);
+
+/// Unified, decoupled list of discovered Apple devices (USB via `usbmuxd` +
+/// live AirPlay 2 clients + connected WDA sessions) ready to be rendered inside
+/// the main sidebar alongside Android devices.
+final managedIosDevicesProvider = Provider<List<ManagedIosDevice>>((ref) {
+  final usbMap = ref.watch(iosUsbDevicesProvider);
+  final airPlay = ref.watch(iosAirPlayProvider);
+  final wda = ref.watch(iosWdaControllerProvider);
+
+  final list = <ManagedIosDevice>[];
+  final wdaInfo = wda.deviceInfo;
+
+  // 1. Add all USB-attached iPhones / iPads discovered via pure-Dart usbmuxd.
+  for (final usb in usbMap.values) {
+    final isAirPlayActive = airPlay.status == AirPlayReceiverState.mirroring;
+    final attachWda = wda.isConnected && wdaInfo != null && usbMap.length == 1;
+    final name = (isAirPlayActive && airPlay.connectedClientName != null)
+        ? airPlay.connectedClientName!
+        : (attachWda && wdaInfo.deviceModel != 'iOS / iPadOS'
+            ? wdaInfo.deviceModel
+            : usb.defaultDisplayName);
+    final isPad = usb.looksLikeIpad ||
+        name.toLowerCase().contains('ipad') ||
+        (attachWda && wdaInfo.screenWidth > 600);
+
+    list.add(
+      ManagedIosDevice(
+        id: usb.udid,
+        displayName: name,
+        usbmuxDeviceId: usb.deviceId,
+        udid: usb.udid,
+        isPad: isPad,
+        hasUsb: true,
+        hasAirPlay: isAirPlayActive && usbMap.length == 1,
+        hasWda: attachWda,
+        osVersion: attachWda ? wdaInfo.osVersion : '',
+        streamResolution: isAirPlayActive ? airPlay.streamResolution : null,
+      ),
+    );
+  }
+
+  // 2. If an AirPlay or WDA session is active with no USB entry matching it,
+  // expose it directly as a live wireless Apple device in the sidebar.
+  if (list.isEmpty &&
+      (airPlay.status == AirPlayReceiverState.mirroring ||
+          airPlay.connectedClientName != null ||
+          wda.isConnected)) {
+    final name = airPlay.connectedClientName ??
+        (wdaInfo != null && wdaInfo.deviceModel != 'iOS / iPadOS'
+            ? wdaInfo.deviceModel
+            : 'iPhone / iPad');
+    final isPad = name.toLowerCase().contains('ipad') ||
+        (wdaInfo != null && wdaInfo.screenWidth > 600);
+    list.add(
+      ManagedIosDevice(
+        id: 'wireless_apple_device',
+        displayName: name,
+        isPad: isPad,
+        hasUsb: false,
+        hasAirPlay: airPlay.status == AirPlayReceiverState.mirroring ||
+            airPlay.connectedClientName != null,
+        hasWda: wda.isConnected,
+        osVersion: wdaInfo?.osVersion ?? '',
+        streamResolution: airPlay.streamResolution,
+      ),
+    );
+  }
+
+  return List<ManagedIosDevice>.unmodifiable(list);
 });
 
 /// Probed local environment status for iOS / iPadOS (AirPlay + Bonjour + USB).
@@ -322,17 +594,24 @@ class IosWdaState {
 /// Manages pure-software W3C WebDriverAgent control + live interactive preview
 /// frames for iOS & iPadOS, with optional automatic USB port forwarding.
 class IosWdaControllerNotifier extends Notifier<IosWdaState> {
-  final WdaControlClient _client = WdaControlClient();
+  WdaControlClient? _client;
   final IosUsbForwarder _usbForwarder = IosUsbForwarder();
+  UsbmuxdLoopbackProxy? _usbmuxProxy;
   StreamSubscription<Uint8List>? _mjpegSub;
   Timer? _pollTimer;
   bool _pollInFlight = false;
 
+  WdaControlClient _ensureClient() => _client ??= WdaControlClient();
+
   @override
   IosWdaState build() {
+    _usbmuxProxy = UsbmuxdLoopbackProxy(
+      client: ref.read(usbmuxdClientProvider),
+    );
     ref.onDispose(() {
       unawaited(_stopStreamsAndForwarder());
-      _client.close();
+      _client?.close();
+      _client = null;
     });
     return const IosWdaState();
   }
@@ -343,10 +622,11 @@ class IosWdaControllerNotifier extends Notifier<IosWdaState> {
     _pollInFlight = false;
     await _mjpegSub?.cancel();
     _mjpegSub = null;
+    await _usbmuxProxy?.stopAll();
     await _usbForwarder.stopAll();
   }
 
-  Future<void> connect({String? selectedUdid}) async {
+  Future<void> connect({String? selectedUdid, int? usbmuxDeviceId}) async {
     final settings =
         ref.read(appSettingsProvider).value ?? const AppSettings();
     final config = settings.iosMirrorConfig;
@@ -371,24 +651,45 @@ class IosWdaControllerNotifier extends Notifier<IosWdaState> {
               uri.host == '::1');
 
       if (config.autoForwardUsb && isLoopback) {
-        final env = ref.read(iosEnvironmentProvider).value ??
-            await ref
-                .read(iosRuntimeResolverProvider)
-                .inspect(customUxPlayPath: config.customUxPlayPath);
-        if (env.usbForwarder.isAvailable && env.usbForwarderKind != null) {
-          final controlPort = uri.hasPort ? uri.port : 8100;
-          await _usbForwarder.startForwarding(
-            executablePath: env.usbForwarder.executablePath!,
-            kind: env.usbForwarderKind!,
-            controlPort: controlPort,
-            mjpegPort: config.wdaMjpegPort,
-            udid: selectedUdid,
+        final controlPort = uri.hasPort ? uri.port : 8100;
+
+        // Prefer zero-dependency pure-Dart usbmuxd TCP proxy when a USB Apple
+        // device is discovered directly via usbmuxd.
+        final usbMap = ref.read(iosUsbDevicesProvider);
+        final resolvedUsbId = usbmuxDeviceId ??
+            (selectedUdid != null
+                ? usbMap.values
+                    .where((d) => d.udid == selectedUdid)
+                    .firstOrNull
+                    ?.deviceId
+                : usbMap.values.firstOrNull?.deviceId);
+
+        if (resolvedUsbId != null) {
+          await _usbmuxProxy?.start(
+            deviceId: resolvedUsbId,
+            ports: <int>[controlPort, config.wdaMjpegPort],
           );
           usbForwarded = true;
+        } else {
+          // Fallback to external CLI forwarder if present on PATH.
+          final env = ref.read(iosEnvironmentProvider).value ??
+              await ref
+                  .read(iosRuntimeResolverProvider)
+                  .inspect(customUxPlayPath: config.customUxPlayPath);
+          if (env.usbForwarder.isAvailable && env.usbForwarderKind != null) {
+            await _usbForwarder.startForwarding(
+              executablePath: env.usbForwarder.executablePath!,
+              kind: env.usbForwarderKind!,
+              controlPort: controlPort,
+              mjpegPort: config.wdaMjpegPort,
+              udid: selectedUdid,
+            );
+            usbForwarded = true;
+          }
         }
       }
 
-      final info = await _client.connect(
+      final info = await _ensureClient().connect(
         baseUrl: baseUrl,
         mjpegUrl: mjpegUrl,
       );
@@ -402,6 +703,7 @@ class IosWdaControllerNotifier extends Notifier<IosWdaState> {
 
       _startPreviewStream(info);
     } catch (e) {
+      await _usbmuxProxy?.stopAll();
       await _usbForwarder.stopAll();
       state = state.copyWith(
         status: IosWdaStatus.error,
@@ -420,7 +722,7 @@ class IosWdaControllerNotifier extends Notifier<IosWdaState> {
     var receivedMjpegFrame = false;
     state = state.copyWith(previewTransport: IosPreviewTransport.mjpeg);
 
-    _mjpegSub = _client.streamMjpegFrames(info.mjpegUrl).listen(
+    _mjpegSub = _ensureClient().streamMjpegFrames(info.mjpegUrl).listen(
       (frame) {
         receivedMjpegFrame = true;
         state = state.copyWith(
@@ -462,7 +764,7 @@ class IosWdaControllerNotifier extends Notifier<IosWdaState> {
       if (!state.isConnected || _pollInFlight) return;
       _pollInFlight = true;
       try {
-        final png = await _client.captureScreenshotPng(info);
+        final png = await _ensureClient().captureScreenshotPng(info);
         if (!state.isConnected) return;
         state = state.copyWith(
           latestFrameBytes: png,
@@ -491,8 +793,10 @@ class IosWdaControllerNotifier extends Notifier<IosWdaState> {
     final info = state.deviceInfo;
     if (info == null) return;
     try {
-      final (w, h) = await _client.getWindowSize(info.baseUrl, info.sessionId);
-      final ori = await _client.getOrientation(info.baseUrl, info.sessionId);
+      final (w, h) =
+          await _ensureClient().getWindowSize(info.baseUrl, info.sessionId);
+      final ori =
+          await _ensureClient().getOrientation(info.baseUrl, info.sessionId);
       state = state.copyWith(
         deviceInfo: info.copyWith(
           screenWidth: w,
@@ -517,10 +821,10 @@ class IosWdaControllerNotifier extends Notifier<IosWdaState> {
   }
 
   Future<void> tap(double x, double y) =>
-      _runControl((info) => _client.tap(info, x, y));
+      _runControl((info) => _ensureClient().tap(info, x, y));
 
   Future<void> longPress(double x, double y) =>
-      _runControl((info) => _client.longPress(info, x, y));
+      _runControl((info) => _ensureClient().longPress(info, x, y));
 
   Future<void> swipe({
     required double fromX,
@@ -530,7 +834,7 @@ class IosWdaControllerNotifier extends Notifier<IosWdaState> {
     int durationMs = 260,
   }) =>
       _runControl(
-        (info) => _client.swipe(
+        (info) => _ensureClient().swipe(
           info,
           fromX: fromX,
           fromY: fromY,
@@ -556,19 +860,22 @@ class IosWdaControllerNotifier extends Notifier<IosWdaState> {
   }
 
   Future<void> typeText(String text) =>
-      _runControl((info) => _client.typeText(info, text));
+      _runControl((info) => _ensureClient().typeText(info, text));
 
-  Future<void> pressHome() => _runControl(_client.pressHome);
+  Future<void> pressHome() =>
+      _runControl((info) => _ensureClient().pressHome(info));
 
-  Future<void> lockDevice() => _runControl(_client.lock);
+  Future<void> lockDevice() =>
+      _runControl((info) => _ensureClient().lock(info));
 
-  Future<void> unlockDevice() => _runControl(_client.unlock);
+  Future<void> unlockDevice() =>
+      _runControl((info) => _ensureClient().unlock(info));
 
   Future<void> volumeUp() =>
-      _runControl((info) => _client.pressButton(info, 'volumeUp'));
+      _runControl((info) => _ensureClient().pressButton(info, 'volumeUp'));
 
   Future<void> volumeDown() =>
-      _runControl((info) => _client.pressButton(info, 'volumeDown'));
+      _runControl((info) => _ensureClient().pressButton(info, 'volumeDown'));
 
   Future<Directory> _resolveIosCaptureDir(String? customDir) async {
     final trimmed = customDir?.trim();
@@ -596,7 +903,7 @@ class IosWdaControllerNotifier extends Notifier<IosWdaState> {
     if (info == null) return null;
     state = state.copyWith(busyAction: true, clearError: true);
     try {
-      final png = await _client.captureScreenshotPng(info);
+      final png = await _ensureClient().captureScreenshotPng(info);
       final settings =
           ref.read(appSettingsProvider).value ?? const AppSettings();
       final outDir = await _resolveIosCaptureDir(settings.captureSaveDir);
