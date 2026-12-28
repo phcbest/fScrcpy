@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-28
+
+### Highlights / 版本亮点
+
+- **Unified iOS / iPadOS AirPlay 2 Experience & Bundled UxPlay Runtime / 统一 iOS 投屏体验、内置 UxPlay 运行时与常驻功能引导**
+  - Unified Apple devices (real-time pure-Dart `usbmuxd` USB discovery + active AirPlay 2 clients) directly into the main device sidebar alongside Android devices, added an **iPhone / iPad** tab to the Wireless Connect dialog, a dedicated **iOS / iPadOS** section in Settings Center, an onboarding card on the welcome screen, and a persistent **`?` Quick Guide** button in the sidebar header.
+  - Bundled `uxplay-windows` (with `mDNSResponder.exe` / `dnssd.dll`) into Windows release packages, added in-app **1-click download / offline ZIP import / macOS Homebrew install** (`UxPlayRuntimeManager`), fixed `uxplay-windows` `arguments.txt` configuration, and ensured clean Windows child-process shutdown (`taskkill /T /F`).
+  - 将 iPhone / iPad（纯 Dart `usbmuxd` USB 实时发现 + AirPlay 2 活跃设备）直接融入左侧统一设备列表，无线连接弹窗新增 Apple 标签页，设置中心独立拆出 **iOS / iPadOS** 栏目，并在欢迎页与侧边栏顶部新增常驻 `?` 功能引导入口；Windows 发行版直接内置 `UxPlay` 运行时，同时支持应用内一键下载、导入离线 ZIP 与 macOS Homebrew 安装。
+- **High-Resolution AirPlay 2 Presets, H.265 (HEVC) & True 60fps Fixes / 高分辨率 AirPlay 2 预设、H.265 编码与真 60fps 修复**
+  - Upgraded the default AirPlay 2 preset to **`2K QHD (2560×1440)` + H.265 + 60 fps** and expanded presets to **7 tiers**: `720p HD`, `1080p FHD`, `1080p Portrait (1080×1920)`, `2K QHD (2560×1440)`, `2K Portrait (1440×2560)`, `iPad Pro 4:3 (2732×2048)`, and `4K UHD (3840×2160)`, with an explicit **H.265 / HEVC** toggle synced across both the workspace and Settings Center.
+  - Fixed three `UxPlay` protocol flags: added explicit `-fps <30|60>` (preventing UxPlay's default 30fps cap), added `-h265` (preventing 1080p H.264 fallback on 2K/4K streams), and replaced Audio-Only `-async` with Mirror low-latency `-vsync no`.
+  - Streamlined the iOS workspace by removing the complex `WebDriverAgent (WDA)` signing/forwarding workflow in favor of a clean, zero-setup AirPlay 2 mirroring workbench (with 6-language ARB updates).
+  - 默认 AirPlay 2 画质升级为 **`2K QHD (2560×1440)` + H.265 + 60fps**，扩展至 7 档覆盖横屏/iPhone 竖屏防模糊/iPad Pro 4:3/4K 超清的分辨率预设与显式 H.265 开关；修复 `UxPlay` 缺失 `-fps 60` 被限 30 帧、缺 `-h265` 无法突破 1080p 及 `-async` 误用（改为 `-vsync no`）三大底层参数问题；移除繁琐的 `WebDriverAgent` 签名连接方式，聚焦清爽零门槛的 AirPlay 2 无线投屏体验。
+
 ## [1.2.0] - 2026-12-28
 
 ### Highlights / 版本亮点
