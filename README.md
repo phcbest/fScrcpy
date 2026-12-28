@@ -142,7 +142,8 @@ Instead of polling `adb devices` in a loop or reimplementing fragile video decod
 
 ### iOS & iPadOS AirPlay 2 Wireless Mirroring (Decoupled)
 - **100% decoupled from Android**: Lives in its own subsystem (`lib/core/ios/` & `lib/features/ios/`) and integrates smoothly into the unified device sidebar so Android and iPhone/iPad sessions run side-by-side without interfering with ADB or `scrcpy`.
-- **Zero-signing AirPlay 2 wireless mirroring (`UxPlay`)**: 60fps H.264/HEVC video + audio sync for both iPhone and iPad with pre-bundled Windows runtime, in-app 1-click download / offline ZIP import, automatic environment checks (`uxplay`, Windows `Bonjour` / macOS mDNS / Linux Avahi), receiver name, resolution (`720p–4K`), FPS (`30/60`), optional 4-digit PIN, and live receiver logs. See the full **[iOS & iPadOS Guide](docs/IOS_IPADOS_GUIDE.md)**.
+- **Zero-signing AirPlay 2 wireless mirroring (`UxPlay`)**: 60fps H.264/HEVC video + audio sync for both iPhone and iPad with pre-bundled Windows runtime, in-app 1-click download / offline ZIP import, automatic environment checks (`uxplay`, Windows `Bonjour` / macOS mDNS / Linux Avahi), receiver name, 7 curated resolution presets (`720p`–`4K UHD`, portrait iPhone & `iPad Pro 4:3`), H.265 toggle, true `30/60fps`, optional 4-digit PIN, and live receiver logs. See the full **[iOS & iPadOS Guide](docs/IOS_IPADOS_GUIDE.md)**.
+- **Zero-signing Remote Control via ESP32-C3 BLE HID *(Planned / Upcoming)***: Upcoming plug-and-play USB-C **ESP32-C3** Bluetooth 5.0 HID bridge (mouse, scroll, keyboard & system keys for iOS / iPadOS with zero Apple ID signing, zero Developer Mode, and browser 1-click firmware flashing — currently awaiting hardware arrival to begin bring-up). Track progress in **[docs/IOS_ESP32_HID_TODO.md](docs/IOS_ESP32_HID_TODO.md)**.
 
 ### Desktop Craftsmanship
 - **Zero-white-flash centered launch**: Preloads user settings before frame 1, syncs Win32 titlebar & `WM_ERASEBKGND` theme brush, and defers window reveal until the first themed frame presents.
@@ -403,6 +404,9 @@ flutter test test/core/runtime_update_flow_test.dart
   - Android Studio ADB version alignment & one-click Jump-to-Code from top Activity / Crash stack
   - Batch multi-device broadcast actions (multi-install, proxy toggle, DeepLink & UI comparison canvas)
   - Remote ADB host over encrypted SSH / Tailscale / WireGuard tunnels & remote profile sync
+- [ ] **Sprint 5 — iOS / iPadOS Zero-Signing Remote Control via ESP32-C3 BLE HID *(Planned)*** *(see [docs/IOS_ESP32_HID_TODO.md](docs/IOS_ESP32_HID_TODO.md))*:
+  - Open-source ESP32-C3 NimBLE composite HID firmware (Mouse + Wheel + Keyboard + Consumer Control) with browser 1-click ESP Web Tools flashing
+  - Pluggable `IosHidTransport` & `Esp32SerialHidBridge` (USB-CDC auto-discovery, low-latency input capture & shortcut mapping for iPhone and iPad)
 
 ---
 

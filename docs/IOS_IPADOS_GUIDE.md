@@ -54,3 +54,11 @@ sudo systemctl enable --now avahi-daemon
   - On Windows, confirm **Bonjour Service** shows **Running** in `fScrcpy`, and allow `uxplay-windows.exe` / `mDNSResponder.exe` through Windows Defender Firewall (Private network).
 - **Audio does not play or stutters / 无声音或画面卡顿**
   - Ensure **Forward device audio** is enabled before starting the receiver, or switch to `1080p` / `60 fps` with **Low-latency mode** enabled on crowded Wi-Fi networks.
+
+---
+
+## Upcoming: Zero-Signing Remote Control (ESP32-C3 BLE HID) / 后续规划：ESP32-C3 免签名蓝牙键鼠操控
+
+- **Status / 状态**: `Planned` (awaiting ESP32-C3 hardware bring-up) / 规划中（待 ESP32-C3 硬件到货后启动联调）。
+- To control iPhone / iPad with mouse, scroll wheel, keyboard, and system shortcuts **without Apple ID signing or Developer Mode**, `fScrcpy` plans to support a plug-and-play USB-C **ESP32-C3 BLE 5.0 HID bridge** with open-source NimBLE firmware and browser 1-click flashing.
+- See the full technical plan and progress checklist in **[IOS_ESP32_HID_TODO.md](IOS_ESP32_HID_TODO.md)**.

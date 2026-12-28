@@ -142,7 +142,8 @@
 
 ### iOS / iPadOS AirPlay 2 无线投屏（与 Android 彻底解耦）
 - **完全独立解耦架构**：独立子系统（`lib/core/ios/` 与 `lib/features/ios/`）并无缝融入左侧统一设备栏，与 Android ADB / `scrcpy` 零耦合，可在同一工作台同时投屏 Android 手机与 iPhone / iPad。
-- **零签名 AirPlay 2 无线投屏（`UxPlay` 编排）**：无需数据线、无需签名与越狱，为 iPhone 与 iPad 提供 60fps H.264/HEVC 高清画面与音频同步；Windows 发行版内置运行时，并支持应用内一键下载 / 导入离线 ZIP、自动探测 `uxplay` 与 `Bonjour` / mDNS / Avahi 环境，支持自定义接收端名称、720p–4K 分辨率、30/60fps、4 位 PIN 码保护与实时日志面板。详见完整 **[iOS / iPadOS 使用手册](docs/IOS_IPADOS_GUIDE.md)**。
+- **零签名 AirPlay 2 无线投屏（`UxPlay` 编排）**：无需数据线、无需签名与越狱，为 iPhone 与 iPad 提供 60fps H.264/HEVC 高清画面与音频同步；Windows 发行版内置运行时，并支持应用内一键下载 / 导入离线 ZIP、自动探测 `uxplay` 与 `Bonjour` / mDNS / Avahi 环境，内置 7 档精选分辨率预设（`720p`–`4K UHD`、iPhone 竖屏与 `iPad Pro 4:3`）、H.265 开关、真 `30/60fps`、4 位 PIN 码保护与实时日志面板。详见完整 **[iOS / iPadOS 使用手册](docs/IOS_IPADOS_GUIDE.md)**。
+- **ESP32-C3 免签名蓝牙 HID 远程操控 *（规划中 / 即将启动）***：规划基于低成本 USB-C **ESP32-C3** 开发板实现即插即用的 BLE 5.0 蓝牙键鼠与系统快捷键中转（无需 Apple ID 签名、无需开启开发者模式，支持浏览器一键烧录固件；当前待硬件到货后立即开始联调）。详见待办与技术方案 **[docs/IOS_ESP32_HID_TODO.md](docs/IOS_ESP32_HID_TODO.md)**。
 
 ### 原生感桌面端体验
 - **冷启动零白屏与居中显窗**：启动前同步预加载用户主题配置 + Win32 原生主题底刷/标题栏联动 + 首帧绘制完成再显窗，彻底告别冷启动闪白。
@@ -403,6 +404,9 @@ flutter test test/core/runtime_update_flow_test.dart
   - Android Studio ADB 版本对齐 & 顶层 Activity / Crash 堆栈一键跳转源码
   - 多机广播批量操作（批量装包、批量切代理、多分辨率 DeepLink 适配对比画布）
   - 基于 SSH / Tailscale / WireGuard 加密隧道的远程 ADB Host 与远端配置源订阅
+- [ ] **Sprint 5 — iOS / iPadOS 免签名硬件蓝牙 HID 远程操控（ESP32-C3）*（规划中）*** *（详见 [docs/IOS_ESP32_HID_TODO.md](docs/IOS_ESP32_HID_TODO.md)）*：
+  - 开源 ESP32-C3 NimBLE 复合蓝牙 HID 固件（鼠标 + 滚轮 + 键盘 + 系统多媒体键），支持浏览器 ESP Web Tools 一键烧录
+  - 可插拔 `IosHidTransport` 与 `Esp32SerialHidBridge`（USB-CDC 串口自动发现、低延迟键鼠捕获与 iOS / iPadOS 快捷键映射）
 
 ---
 
