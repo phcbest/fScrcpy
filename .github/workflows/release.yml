@@ -196,7 +196,7 @@ jobs:
         include:
           - arch: arm64
             scrcpy_arch: aarch64
-            runner: macos-latest
+            runner: macos-15
           - arch: x64
             scrcpy_arch: x86_64
             runner: macos-15-intel
