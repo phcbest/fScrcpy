@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
+### Highlights / 版本亮点
+
+- **Decoupled iOS & iPadOS Wireless Mirroring (AirPlay 2) & Pure-Software Touch/Keyboard Control (WDA) / 独立解耦的 iOS / iPadOS 投屏与纯软件键鼠操控工作台**
+  - Added a completely decoupled iOS & iPadOS subsystem (`lib/core/ios/`, `lib/features/ios/`) with a dedicated sidebar workspace entry — zero coupling to Android ADB or `scrcpy`, allowing simultaneous Android + iPhone/iPad workflows.
+  - **AirPlay 2 Wireless Mirroring (`UxPlay`)**: Zero-cable, zero-signing 60fps H.264/HEVC display & audio mirroring for iPhone and iPad, with cross-platform environment probing (`uxplay`, Windows `Bonjour Service` / macOS mDNS / Linux Avahi), configurable receiver name, resolution (`720p–4K`), FPS (`30/60`), audio/low-latency toggles, optional 4-digit PIN protection, and live receiver log viewer.
+  - **Pure-Software Control (`WebDriverAgent`)**: Built-in zero-dependency Dart W3C WebDriver client + optional automatic USB port forwarding (`iproxy` / `pymobiledevice3` / `go-ios`) and interactive live control canvas (MJPEG stream with automatic screenshot-sync fallback) supporting pixel-accurate tap, long-press, drag/swipe, wheel scroll, CJK/English text input, Home/Lock/Unlock/Volume buttons, iPad/iPhone rotation sync, and screenshot capture with clipboard copy.
+  - Added bilingual **[iOS & iPadOS Guide](docs/IOS_IPADOS_GUIDE.md)**, 6-language ARB localization for all iOS workspace copy, and comprehensive unit/mock-HTTP E2E tests (`test/core/ios_mirror_test.dart`).
+  - 新增与 Android 完全解耦的 **iOS / iPadOS** 独立工作台：内置 **AirPlay 2 无线投屏（`UxPlay` 编排，零线缆/零签名/60fps 音画同步 + 环境自动探测）** 与 **纯软件 `WebDriverAgent (WDA)` 精准键鼠操控**（交互式实时画布、点击/长按/拖拽/滚轮/中英文打字/物理按键/横竖屏同步/截图与 USB 自动端口转发），并补充完整双语使用手册与 6 语种词库。
+
 ## [1.1.2] - 2026-12-28
 
 ### Highlights / 版本亮点
