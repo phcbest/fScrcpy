@@ -3055,12 +3055,11 @@
     }
   },
   "iosNavTitle": "iOS / iPadOS",
-  "iosNavSubtitleDefault": "AirPlay 2 + WDA Control",
+  "iosNavSubtitleDefault": "AirPlay 2 Mirroring",
   "iosNavSubtitleMirroring": "AirPlay Mirroring Live",
   "iosNavSubtitleListening": "AirPlay Listening...",
-  "iosNavSubtitleControlled": "WDA Control Connected",
-  "iosWorkspaceTitle": "iOS & iPadOS Mirroring & Control",
-  "iosWorkspaceSubtitle": "Decoupled AirPlay 2 wireless display + pure-software WebDriverAgent (WDA) touch & keyboard control.",
+  "iosWorkspaceTitle": "iOS / iPadOS AirPlay Mirroring",
+  "iosWorkspaceSubtitle": "Decoupled from Android: zero-signing AirPlay 2 60fps wireless video & audio mirroring for iPhone and iPad.",
   "iosRefreshEnv": "Refresh Env",
   "iosAirPlayCardTitle": "AirPlay 2 Wireless Mirroring",
   "iosAirPlayCardDesc": "Zero-cable, zero-signing 60fps mirroring & audio for iPhone and iPad via UxPlay.",
@@ -3087,15 +3086,6 @@
   "iosEnvBonjourRunning": "Bonjour: Running",
   "iosEnvBonjourStopped": "Bonjour: Stopped",
   "iosEnvBonjourMissing": "Bonjour: Missing (Windows requires Bonjour)",
-  "iosEnvUsbBridgeReady": "USB Forwarder: {tool}",
-  "@iosEnvUsbBridgeReady": {
-    "placeholders": {
-      "tool": {
-        "type": "String"
-      }
-    }
-  },
-  "iosEnvUsbBridgeMissing": "USB Forwarder: None (Wi-Fi WDA ready)",
   "iosReceiverNameLabel": "AirPlay Receiver Name",
   "iosResolutionLabel": "Resolution",
   "iosFpsLabel": "Frame Rate",
@@ -3129,41 +3119,6 @@
     }
   },
   "iosAirPlayConsoleTitle": "AirPlay Receiver Logs",
-  "iosWdaCardTitle": "Pure-Software Touch & Keyboard Control (WDA)",
-  "iosWdaCardDesc": "Pixel-accurate tap, swipe, scroll, keyboard typing & hardware keys for iOS and iPadOS — no hardware dongle needed.",
-  "iosWdaEndpointLabel": "WDA Endpoint URL",
-  "iosWdaMjpegPortLabel": "MJPEG Port",
-  "iosWdaAutoForwardUsb": "Auto USB Port Forward (8100 / 9100)",
-  "iosWdaConnect": "Connect WDA",
-  "iosWdaConnecting": "Connecting...",
-  "iosWdaDisconnect": "Disconnect",
-  "iosWdaStatusConnected": "WDA Connected",
-  "iosWdaStatusDisconnected": "Not Connected",
-  "iosWdaTransportMjpeg": "Live MJPEG",
-  "iosWdaTransportPoll": "Screenshot Sync",
-  "iosWdaUsbForwardedBadge": "USB Tunnel",
-  "iosWdaCanvasEmptyTitle": "Interactive iOS / iPadOS Control Canvas",
-  "iosWdaCanvasEmptyHint": "Connect WebDriverAgent above to click, long-press, drag/swipe, scroll, and type directly on your iPhone or iPad screen.\nTip: Pair with AirPlay 2 on the left for 60fps audio/video + WDA precision control.",
-  "iosWdaCanvasInteractionHint": "Click = Tap · Long-press = Hold · Drag = Swipe · Wheel = Scroll",
-  "iosWdaActionHome": "Home",
-  "iosWdaActionLock": "Lock",
-  "iosWdaActionUnlock": "Unlock",
-  "iosWdaActionVolDown": "Vol -",
-  "iosWdaActionVolUp": "Vol +",
-  "iosWdaActionRefreshSize": "Sync Rotation",
-  "iosWdaActionScreenshot": "Screenshot",
-  "iosWdaScreenshotSaved": "iOS screenshot saved: {path}",
-  "@iosWdaScreenshotSaved": {
-    "placeholders": {
-      "path": {
-        "type": "String"
-      }
-    }
-  },
-  "iosWdaTypeHint": "Type text to send to iPhone / iPad (supports CJK & English)...",
-  "iosWdaSendTextBtn": "Send",
-  "iosWdaSetupGuideTitle": "How to Enable WDA Control (One-Time Setup)",
-  "iosWdaSetupGuideBody": "1. Enable Developer Mode on iPhone/iPad (Settings → Privacy & Security → Developer Mode).\n2. Install & launch Appium WebDriverAgent (WDA) on the device.\n3. Connect over USB with iproxy / pymobiledevice3 / go-ios (auto-forwarded to 127.0.0.1:8100), or enter the device Wi-Fi WDA URL directly.",
   "iosTabAirPlay": "Apple AirPlay",
   "iosDownloadUxPlay": "1-Click Download UxPlay",
   "iosInstallUxPlayBrew": "Install via Homebrew",
@@ -3182,10 +3137,10 @@
   "iosSourceBundled": "Built-in",
   "iosSourceManaged": "Downloaded",
   "iosSourceCustom": "Custom",
-  "iosOpenIosPanel": "Open Control Panel",
+  "iosOpenIosPanel": "Open AirPlay Panel",
   "iosOnboardingBtn": "Mirror iPhone / iPad",
-  "iosOnboardingCardTitle": "iOS & iPadOS Mirroring + Control",
-  "iosOnboardingCardSubtitle": "Zero-signing AirPlay 2 (60fps + audio) & pure-software WDA touch/keyboard control. Plug USB or enable AirPlay to appear in Devices.",
+  "iosOnboardingCardTitle": "iOS / iPadOS AirPlay 2 Mirroring",
+  "iosOnboardingCardSubtitle": "Zero-signing 60fps AirPlay 2 video & audio mirroring for iPhone and iPad; USB or AirPlay devices appear right in the left sidebar.",
   "guideBtnTooltip": "Quick Start & Feature Guide",
   "guideDialogTitle": "fScrcpy Quick Start & Feature Guide",
   "guideDialogSubtitle": "Review core workflows and jump directly into Android, iOS / iPadOS, IDE Bridge, or Files guides anytime.",
@@ -3195,5 +3150,7 @@
   "guideIosSettingsBtn": "iOS Settings",
   "guideFilesTitle": "MT Dual-Pane Files, Logcat & Crash Time Machine",
   "guideFilesDesc": "Marquee select & drag-copy across device folders, 60fps Logcat with App Picker, 30s rolling buffer recording & auto crash bundles.",
-  "guideFilesBtn": "Files Guide"
+  "guideFilesBtn": "Files Guide",
+  "iosH265Toggle": "Enable H.265 / HEVC (2K / 4K)",
+  "iosH265Subtitle": "Required by iOS / iPadOS for resolutions above 1080p; turn off for H.264 fallback."
 }

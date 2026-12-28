@@ -1,19 +1,13 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 
 import '../../app/providers.dart';
 import '../../core/ios/airplay_receiver_driver.dart';
 import '../../core/ios/ios_device.dart';
 import '../../core/ios/ios_runtime_resolver.dart';
-import '../../core/ios/ios_usb_forwarder.dart';
 import '../../core/ios/usbmuxd_client.dart';
 import '../../core/ios/uxplay_runtime_manager.dart';
-import '../../core/ios/wda_control_client.dart';
-import '../../core/storage/app_data_paths.dart';
 import '../../core/storage/app_settings_store.dart';
 
 /// Stateless runtime resolver for iOS / iPadOS dependencies.
@@ -221,28 +215,21 @@ final iosUsbDevicesProvider =
 );
 
 /// Unified, decoupled list of discovered Apple devices (USB via `usbmuxd` +
-/// live AirPlay 2 clients + connected WDA sessions) ready to be rendered inside
-/// the main sidebar alongside Android devices.
+/// live AirPlay 2 clients) ready to be rendered inside the main sidebar
+/// alongside Android devices.
 final managedIosDevicesProvider = Provider<List<ManagedIosDevice>>((ref) {
   final usbMap = ref.watch(iosUsbDevicesProvider);
   final airPlay = ref.watch(iosAirPlayProvider);
-  final wda = ref.watch(iosWdaControllerProvider);
 
   final list = <ManagedIosDevice>[];
-  final wdaInfo = wda.deviceInfo;
 
   // 1. Add all USB-attached iPhones / iPads discovered via pure-Dart usbmuxd.
   for (final usb in usbMap.values) {
     final isAirPlayActive = airPlay.status == AirPlayReceiverState.mirroring;
-    final attachWda = wda.isConnected && wdaInfo != null && usbMap.length == 1;
     final name = (isAirPlayActive && airPlay.connectedClientName != null)
         ? airPlay.connectedClientName!
-        : (attachWda && wdaInfo.deviceModel != 'iOS / iPadOS'
-            ? wdaInfo.deviceModel
-            : usb.defaultDisplayName);
-    final isPad = usb.looksLikeIpad ||
-        name.toLowerCase().contains('ipad') ||
-        (attachWda && wdaInfo.screenWidth > 600);
+        : usb.defaultDisplayName;
+    final isPad = usb.looksLikeIpad || name.toLowerCase().contains('ipad');
 
     list.add(
       ManagedIosDevice(
@@ -253,35 +240,25 @@ final managedIosDevicesProvider = Provider<List<ManagedIosDevice>>((ref) {
         isPad: isPad,
         hasUsb: true,
         hasAirPlay: isAirPlayActive && usbMap.length == 1,
-        hasWda: attachWda,
-        osVersion: attachWda ? wdaInfo.osVersion : '',
         streamResolution: isAirPlayActive ? airPlay.streamResolution : null,
       ),
     );
   }
 
-  // 2. If an AirPlay or WDA session is active with no USB entry matching it,
+  // 2. If an AirPlay session is active with no USB entry matching it,
   // expose it directly as a live wireless Apple device in the sidebar.
   if (list.isEmpty &&
       (airPlay.status == AirPlayReceiverState.mirroring ||
-          airPlay.connectedClientName != null ||
-          wda.isConnected)) {
-    final name = airPlay.connectedClientName ??
-        (wdaInfo != null && wdaInfo.deviceModel != 'iOS / iPadOS'
-            ? wdaInfo.deviceModel
-            : 'iPhone / iPad');
-    final isPad = name.toLowerCase().contains('ipad') ||
-        (wdaInfo != null && wdaInfo.screenWidth > 600);
+          airPlay.connectedClientName != null)) {
+    final name = airPlay.connectedClientName ?? 'iPhone / iPad';
+    final isPad = name.toLowerCase().contains('ipad');
     list.add(
       ManagedIosDevice(
         id: 'wireless_apple_device',
         displayName: name,
         isPad: isPad,
         hasUsb: false,
-        hasAirPlay: airPlay.status == AirPlayReceiverState.mirroring ||
-            airPlay.connectedClientName != null,
-        hasWda: wda.isConnected,
-        osVersion: wdaInfo?.osVersion ?? '',
+        hasAirPlay: true,
         streamResolution: airPlay.streamResolution,
       ),
     );
@@ -517,425 +494,4 @@ class IosAirPlayNotifier extends Notifier<IosAirPlayState> {
 final iosAirPlayProvider =
     NotifierProvider<IosAirPlayNotifier, IosAirPlayState>(
   IosAirPlayNotifier.new,
-);
-
-/// Connection states for the decoupled iOS / iPadOS WDA control session.
-enum IosWdaStatus {
-  disconnected,
-  connecting,
-  connected,
-  error,
-}
-
-/// Active video transport powering the interactive WDA control canvas.
-enum IosPreviewTransport {
-  none,
-  mjpeg,
-  screenshotPoll,
-}
-
-/// Immutable state for the decoupled iOS / iPadOS WDA control bridge.
-class IosWdaState {
-  const IosWdaState({
-    this.status = IosWdaStatus.disconnected,
-    this.deviceInfo,
-    this.previewTransport = IosPreviewTransport.none,
-    this.latestFrameBytes,
-    this.frameSequence = 0,
-    this.usbForwarded = false,
-    this.busyAction = false,
-    this.errorMessage,
-    this.lastSavedScreenshotPath,
-  });
-
-  final IosWdaStatus status;
-  final WdaDeviceInfo? deviceInfo;
-  final IosPreviewTransport previewTransport;
-  final Uint8List? latestFrameBytes;
-  final int frameSequence;
-  final bool usbForwarded;
-  final bool busyAction;
-  final String? errorMessage;
-  final String? lastSavedScreenshotPath;
-
-  bool get isConnected =>
-      status == IosWdaStatus.connected && deviceInfo != null;
-
-  IosWdaState copyWith({
-    IosWdaStatus? status,
-    WdaDeviceInfo? deviceInfo,
-    bool clearDeviceInfo = false,
-    IosPreviewTransport? previewTransport,
-    Uint8List? latestFrameBytes,
-    bool clearFrame = false,
-    int? frameSequence,
-    bool? usbForwarded,
-    bool? busyAction,
-    String? errorMessage,
-    bool clearError = false,
-    String? lastSavedScreenshotPath,
-  }) {
-    return IosWdaState(
-      status: status ?? this.status,
-      deviceInfo: clearDeviceInfo ? null : (deviceInfo ?? this.deviceInfo),
-      previewTransport: previewTransport ?? this.previewTransport,
-      latestFrameBytes:
-          clearFrame ? null : (latestFrameBytes ?? this.latestFrameBytes),
-      frameSequence: frameSequence ?? this.frameSequence,
-      usbForwarded: usbForwarded ?? this.usbForwarded,
-      busyAction: busyAction ?? this.busyAction,
-      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
-      lastSavedScreenshotPath:
-          lastSavedScreenshotPath ?? this.lastSavedScreenshotPath,
-    );
-  }
-}
-
-/// Manages pure-software W3C WebDriverAgent control + live interactive preview
-/// frames for iOS & iPadOS, with optional automatic USB port forwarding.
-class IosWdaControllerNotifier extends Notifier<IosWdaState> {
-  WdaControlClient? _client;
-  final IosUsbForwarder _usbForwarder = IosUsbForwarder();
-  UsbmuxdLoopbackProxy? _usbmuxProxy;
-  StreamSubscription<Uint8List>? _mjpegSub;
-  Timer? _pollTimer;
-  bool _pollInFlight = false;
-
-  WdaControlClient _ensureClient() => _client ??= WdaControlClient();
-
-  @override
-  IosWdaState build() {
-    _usbmuxProxy = UsbmuxdLoopbackProxy(
-      client: ref.read(usbmuxdClientProvider),
-    );
-    ref.onDispose(() {
-      unawaited(_stopStreamsAndForwarder());
-      _client?.close();
-      _client = null;
-    });
-    return const IosWdaState();
-  }
-
-  Future<void> _stopStreamsAndForwarder() async {
-    _pollTimer?.cancel();
-    _pollTimer = null;
-    _pollInFlight = false;
-    await _mjpegSub?.cancel();
-    _mjpegSub = null;
-    await _usbmuxProxy?.stopAll();
-    await _usbForwarder.stopAll();
-  }
-
-  Future<void> connect({String? selectedUdid, int? usbmuxDeviceId}) async {
-    final settings =
-        ref.read(appSettingsProvider).value ?? const AppSettings();
-    final config = settings.iosMirrorConfig;
-
-    await _stopStreamsAndForwarder();
-    state = state.copyWith(
-      status: IosWdaStatus.connecting,
-      clearError: true,
-      clearFrame: true,
-      usbForwarded: false,
-      previewTransport: IosPreviewTransport.none,
-    );
-
-    var usbForwarded = false;
-    try {
-      final baseUrl = config.normalizedWdaEndpoint;
-      final mjpegUrl = config.resolvedMjpegUrl;
-      final uri = Uri.tryParse(baseUrl);
-      final isLoopback = uri != null &&
-          (uri.host == '127.0.0.1' ||
-              uri.host == 'localhost' ||
-              uri.host == '::1');
-
-      if (config.autoForwardUsb && isLoopback) {
-        final controlPort = uri.hasPort ? uri.port : 8100;
-
-        // Prefer zero-dependency pure-Dart usbmuxd TCP proxy when a USB Apple
-        // device is discovered directly via usbmuxd.
-        final usbMap = ref.read(iosUsbDevicesProvider);
-        final resolvedUsbId = usbmuxDeviceId ??
-            (selectedUdid != null
-                ? usbMap.values
-                    .where((d) => d.udid == selectedUdid)
-                    .firstOrNull
-                    ?.deviceId
-                : usbMap.values.firstOrNull?.deviceId);
-
-        if (resolvedUsbId != null) {
-          await _usbmuxProxy?.start(
-            deviceId: resolvedUsbId,
-            ports: <int>[controlPort, config.wdaMjpegPort],
-          );
-          usbForwarded = true;
-        } else {
-          // Fallback to external CLI forwarder if present on PATH.
-          final env = ref.read(iosEnvironmentProvider).value ??
-              await ref
-                  .read(iosRuntimeResolverProvider)
-                  .inspect(customUxPlayPath: config.customUxPlayPath);
-          if (env.usbForwarder.isAvailable && env.usbForwarderKind != null) {
-            await _usbForwarder.startForwarding(
-              executablePath: env.usbForwarder.executablePath!,
-              kind: env.usbForwarderKind!,
-              controlPort: controlPort,
-              mjpegPort: config.wdaMjpegPort,
-              udid: selectedUdid,
-            );
-            usbForwarded = true;
-          }
-        }
-      }
-
-      final info = await _ensureClient().connect(
-        baseUrl: baseUrl,
-        mjpegUrl: mjpegUrl,
-      );
-
-      state = state.copyWith(
-        status: IosWdaStatus.connected,
-        deviceInfo: info,
-        usbForwarded: usbForwarded,
-        clearError: true,
-      );
-
-      _startPreviewStream(info);
-    } catch (e) {
-      await _usbmuxProxy?.stopAll();
-      await _usbForwarder.stopAll();
-      state = state.copyWith(
-        status: IosWdaStatus.error,
-        clearDeviceInfo: true,
-        usbForwarded: false,
-        previewTransport: IosPreviewTransport.none,
-        errorMessage: '$e',
-      );
-    }
-  }
-
-  void _startPreviewStream(WdaDeviceInfo info) {
-    _mjpegSub?.cancel();
-    _pollTimer?.cancel();
-
-    var receivedMjpegFrame = false;
-    state = state.copyWith(previewTransport: IosPreviewTransport.mjpeg);
-
-    _mjpegSub = _ensureClient().streamMjpegFrames(info.mjpegUrl).listen(
-      (frame) {
-        receivedMjpegFrame = true;
-        state = state.copyWith(
-          previewTransport: IosPreviewTransport.mjpeg,
-          latestFrameBytes: frame,
-          frameSequence: state.frameSequence + 1,
-        );
-      },
-      onError: (_) {
-        if (state.isConnected) {
-          _startScreenshotPolling(info);
-        }
-      },
-      onDone: () {
-        if (state.isConnected && !receivedMjpegFrame) {
-          _startScreenshotPolling(info);
-        }
-      },
-      cancelOnError: true,
-    );
-
-    // If MJPEG does not produce a frame within 2.5s, fall back seamlessly to
-    // WDA /screenshot polling so control canvas always shows a live picture.
-    Timer(const Duration(milliseconds: 2500), () {
-      if (state.isConnected && !receivedMjpegFrame && _pollTimer == null) {
-        unawaited(_mjpegSub?.cancel());
-        _mjpegSub = null;
-        _startScreenshotPolling(info);
-      }
-    });
-  }
-
-  void _startScreenshotPolling(WdaDeviceInfo info) {
-    _pollTimer?.cancel();
-    state = state.copyWith(
-      previewTransport: IosPreviewTransport.screenshotPoll,
-    );
-    Future<void> tick() async {
-      if (!state.isConnected || _pollInFlight) return;
-      _pollInFlight = true;
-      try {
-        final png = await _ensureClient().captureScreenshotPng(info);
-        if (!state.isConnected) return;
-        state = state.copyWith(
-          latestFrameBytes: png,
-          frameSequence: state.frameSequence + 1,
-        );
-      } catch (_) {
-        // Ignore transient single-frame screenshot failure.
-      } finally {
-        _pollInFlight = false;
-      }
-    }
-
-    unawaited(tick());
-    _pollTimer = Timer.periodic(
-      const Duration(milliseconds: 650),
-      (_) => unawaited(tick()),
-    );
-  }
-
-  Future<void> disconnect() async {
-    await _stopStreamsAndForwarder();
-    state = const IosWdaState();
-  }
-
-  Future<void> refreshGeometry() async {
-    final info = state.deviceInfo;
-    if (info == null) return;
-    try {
-      final (w, h) =
-          await _ensureClient().getWindowSize(info.baseUrl, info.sessionId);
-      final ori =
-          await _ensureClient().getOrientation(info.baseUrl, info.sessionId);
-      state = state.copyWith(
-        deviceInfo: info.copyWith(
-          screenWidth: w,
-          screenHeight: h,
-          orientation: ori,
-        ),
-        clearError: true,
-      );
-    } catch (e) {
-      state = state.copyWith(errorMessage: '$e');
-    }
-  }
-
-  Future<void> _runControl(Future<void> Function(WdaDeviceInfo info) op) async {
-    final info = state.deviceInfo;
-    if (info == null) return;
-    try {
-      await op(info);
-    } catch (e) {
-      state = state.copyWith(errorMessage: '$e');
-    }
-  }
-
-  Future<void> tap(double x, double y) =>
-      _runControl((info) => _ensureClient().tap(info, x, y));
-
-  Future<void> longPress(double x, double y) =>
-      _runControl((info) => _ensureClient().longPress(info, x, y));
-
-  Future<void> swipe({
-    required double fromX,
-    required double fromY,
-    required double toX,
-    required double toY,
-    int durationMs = 260,
-  }) =>
-      _runControl(
-        (info) => _ensureClient().swipe(
-          info,
-          fromX: fromX,
-          fromY: fromY,
-          toX: toX,
-          toY: toY,
-          durationMs: durationMs,
-        ),
-      );
-
-  Future<void> scrollAt(double x, double y, double scrollDeltaY) {
-    final info = state.deviceInfo;
-    if (info == null) return Future<void>.value();
-    final step = (info.screenHeight * 0.22).clamp(90.0, 260.0);
-    final dir = scrollDeltaY > 0 ? -1.0 : 1.0;
-    final targetY = (y + dir * step).clamp(12.0, info.screenHeight - 12.0);
-    return swipe(
-      fromX: x,
-      fromY: y,
-      toX: x,
-      toY: targetY,
-      durationMs: 220,
-    );
-  }
-
-  Future<void> typeText(String text) =>
-      _runControl((info) => _ensureClient().typeText(info, text));
-
-  Future<void> pressHome() =>
-      _runControl((info) => _ensureClient().pressHome(info));
-
-  Future<void> lockDevice() =>
-      _runControl((info) => _ensureClient().lock(info));
-
-  Future<void> unlockDevice() =>
-      _runControl((info) => _ensureClient().unlock(info));
-
-  Future<void> volumeUp() =>
-      _runControl((info) => _ensureClient().pressButton(info, 'volumeUp'));
-
-  Future<void> volumeDown() =>
-      _runControl((info) => _ensureClient().pressButton(info, 'volumeDown'));
-
-  Future<Directory> _resolveIosCaptureDir(String? customDir) async {
-    final trimmed = customDir?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) {
-      final dir = Directory(trimmed);
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
-      }
-      return dir;
-    }
-    final home = Platform.environment['USERPROFILE'] ??
-        Platform.environment['HOME'] ??
-        '';
-    if (home.isNotEmpty) {
-      final desktop = Directory(p.join(home, 'Desktop'));
-      if (await desktop.exists()) {
-        return desktop;
-      }
-    }
-    return AppDataPaths.resolveAppDataDir();
-  }
-
-  Future<String?> saveScreenshot() async {
-    final info = state.deviceInfo;
-    if (info == null) return null;
-    state = state.copyWith(busyAction: true, clearError: true);
-    try {
-      final png = await _ensureClient().captureScreenshotPng(info);
-      final settings =
-          ref.read(appSettingsProvider).value ?? const AppSettings();
-      final outDir = await _resolveIosCaptureDir(settings.captureSaveDir);
-      final now = DateTime.now();
-      String pad(int n) => n.toString().padLeft(2, '0');
-      final stamp =
-          '${now.year}${pad(now.month)}${pad(now.day)}_${pad(now.hour)}${pad(now.minute)}${pad(now.second)}';
-      final filePath = p.join(outDir.path, 'ios_screenshot_$stamp.png');
-      await File(filePath).writeAsBytes(png, flush: true);
-
-      if (settings.copyScreenshotToClipboard) {
-        unawaited(
-          ref
-              .read(mirrorOverlayBridgeProvider)
-              .copyImageToClipboard(filePath)
-              .catchError((_) => false),
-        );
-      }
-
-      state = state.copyWith(
-        busyAction: false,
-        lastSavedScreenshotPath: filePath,
-      );
-      return filePath;
-    } catch (e) {
-      state = state.copyWith(busyAction: false, errorMessage: '$e');
-      return null;
-    }
-  }
-}
-
-final iosWdaControllerProvider =
-    NotifierProvider<IosWdaControllerNotifier, IosWdaState>(
-  IosWdaControllerNotifier.new,
 );

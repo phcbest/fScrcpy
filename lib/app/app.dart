@@ -193,9 +193,6 @@ class _FScrcpyAppState extends ConsumerState<FScrcpyApp> {
     try {
       await ref.read(iosAirPlayProvider.notifier).stopReceiver();
     } catch (_) {}
-    try {
-      await ref.read(iosWdaControllerProvider.notifier).disconnect();
-    } catch (_) {}
   }
 
   @override

@@ -211,14 +211,22 @@ class AirPlayReceiverDriver {
     if (proc == null) return;
 
     try {
-      proc.kill(ProcessSignal.sigterm);
-      await proc.exitCode.timeout(
-        const Duration(seconds: 2),
-        onTimeout: () {
-          proc.kill(ProcessSignal.sigkill);
-          return -1;
-        },
-      );
+      if (Platform.isWindows) {
+        await Process.run(
+          'taskkill',
+          <String>['/PID', '${proc.pid}', '/T', '/F'],
+          runInShell: false,
+        ).timeout(const Duration(seconds: 3));
+      } else {
+        proc.kill(ProcessSignal.sigterm);
+        await proc.exitCode.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {
+            proc.kill(ProcessSignal.sigkill);
+            return -1;
+          },
+        );
+      }
     } catch (_) {
       try {
         proc.kill(ProcessSignal.sigkill);

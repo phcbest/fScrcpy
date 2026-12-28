@@ -60,8 +60,6 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
   late final TextEditingController _captureDirController;
   late final TextEditingController _iosReceiverNameController;
   late final TextEditingController _iosPinController;
-  late final TextEditingController _iosWdaUrlController;
-  late final TextEditingController _iosMjpegPortController;
   bool _savingPaths = false;
   bool _savingAdbServer = false;
   bool _testingAdbServer = false;
@@ -90,9 +88,6 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
     _iosReceiverNameController =
         TextEditingController(text: iosCfg.receiverName);
     _iosPinController = TextEditingController(text: iosCfg.pinCode);
-    _iosWdaUrlController = TextEditingController(text: iosCfg.wdaEndpoint);
-    _iosMjpegPortController =
-        TextEditingController(text: '${iosCfg.wdaMjpegPort}');
   }
 
   @override
@@ -114,8 +109,6 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
     _captureDirController.dispose();
     _iosReceiverNameController.dispose();
     _iosPinController.dispose();
-    _iosWdaUrlController.dispose();
-    _iosMjpegPortController.dispose();
     super.dispose();
   }
 
@@ -131,19 +124,12 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
   }
 
   Future<void> _commitIosTextFields() async {
-    final mjpegPort = int.tryParse(_iosMjpegPortController.text.trim());
     await _updateIosConfig(
       (c) => c.copyWith(
         receiverName: _iosReceiverNameController.text.trim().isEmpty
             ? 'fScrcpy'
             : _iosReceiverNameController.text.trim(),
         pinCode: _iosPinController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-        wdaEndpoint: _iosWdaUrlController.text.trim().isEmpty
-            ? 'http://127.0.0.1:8100'
-            : _iosWdaUrlController.text.trim(),
-        wdaMjpegPort: (mjpegPort != null && mjpegPort >= 1 && mjpegPort <= 65535)
-            ? mjpegPort
-            : c.wdaMjpegPort,
       ),
     );
   }
@@ -1732,6 +1718,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                     flex: 3,
                     child: DropdownButtonFormField<IosAirPlayResolutionPreset>(
                       initialValue: iosCfg.resolution,
+                      isExpanded: true,
                       decoration: InputDecoration(
                         isDense: true,
                         labelText: s.t.iosResolutionLabel,
@@ -1741,7 +1728,11 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                         for (final preset in IosAirPlayResolutionPreset.values)
                           DropdownMenuItem(
                             value: preset,
-                            child: Text(preset.shortLabel),
+                            child: Text(
+                              preset.shortLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                       ],
                       onChanged: airPlayActive
@@ -1749,7 +1740,12 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                           : (v) {
                               if (v != null) {
                                 _updateIosConfig(
-                                  (c) => c.copyWith(resolution: v),
+                                  (c) => c.copyWith(
+                                    resolution: v,
+                                    enableH265: v.recommendsH265
+                                        ? true
+                                        : c.enableH265,
+                                  ),
                                 );
                               }
                             },
@@ -1760,6 +1756,7 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                     flex: 2,
                     child: DropdownButtonFormField<int>(
                       initialValue: iosCfg.maxFps <= 30 ? 30 : 60,
+                      isExpanded: true,
                       decoration: InputDecoration(
                         isDense: true,
                         labelText: s.t.iosFpsLabel,
@@ -1781,6 +1778,22 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                 ],
               ),
               const SizedBox(height: 8),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.t.iosH265Toggle),
+                subtitle: Text(
+                  s.t.iosH265Subtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                value: iosCfg.enableH265,
+                onChanged: airPlayActive
+                    ? null
+                    : (v) => _updateIosConfig((c) => c.copyWith(enableH265: v)),
+              ),
               SwitchListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -1829,62 +1842,6 @@ class _SettingsCenterPageState extends ConsumerState<SettingsCenterPage> {
                   ),
                 ),
               ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        _SettingsGroupCard(
-          title: s.t.iosWdaCardTitle,
-          description: s.t.iosWdaCardDesc,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: TextField(
-                      controller: _iosWdaUrlController,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        labelText: s.t.iosWdaEndpointLabel,
-                        border: const OutlineInputBorder(),
-                        prefixIcon: const Icon(Icons.link_rounded, size: 17),
-                      ),
-                      onSubmitted: (_) => _commitIosTextFields(),
-                      onTapOutside: (_) => _commitIosTextFields(),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 1,
-                    child: TextField(
-                      controller: _iosMjpegPortController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(5),
-                      ],
-                      decoration: InputDecoration(
-                        isDense: true,
-                        labelText: s.t.iosWdaMjpegPortLabel,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onSubmitted: (_) => _commitIosTextFields(),
-                      onTapOutside: (_) => _commitIosTextFields(),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(s.t.iosWdaAutoForwardUsb),
-                value: iosCfg.autoForwardUsb,
-                onChanged: (v) =>
-                    _updateIosConfig((c) => c.copyWith(autoForwardUsb: v)),
-              ),
             ],
           ),
         ),

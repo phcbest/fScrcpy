@@ -1,76 +1,65 @@
 /// Resolution presets for the AirPlay 2 receiver (`uxplay -s WxH@FPS`).
+///
+/// AirPlay 2 treats `-s WxH` as a maximum bounding box: iOS/iPadOS scales its
+/// screen proportionally to fit inside `W x H`. Presets above 1080p work best
+/// with H.265 (`-h265`) enabled so iOS/iPadOS does not cap the stream at 1080p.
 enum IosAirPlayResolutionPreset {
-  hd720('1280x720', '720p HD'),
-  fhd1080('1920x1080', '1080p FHD'),
-  qhd1440('2560x1440', '2K QHD'),
-  uhd4k('3840x2160', '4K UHD');
+  hd720('1280x720', '720p HD (1280×720)', false),
+  fhd1080('1920x1080', '1080p FHD (1920×1080)', false),
+  fhdPortrait('1080x1920', '1080p Portrait (1080×1920)', false),
+  qhd1440('2560x1440', '2K QHD (2560×1440)', true),
+  qhdPortrait('1440x2560', '2K Portrait (1440×2560)', true),
+  ipadRetina('2732x2048', 'iPad Pro 4:3 (2732×2048)', true),
+  uhd4k('3840x2160', '4K UHD (3840×2160)', true);
 
-  const IosAirPlayResolutionPreset(this.cliValue, this.shortLabel);
+  const IosAirPlayResolutionPreset(
+    this.cliValue,
+    this.shortLabel,
+    this.recommendsH265,
+  );
 
   final String cliValue;
   final String shortLabel;
+
+  /// Whether this preset exceeds standard 1080p H.264 bounds and benefits from
+  /// enabling UxPlay's `-h265` (HEVC 4K) receiver capability.
+  final bool recommendsH265;
 
   static IosAirPlayResolutionPreset parse(String? raw) {
     return values
             .where((v) => v.name == raw || v.cliValue == raw)
             .firstOrNull ??
-        IosAirPlayResolutionPreset.fhd1080;
+        IosAirPlayResolutionPreset.qhd1440;
   }
 }
 
-/// Persisted configuration for the decoupled iOS / iPadOS AirPlay 2 receiver
-/// and optional WebDriverAgent (WDA) pure-software control bridge.
+/// Persisted configuration for the decoupled iOS / iPadOS AirPlay 2 receiver.
 class IosAirPlayConfig {
   const IosAirPlayConfig({
     this.receiverName = 'fScrcpy',
-    this.resolution = IosAirPlayResolutionPreset.fhd1080,
+    this.resolution = IosAirPlayResolutionPreset.qhd1440,
     this.maxFps = 60,
+    this.enableH265 = true,
     this.enableAudio = true,
     this.enablePin = false,
     this.pinCode = '',
     this.lowLatency = true,
     this.customUxPlayPath,
-    this.wdaEndpoint = 'http://127.0.0.1:8100',
-    this.wdaMjpegPort = 9100,
-    this.autoForwardUsb = true,
   });
 
   final String receiverName;
   final IosAirPlayResolutionPreset resolution;
   final int maxFps;
+  final bool enableH265;
   final bool enableAudio;
   final bool enablePin;
   final String pinCode;
   final bool lowLatency;
   final String? customUxPlayPath;
-  final String wdaEndpoint;
-  final int wdaMjpegPort;
-  final bool autoForwardUsb;
 
   String get normalizedReceiverName {
     final trimmed = receiverName.trim();
     return trimmed.isEmpty ? 'fScrcpy' : trimmed;
-  }
-
-  String get normalizedWdaEndpoint {
-    final trimmed = wdaEndpoint.trim();
-    if (trimmed.isEmpty) return 'http://127.0.0.1:8100';
-    var normalized =
-        (!trimmed.startsWith('http://') && !trimmed.startsWith('https://'))
-            ? 'http://$trimmed'
-            : trimmed;
-    while (normalized.endsWith('/')) {
-      normalized = normalized.substring(0, normalized.length - 1);
-    }
-    return normalized;
-  }
-
-  /// Derives the MJPEG stream URL from [normalizedWdaEndpoint] and [wdaMjpegPort].
-  String get resolvedMjpegUrl {
-    final uri = Uri.tryParse(normalizedWdaEndpoint);
-    final host = (uri != null && uri.host.isNotEmpty) ? uri.host : '127.0.0.1';
-    final port = wdaMjpegPort.clamp(1, 65535);
-    return 'http://$host:$port';
   }
 
   /// Builds CLI arguments for `uxplay` (compatible across Windows, macOS, Linux).
@@ -81,11 +70,19 @@ class IosAirPlayConfig {
       normalizedReceiverName,
       '-s',
       '${resolution.cliValue}@$fps',
+      '-fps',
+      '$fps',
       '-nh',
     ];
 
+    if (enableH265) {
+      args.add('-h265');
+    }
+
     if (lowLatency) {
-      args.add('-async');
+      // Mirror mode low-latency: disable server-side audio/video timestamp
+      // buffering (`-async` is for Audio-Only mode in UxPlay).
+      args.addAll(const <String>['-vsync', 'no']);
     }
 
     if (!enableAudio) {
@@ -108,20 +105,19 @@ class IosAirPlayConfig {
     String? receiverName,
     IosAirPlayResolutionPreset? resolution,
     int? maxFps,
+    bool? enableH265,
     bool? enableAudio,
     bool? enablePin,
     String? pinCode,
     bool? lowLatency,
     String? customUxPlayPath,
     bool clearCustomUxPlayPath = false,
-    String? wdaEndpoint,
-    int? wdaMjpegPort,
-    bool? autoForwardUsb,
   }) {
     return IosAirPlayConfig(
       receiverName: receiverName ?? this.receiverName,
       resolution: resolution ?? this.resolution,
       maxFps: maxFps ?? this.maxFps,
+      enableH265: enableH265 ?? this.enableH265,
       enableAudio: enableAudio ?? this.enableAudio,
       enablePin: enablePin ?? this.enablePin,
       pinCode: pinCode ?? this.pinCode,
@@ -129,9 +125,6 @@ class IosAirPlayConfig {
       customUxPlayPath: clearCustomUxPlayPath
           ? null
           : (customUxPlayPath ?? this.customUxPlayPath),
-      wdaEndpoint: wdaEndpoint ?? this.wdaEndpoint,
-      wdaMjpegPort: wdaMjpegPort ?? this.wdaMjpegPort,
-      autoForwardUsb: autoForwardUsb ?? this.autoForwardUsb,
     );
   }
 
@@ -139,14 +132,12 @@ class IosAirPlayConfig {
         'receiverName': receiverName,
         'resolution': resolution.name,
         'maxFps': maxFps,
+        'enableH265': enableH265,
         'enableAudio': enableAudio,
         'enablePin': enablePin,
         'pinCode': pinCode,
         'lowLatency': lowLatency,
         'customUxPlayPath': customUxPlayPath,
-        'wdaEndpoint': wdaEndpoint,
-        'wdaMjpegPort': wdaMjpegPort,
-        'autoForwardUsb': autoForwardUsb,
       };
 
   factory IosAirPlayConfig.fromJson(Map<String, dynamic> json) {
@@ -158,17 +149,14 @@ class IosAirPlayConfig {
     final rawFps = json['maxFps'];
     final fps = rawFps is int ? (rawFps <= 30 ? 30 : 60) : 60;
 
-    final rawMjpeg = json['wdaMjpegPort'];
-    final mjpegPort = rawMjpeg is int && rawMjpeg >= 1 && rawMjpeg <= 65535
-        ? rawMjpeg
-        : 9100;
-
     return IosAirPlayConfig(
       receiverName: cleanStr(json['receiverName']) ?? 'fScrcpy',
       resolution: IosAirPlayResolutionPreset.parse(
         json['resolution']?.toString(),
       ),
       maxFps: fps,
+      enableH265:
+          json['enableH265'] is bool ? json['enableH265'] as bool : true,
       enableAudio:
           json['enableAudio'] is bool ? json['enableAudio'] as bool : true,
       enablePin:
@@ -177,11 +165,6 @@ class IosAirPlayConfig {
       lowLatency:
           json['lowLatency'] is bool ? json['lowLatency'] as bool : true,
       customUxPlayPath: cleanStr(json['customUxPlayPath']),
-      wdaEndpoint: cleanStr(json['wdaEndpoint']) ?? 'http://127.0.0.1:8100',
-      wdaMjpegPort: mjpegPort,
-      autoForwardUsb: json['autoForwardUsb'] is bool
-          ? json['autoForwardUsb'] as bool
-          : true,
     );
   }
 }

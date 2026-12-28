@@ -3886,7 +3886,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get iosNavTitle => 'iOS / iPadOS';
 
   @override
-  String get iosNavSubtitleDefault => 'AirPlay 2 投屏 + WDA 操控';
+  String get iosNavSubtitleDefault => 'AirPlay 2 无线投屏';
 
   @override
   String get iosNavSubtitleMirroring => 'AirPlay 投屏中';
@@ -3895,14 +3895,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get iosNavSubtitleListening => 'AirPlay 等待连接...';
 
   @override
-  String get iosNavSubtitleControlled => 'WDA 操控已连接';
-
-  @override
-  String get iosWorkspaceTitle => 'iOS / iPadOS 投屏与操控工作台';
+  String get iosWorkspaceTitle => 'iOS / iPadOS AirPlay 投屏工作台';
 
   @override
   String get iosWorkspaceSubtitle =>
-      '与 Android 完全解耦：AirPlay 2 零门槛高清无线投屏 + 纯软件 WebDriverAgent (WDA) 精准键鼠操控。';
+      '与 Android 完全解耦：AirPlay 2 零门槛 60fps 高清无线音画投屏，支持 iPhone 与 iPad。';
 
   @override
   String get iosRefreshEnv => '刷新环境';
@@ -3966,14 +3963,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get iosEnvBonjourMissing => 'Bonjour：未安装（Windows AirPlay 发现必需）';
 
   @override
-  String iosEnvUsbBridgeReady(String tool) {
-    return 'USB 转发工具：$tool';
-  }
-
-  @override
-  String get iosEnvUsbBridgeMissing => 'USB 转发：未安装（仍可直连局域网 WDA）';
-
-  @override
   String get iosReceiverNameLabel => 'AirPlay 接收端名称';
 
   @override
@@ -4016,96 +4005,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get iosAirPlayConsoleTitle => 'AirPlay 接收端日志';
 
   @override
-  String get iosWdaCardTitle => '纯软件键鼠操控（WebDriverAgent）';
-
-  @override
-  String get iosWdaCardDesc =>
-      '无需额外蓝牙硬件，支持 iOS / iPadOS 像素级点击、长按、拖拽滑动、滚轮、键盘打字与物理快捷键。';
-
-  @override
-  String get iosWdaEndpointLabel => 'WDA 服务地址';
-
-  @override
-  String get iosWdaMjpegPortLabel => 'MJPEG 端口';
-
-  @override
-  String get iosWdaAutoForwardUsb => '自动 USB 端口转发（8100 / 9100）';
-
-  @override
-  String get iosWdaConnect => '连接 WDA 操控';
-
-  @override
-  String get iosWdaConnecting => '连接中...';
-
-  @override
-  String get iosWdaDisconnect => '断开操控';
-
-  @override
-  String get iosWdaStatusConnected => 'WDA 已连接';
-
-  @override
-  String get iosWdaStatusDisconnected => '未连接';
-
-  @override
-  String get iosWdaTransportMjpeg => '实时 MJPEG 流';
-
-  @override
-  String get iosWdaTransportPoll => '截帧同步画面';
-
-  @override
-  String get iosWdaUsbForwardedBadge => 'USB 隧道';
-
-  @override
-  String get iosWdaCanvasEmptyTitle => 'iOS / iPadOS 交互式实时操控画布';
-
-  @override
-  String get iosWdaCanvasEmptyHint =>
-      '点击上方「连接 WDA 操控」后，即可在此画布上直接对 iPhone / iPad 进行点击、长按、拖拽滑动、滚轮翻页和键盘打字。\n提示：搭配左侧 AirPlay 2 可同时获得 60fps 原生音画 + WDA 精准操控！';
-
-  @override
-  String get iosWdaCanvasInteractionHint =>
-      '单击 = 点按 · 长按 = 触发菜单 · 拖拽 = 滑动 · 滚轮 = 上下滚动';
-
-  @override
-  String get iosWdaActionHome => '主页';
-
-  @override
-  String get iosWdaActionLock => '锁屏';
-
-  @override
-  String get iosWdaActionUnlock => '唤醒';
-
-  @override
-  String get iosWdaActionVolDown => '音量 -';
-
-  @override
-  String get iosWdaActionVolUp => '音量 +';
-
-  @override
-  String get iosWdaActionRefreshSize => '同步横竖屏';
-
-  @override
-  String get iosWdaActionScreenshot => '截图';
-
-  @override
-  String iosWdaScreenshotSaved(String path) {
-    return 'iOS 截图已保存：$path';
-  }
-
-  @override
-  String get iosWdaTypeHint => '输入文本发送到 iPhone / iPad（支持中英文直接输入）...';
-
-  @override
-  String get iosWdaSendTextBtn => '发送';
-
-  @override
-  String get iosWdaSetupGuideTitle => '如何启用 WDA 操控（首次配置说明）';
-
-  @override
-  String get iosWdaSetupGuideBody =>
-      '1. 在 iPhone / iPad 开启「开发者模式」（设置 → 隐私与安全性 → 开发者模式）。\n2. 在设备上安装并启动 Appium WebDriverAgent (WDA)。\n3. 通过 USB 连接（本机已安装 iproxy / pymobiledevice3 / go-ios 时将自动转发到 127.0.0.1:8100），或直接填写手机局域网 WDA 地址。';
-
-  @override
   String get iosTabAirPlay => 'iPhone / iPad';
 
   @override
@@ -4142,17 +4041,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get iosSourceCustom => '自定义';
 
   @override
-  String get iosOpenIosPanel => '打开操控面板';
+  String get iosOpenIosPanel => '打开投屏面板';
 
   @override
   String get iosOnboardingBtn => '投屏 iPhone / iPad';
 
   @override
-  String get iosOnboardingCardTitle => '支持 iOS / iPadOS 投屏与操控';
+  String get iosOnboardingCardTitle => '支持 iOS / iPadOS 无线投屏';
 
   @override
   String get iosOnboardingCardSubtitle =>
-      '零签名 AirPlay 2 高清音画投屏 + 纯软件 WDA 键鼠精准操控；插上 USB 或开启 AirPlay 后自动出现在左侧设备列表。';
+      '零签名 AirPlay 2 高清音画投屏，支持 iPhone 与 iPad；插上 USB 或开启 AirPlay 后自动出现在左侧设备列表。';
 
   @override
   String get guideBtnTooltip => '快速上手与功能引导';
@@ -4186,6 +4085,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get guideFilesBtn => '文件管理引导';
+
+  @override
+  String get iosH265Toggle => '启用 H.265 / HEVC 高清编码（2K / 4K）';
+
+  @override
+  String get iosH265Subtitle =>
+      '高于 1080p 的 2K / iPad Pro / 4K 清晰度需要开启；若个别设备黑屏可关闭回退 H.264。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -8071,7 +7977,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get iosNavTitle => 'iOS / iPadOS';
 
   @override
-  String get iosNavSubtitleDefault => 'AirPlay 2 投屏 + WDA 操控';
+  String get iosNavSubtitleDefault => 'AirPlay 2 無線投屏';
 
   @override
   String get iosNavSubtitleMirroring => 'AirPlay 投屏中';
@@ -8080,14 +7986,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get iosNavSubtitleListening => 'AirPlay 等待連線...';
 
   @override
-  String get iosNavSubtitleControlled => 'WDA 操控已連線';
-
-  @override
-  String get iosWorkspaceTitle => 'iOS / iPadOS 投屏與操控工作台';
+  String get iosWorkspaceTitle => 'iOS / iPadOS AirPlay 投屏工作台';
 
   @override
   String get iosWorkspaceSubtitle =>
-      '與 Android 完全解耦：AirPlay 2 零門檻高畫質無線投屏 + 純軟體 WebDriverAgent (WDA) 精準鍵鼠操控。';
+      '與 Android 完全解耦：AirPlay 2 零門檻 60fps 高清無線音畫投屏，支援 iPhone 與 iPad。';
 
   @override
   String get iosRefreshEnv => '重新整理環境';
@@ -8151,14 +8054,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get iosEnvBonjourMissing => 'Bonjour：未安裝（Windows AirPlay 探索必需）';
 
   @override
-  String iosEnvUsbBridgeReady(String tool) {
-    return 'USB 轉發工具：$tool';
-  }
-
-  @override
-  String get iosEnvUsbBridgeMissing => 'USB 轉發：未安裝（仍可直連區域網路 WDA）';
-
-  @override
   String get iosReceiverNameLabel => 'AirPlay 接收端名稱';
 
   @override
@@ -8201,96 +8096,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get iosAirPlayConsoleTitle => 'AirPlay 接收端日誌';
 
   @override
-  String get iosWdaCardTitle => '純軟體鍵鼠操控（WebDriverAgent）';
-
-  @override
-  String get iosWdaCardDesc =>
-      '無需額外藍牙硬體，支援 iOS / iPadOS 像素級點擊、長按、拖曳滑動、滾輪、鍵盤打字與實體快速鍵。';
-
-  @override
-  String get iosWdaEndpointLabel => 'WDA 服務位址';
-
-  @override
-  String get iosWdaMjpegPortLabel => 'MJPEG 連接埠';
-
-  @override
-  String get iosWdaAutoForwardUsb => '自動 USB 連接埠轉發（8100 / 9100）';
-
-  @override
-  String get iosWdaConnect => '連線 WDA 操控';
-
-  @override
-  String get iosWdaConnecting => '連線中...';
-
-  @override
-  String get iosWdaDisconnect => '中斷連線';
-
-  @override
-  String get iosWdaStatusConnected => 'WDA 已連線';
-
-  @override
-  String get iosWdaStatusDisconnected => '未連線';
-
-  @override
-  String get iosWdaTransportMjpeg => '即時 MJPEG 串流';
-
-  @override
-  String get iosWdaTransportPoll => '截幀同步畫面';
-
-  @override
-  String get iosWdaUsbForwardedBadge => 'USB 通道';
-
-  @override
-  String get iosWdaCanvasEmptyTitle => 'iOS / iPadOS 互動式即時操控畫布';
-
-  @override
-  String get iosWdaCanvasEmptyHint =>
-      '點擊上方「連線 WDA 操控」後，即可在此畫布上直接對 iPhone / iPad 進行點擊、長按、拖曳滑動、滾輪翻頁與鍵盤打字。\n提示：搭配左側 AirPlay 2 可同時獲得 60fps 原生音畫 + WDA 精準操控！';
-
-  @override
-  String get iosWdaCanvasInteractionHint =>
-      '單擊 = 點按 · 長按 = 觸發選單 · 拖曳 = 滑動 · 滾輪 = 上下捲動';
-
-  @override
-  String get iosWdaActionHome => '主畫面';
-
-  @override
-  String get iosWdaActionLock => '鎖定螢幕';
-
-  @override
-  String get iosWdaActionUnlock => '喚醒';
-
-  @override
-  String get iosWdaActionVolDown => '音量 -';
-
-  @override
-  String get iosWdaActionVolUp => '音量 +';
-
-  @override
-  String get iosWdaActionRefreshSize => '同步橫直向';
-
-  @override
-  String get iosWdaActionScreenshot => '截圖';
-
-  @override
-  String iosWdaScreenshotSaved(String path) {
-    return 'iOS 截圖已儲存：$path';
-  }
-
-  @override
-  String get iosWdaTypeHint => '輸入文字傳送到 iPhone / iPad（支援中英文直接輸入）...';
-
-  @override
-  String get iosWdaSendTextBtn => '傳送';
-
-  @override
-  String get iosWdaSetupGuideTitle => '如何啟用 WDA 操控（首次設定說明）';
-
-  @override
-  String get iosWdaSetupGuideBody =>
-      '1. 在 iPhone / iPad 開啟「開發者模式」（設定 → 隱私權與安全性 → 開發者模式）。\n2. 在裝置上安裝並啟動 Appium WebDriverAgent (WDA)。\n3. 透過 USB 連線（本機已安裝 iproxy / pymobiledevice3 / go-ios 時將自動轉發到 127.0.0.1:8100），或直接填寫裝置區域網路 WDA 位址。';
-
-  @override
   String get iosTabAirPlay => 'iPhone / iPad';
 
   @override
@@ -8327,17 +8132,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get iosSourceCustom => '自訂';
 
   @override
-  String get iosOpenIosPanel => '開啟操控面板';
+  String get iosOpenIosPanel => '開啟投屏面板';
 
   @override
   String get iosOnboardingBtn => '投屏 iPhone / iPad';
 
   @override
-  String get iosOnboardingCardTitle => '支援 iOS / iPadOS 投屏與操控';
+  String get iosOnboardingCardTitle => '支援 iOS / iPadOS 無線投屏';
 
   @override
   String get iosOnboardingCardSubtitle =>
-      '零簽名 AirPlay 2 高畫質音畫投屏 + 純軟體 WDA 鍵鼠精準操控；插上 USB 或開啟 AirPlay 後自動出現在左側裝置列表。';
+      '零簽名 AirPlay 2 高清音畫投屏，支援 iPhone 與 iPad；插上 USB 或開啟 AirPlay 後自動出現在左側裝置列表。';
 
   @override
   String get guideBtnTooltip => '快速上手與功能引導';
@@ -8371,4 +8176,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get guideFilesBtn => '檔案管理引導';
+
+  @override
+  String get iosH265Toggle => '啟用 H.265 / HEVC 高清編碼（2K / 4K）';
+
+  @override
+  String get iosH265Subtitle =>
+      '高於 1080p 的 2K / iPad Pro / 4K 解析度需要開啟；若個別裝置黑畫面可關閉退回 H.264。';
 }

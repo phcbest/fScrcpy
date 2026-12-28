@@ -3992,7 +3992,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get iosNavTitle => 'iOS / iPadOS';
 
   @override
-  String get iosNavSubtitleDefault => 'AirPlay 2 + WDA Control';
+  String get iosNavSubtitleDefault => 'AirPlay 2 Mirroring';
 
   @override
   String get iosNavSubtitleMirroring => 'AirPlay Mirroring Live';
@@ -4001,14 +4001,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get iosNavSubtitleListening => 'AirPlay Listening...';
 
   @override
-  String get iosNavSubtitleControlled => 'WDA Control Connected';
-
-  @override
-  String get iosWorkspaceTitle => 'iOS & iPadOS Mirroring & Control';
+  String get iosWorkspaceTitle => 'iOS / iPadOS AirPlay Mirroring';
 
   @override
   String get iosWorkspaceSubtitle =>
-      'Decoupled AirPlay 2 wireless display + pure-software WebDriverAgent (WDA) touch & keyboard control.';
+      'Decoupled from Android: zero-signing AirPlay 2 60fps wireless video & audio mirroring for iPhone and iPad.';
 
   @override
   String get iosRefreshEnv => 'Refresh Env';
@@ -4073,14 +4070,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Bonjour: Missing (Windows requires Bonjour)';
 
   @override
-  String iosEnvUsbBridgeReady(String tool) {
-    return 'USB Forwarder: $tool';
-  }
-
-  @override
-  String get iosEnvUsbBridgeMissing => 'USB Forwarder: None (Wi-Fi WDA ready)';
-
-  @override
   String get iosReceiverNameLabel => 'AirPlay Receiver Name';
 
   @override
@@ -4123,99 +4112,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get iosAirPlayConsoleTitle => 'AirPlay Receiver Logs';
 
   @override
-  String get iosWdaCardTitle => 'Pure-Software Touch & Keyboard Control (WDA)';
-
-  @override
-  String get iosWdaCardDesc =>
-      'Pixel-accurate tap, swipe, scroll, keyboard typing & hardware keys for iOS and iPadOS — no hardware dongle needed.';
-
-  @override
-  String get iosWdaEndpointLabel => 'WDA Endpoint URL';
-
-  @override
-  String get iosWdaMjpegPortLabel => 'MJPEG Port';
-
-  @override
-  String get iosWdaAutoForwardUsb => 'Auto USB Port Forward (8100 / 9100)';
-
-  @override
-  String get iosWdaConnect => 'Connect WDA';
-
-  @override
-  String get iosWdaConnecting => 'Connecting...';
-
-  @override
-  String get iosWdaDisconnect => 'Disconnect';
-
-  @override
-  String get iosWdaStatusConnected => 'WDA Connected';
-
-  @override
-  String get iosWdaStatusDisconnected => 'Not Connected';
-
-  @override
-  String get iosWdaTransportMjpeg => 'Live MJPEG';
-
-  @override
-  String get iosWdaTransportPoll => 'Screenshot Sync';
-
-  @override
-  String get iosWdaUsbForwardedBadge => 'USB Tunnel';
-
-  @override
-  String get iosWdaCanvasEmptyTitle =>
-      'Interactive iOS / iPadOS Control Canvas';
-
-  @override
-  String get iosWdaCanvasEmptyHint =>
-      'Connect WebDriverAgent above to click, long-press, drag/swipe, scroll, and type directly on your iPhone or iPad screen.\nTip: Pair with AirPlay 2 on the left for 60fps audio/video + WDA precision control.';
-
-  @override
-  String get iosWdaCanvasInteractionHint =>
-      'Click = Tap · Long-press = Hold · Drag = Swipe · Wheel = Scroll';
-
-  @override
-  String get iosWdaActionHome => 'Home';
-
-  @override
-  String get iosWdaActionLock => 'Lock';
-
-  @override
-  String get iosWdaActionUnlock => 'Unlock';
-
-  @override
-  String get iosWdaActionVolDown => 'Vol -';
-
-  @override
-  String get iosWdaActionVolUp => 'Vol +';
-
-  @override
-  String get iosWdaActionRefreshSize => 'Sync Rotation';
-
-  @override
-  String get iosWdaActionScreenshot => 'Screenshot';
-
-  @override
-  String iosWdaScreenshotSaved(String path) {
-    return 'iOS screenshot saved: $path';
-  }
-
-  @override
-  String get iosWdaTypeHint =>
-      'Type text to send to iPhone / iPad (supports CJK & English)...';
-
-  @override
-  String get iosWdaSendTextBtn => 'Send';
-
-  @override
-  String get iosWdaSetupGuideTitle =>
-      'How to Enable WDA Control (One-Time Setup)';
-
-  @override
-  String get iosWdaSetupGuideBody =>
-      '1. Enable Developer Mode on iPhone/iPad (Settings → Privacy & Security → Developer Mode).\n2. Install & launch Appium WebDriverAgent (WDA) on the device.\n3. Connect over USB with iproxy / pymobiledevice3 / go-ios (auto-forwarded to 127.0.0.1:8100), or enter the device Wi-Fi WDA URL directly.';
-
-  @override
   String get iosTabAirPlay => 'Apple AirPlay';
 
   @override
@@ -4252,17 +4148,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get iosSourceCustom => 'Custom';
 
   @override
-  String get iosOpenIosPanel => 'Open Control Panel';
+  String get iosOpenIosPanel => 'Open AirPlay Panel';
 
   @override
   String get iosOnboardingBtn => 'Mirror iPhone / iPad';
 
   @override
-  String get iosOnboardingCardTitle => 'iOS & iPadOS Mirroring + Control';
+  String get iosOnboardingCardTitle => 'iOS / iPadOS AirPlay 2 Mirroring';
 
   @override
   String get iosOnboardingCardSubtitle =>
-      'Zero-signing AirPlay 2 (60fps + audio) & pure-software WDA touch/keyboard control. Plug USB or enable AirPlay to appear in Devices.';
+      'Zero-signing 60fps AirPlay 2 video & audio mirroring for iPhone and iPad; USB or AirPlay devices appear right in the left sidebar.';
 
   @override
   String get guideBtnTooltip => 'Quick Start & Feature Guide';
@@ -4297,4 +4193,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guideFilesBtn => 'Files Guide';
+
+  @override
+  String get iosH265Toggle => 'Enable H.265 / HEVC (2K / 4K)';
+
+  @override
+  String get iosH265Subtitle =>
+      'Required by iOS / iPadOS for resolutions above 1080p; turn off for H.264 fallback.';
 }

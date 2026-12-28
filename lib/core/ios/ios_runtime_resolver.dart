@@ -4,7 +4,7 @@ import 'package:path/path.dart' as p;
 
 import 'uxplay_runtime_manager.dart';
 
-/// Discovery status of an external iOS helper binary (`uxplay`, `iproxy`, etc.).
+/// Discovery status of an external iOS helper binary (`uxplay`).
 class IosToolStatus {
   const IosToolStatus({
     required this.name,
@@ -29,25 +29,15 @@ enum IosBonjourStatus {
   unknown,
 }
 
-/// Snapshot of local iOS / iPadOS mirroring & control runtime dependencies.
+/// Snapshot of local iOS / iPadOS AirPlay mirroring runtime dependencies.
 class IosEnvironmentStatus {
   const IosEnvironmentStatus({
     required this.uxPlay,
     required this.bonjourStatus,
-    required this.usbForwarder,
-    this.usbForwarderKind,
-    this.usbDeviceUdids = const <String>[],
   });
 
   final IosToolStatus uxPlay;
   final IosBonjourStatus bonjourStatus;
-  final IosToolStatus usbForwarder;
-
-  /// One of `'iproxy'`, `'pymobiledevice3'`, `'ios'` (`go-ios`), or `null`.
-  final String? usbForwarderKind;
-
-  /// UDIDs of USB-connected Apple devices discovered via helper CLI if present.
-  final List<String> usbDeviceUdids;
 
   bool get isAirPlayReady =>
       uxPlay.isAvailable &&
@@ -55,8 +45,7 @@ class IosEnvironmentStatus {
           bonjourStatus == IosBonjourStatus.running);
 }
 
-/// Cross-platform resolver for iOS / iPadOS AirPlay (`uxplay`), mDNS/Bonjour,
-/// and optional USB port-forwarding bridges (`iproxy`, `pymobiledevice3`, `go-ios`).
+/// Cross-platform resolver for iOS / iPadOS AirPlay (`uxplay`) and mDNS/Bonjour.
 ///
 /// Completely decoupled from Android ADB / `scrcpy` binary resolution.
 class IosRuntimeResolver {
@@ -65,15 +54,10 @@ class IosRuntimeResolver {
   Future<IosEnvironmentStatus> inspect({String? customUxPlayPath}) async {
     final uxPlay = await _resolveUxPlay(customUxPlayPath: customUxPlayPath);
     final bonjour = await _probeBonjour(uxPlayPath: uxPlay.executablePath);
-    final (forwarder, kind) = await _resolveUsbForwarder();
-    final udids = await _probeUsbDevices(forwarder, kind);
 
     return IosEnvironmentStatus(
       uxPlay: uxPlay,
       bonjourStatus: bonjour,
-      usbForwarder: forwarder,
-      usbForwarderKind: kind,
-      usbDeviceUdids: udids,
     );
   }
 
@@ -275,76 +259,6 @@ class IosRuntimeResolver {
     }
 
     return IosBonjourStatus.unknown;
-  }
-
-  Future<(IosToolStatus, String?)> _resolveUsbForwarder() async {
-    final candidates = <(String, String)>[
-      ('iproxy', Platform.isWindows ? 'iproxy.exe' : 'iproxy'),
-      (
-        'pymobiledevice3',
-        Platform.isWindows ? 'pymobiledevice3.exe' : 'pymobiledevice3',
-      ),
-      ('ios', Platform.isWindows ? 'ios.exe' : 'ios'),
-    ];
-
-    for (final (kind, bin) in candidates) {
-      final path = await _findOnPath(bin);
-      if (path != null) {
-        return (
-          IosToolStatus(name: kind, executablePath: path, sourceLabel: 'PATH'),
-          kind,
-        );
-      }
-    }
-    return (const IosToolStatus(name: 'usb-forwarder'), null);
-  }
-
-  Future<List<String>> _probeUsbDevices(
-    IosToolStatus forwarder,
-    String? kind,
-  ) async {
-    // Try idevice_id first if libimobiledevice is installed.
-    final ideviceId = await _findOnPath(
-      Platform.isWindows ? 'idevice_id.exe' : 'idevice_id',
-    );
-    if (ideviceId != null) {
-      try {
-        final res = await Process.run(
-          ideviceId,
-          const <String>['-l'],
-          runInShell: false,
-        ).timeout(const Duration(seconds: 3));
-        if (res.exitCode == 0) {
-          return res.stdout
-              .toString()
-              .split(RegExp(r'\r?\n'))
-              .map((l) => l.trim())
-              .where((l) => l.isNotEmpty)
-              .toSet()
-              .toList(growable: false);
-        }
-      } catch (_) {}
-    }
-
-    if (forwarder.isAvailable && kind == 'pymobiledevice3') {
-      try {
-        final res = await Process.run(
-          forwarder.executablePath!,
-          const <String>['usbmux', 'list', '--usb'],
-          runInShell: false,
-        ).timeout(const Duration(seconds: 4));
-        if (res.exitCode == 0) {
-          final matches = RegExp(r'"UniqueDeviceID"\s*:\s*"([^"]+)"')
-              .allMatches(res.stdout.toString())
-              .map((m) => m.group(1)!)
-              .toSet()
-              .toList(growable: false);
-          return matches;
-        }
-      } catch (_) {}
-    }
-
-    return const <String>[];
   }
 
   Future<String?> _findOnPath(String executableName) async {

@@ -3923,7 +3923,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get iosNavTitle => 'iOS / iPadOS';
 
   @override
-  String get iosNavSubtitleDefault => 'AirPlay 2 + WDA 操作';
+  String get iosNavSubtitleDefault => 'AirPlay 2 ミラーリング';
 
   @override
   String get iosNavSubtitleMirroring => 'AirPlay ミラーリング中';
@@ -3932,14 +3932,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get iosNavSubtitleListening => 'AirPlay 待機中...';
 
   @override
-  String get iosNavSubtitleControlled => 'WDA 操作接続済み';
-
-  @override
-  String get iosWorkspaceTitle => 'iOS / iPadOS ミラーリング＆操作';
+  String get iosWorkspaceTitle => 'iOS / iPadOS AirPlay ミラーリング';
 
   @override
   String get iosWorkspaceSubtitle =>
-      'Android とは完全分離：AirPlay 2 ワイヤレスミラーリング + WebDriverAgent (WDA) タッチ＆キーボード操作。';
+      'Android から完全分離：署名不要の AirPlay 2 で iPhone・iPad の 60fps 映像と音声をワイヤレスミラーリング。';
 
   @override
   String get iosRefreshEnv => '環境を再検出';
@@ -4003,14 +4000,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get iosEnvBonjourMissing => 'Bonjour: 未導入（Windows の AirPlay 検出に必要）';
 
   @override
-  String iosEnvUsbBridgeReady(String tool) {
-    return 'USB 転送ツール: $tool';
-  }
-
-  @override
-  String get iosEnvUsbBridgeMissing => 'USB 転送: なし（Wi-Fi WDA は利用可能）';
-
-  @override
   String get iosReceiverNameLabel => 'AirPlay 受信機名';
 
   @override
@@ -4053,96 +4042,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get iosAirPlayConsoleTitle => 'AirPlay 受信ログ';
 
   @override
-  String get iosWdaCardTitle => 'ソフトウェアによるタッチ＆キーボード操作 (WDA)';
-
-  @override
-  String get iosWdaCardDesc =>
-      '専用ハードウェア不要。iOS / iPadOS のタップ・スワイプ・スクロール・文字入力・物理ボタンを正確に操作できます。';
-
-  @override
-  String get iosWdaEndpointLabel => 'WDA エンドポイント URL';
-
-  @override
-  String get iosWdaMjpegPortLabel => 'MJPEG ポート';
-
-  @override
-  String get iosWdaAutoForwardUsb => 'USB ポート自動転送 (8100 / 9100)';
-
-  @override
-  String get iosWdaConnect => 'WDA に接続';
-
-  @override
-  String get iosWdaConnecting => '接続中...';
-
-  @override
-  String get iosWdaDisconnect => '切断';
-
-  @override
-  String get iosWdaStatusConnected => 'WDA 接続済み';
-
-  @override
-  String get iosWdaStatusDisconnected => '未接続';
-
-  @override
-  String get iosWdaTransportMjpeg => 'ライブ MJPEG';
-
-  @override
-  String get iosWdaTransportPoll => 'スクリーンショット同期';
-
-  @override
-  String get iosWdaUsbForwardedBadge => 'USB トンネル';
-
-  @override
-  String get iosWdaCanvasEmptyTitle => 'iOS / iPadOS インタラクティブ操作キャンバス';
-
-  @override
-  String get iosWdaCanvasEmptyHint =>
-      '上の「WDA に接続」を押すと、iPhone / iPad の画面を直接クリック・長押し・ドラッグ・スクロール・文字入力できます。\nヒント：左の AirPlay 2 と併用すると 60fps 映像＆音声＋高精度操作が可能です。';
-
-  @override
-  String get iosWdaCanvasInteractionHint =>
-      'クリック = タップ · 長押し = ホールド · ドラッグ = スワイプ · ホイール = スクロール';
-
-  @override
-  String get iosWdaActionHome => 'ホーム';
-
-  @override
-  String get iosWdaActionLock => 'ロック';
-
-  @override
-  String get iosWdaActionUnlock => 'ロック解除';
-
-  @override
-  String get iosWdaActionVolDown => '音量 -';
-
-  @override
-  String get iosWdaActionVolUp => '音量 +';
-
-  @override
-  String get iosWdaActionRefreshSize => '回転を同期';
-
-  @override
-  String get iosWdaActionScreenshot => 'スクショ';
-
-  @override
-  String iosWdaScreenshotSaved(String path) {
-    return 'iOS スクリーンショットを保存しました: $path';
-  }
-
-  @override
-  String get iosWdaTypeHint => 'iPhone / iPad に送信するテキストを入力（日本語・英語対応）...';
-
-  @override
-  String get iosWdaSendTextBtn => '送信';
-
-  @override
-  String get iosWdaSetupGuideTitle => 'WDA 操作のセットアップ手順（初回のみ）';
-
-  @override
-  String get iosWdaSetupGuideBody =>
-      '1. iPhone / iPad でデベロッパモードを有効化します（設定 → プライバシーとセキュリティ → デベロッパモード）。\n2. デバイスに Appium WebDriverAgent (WDA) をインストールして起動します。\n3. USB 接続（iproxy / pymobiledevice3 / go-ios があれば 127.0.0.1:8100 へ自動転送）するか、デバイスの Wi-Fi WDA URL を直接入力します。';
-
-  @override
   String get iosTabAirPlay => 'Apple AirPlay';
 
   @override
@@ -4179,17 +4078,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get iosSourceCustom => 'カスタム';
 
   @override
-  String get iosOpenIosPanel => '操作パネルを開く';
+  String get iosOpenIosPanel => 'AirPlay パネルを開く';
 
   @override
   String get iosOnboardingBtn => 'iPhone / iPad をミラーリング';
 
   @override
-  String get iosOnboardingCardTitle => 'iOS / iPadOS ミラーリング＆操作に対応';
+  String get iosOnboardingCardTitle => 'iOS / iPadOS AirPlay 2 ミラーリング対応';
 
   @override
   String get iosOnboardingCardSubtitle =>
-      '署名不要の AirPlay 2 (60fps+音声) と WDA タッチ・キーボード操作。USB 接続または AirPlay 開始でデバイス一覧に自動表示されます。';
+      '署名不要の AirPlay 2 で iPhone / iPad を 60fps 音画ミラーリング。USB 接続や AirPlay 開始で左サイドバーに自動表示されます。';
 
   @override
   String get guideBtnTooltip => 'クイックガイド・機能一覧';
@@ -4223,4 +4122,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get guideFilesBtn => 'ファイル操作ガイド';
+
+  @override
+  String get iosH265Toggle => 'H.265 / HEVC を有効化（2K / 4K）';
+
+  @override
+  String get iosH265Subtitle =>
+      '1080p を超える 2K / iPad Pro / 4K 解像度に必要です。映らない場合はオフにして H.264 にフォールバックします。';
 }

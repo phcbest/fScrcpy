@@ -3921,7 +3921,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get iosNavTitle => 'iOS / iPadOS';
 
   @override
-  String get iosNavSubtitleDefault => 'AirPlay 2 + WDA 제어';
+  String get iosNavSubtitleDefault => 'AirPlay 2 무선 미러링';
 
   @override
   String get iosNavSubtitleMirroring => 'AirPlay 미러링 중';
@@ -3930,14 +3930,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get iosNavSubtitleListening => 'AirPlay 대기 중...';
 
   @override
-  String get iosNavSubtitleControlled => 'WDA 제어 연결됨';
-
-  @override
-  String get iosWorkspaceTitle => 'iOS / iPadOS 미러링 및 제어';
+  String get iosWorkspaceTitle => 'iOS / iPadOS AirPlay 미러링';
 
   @override
   String get iosWorkspaceSubtitle =>
-      'Android와 완전 분리: AirPlay 2 무선 미러링 + 순수 소프트웨어 WebDriverAgent (WDA) 터치/키보드 제어.';
+      'Android와 완전 분리: 서명 없는 AirPlay 2로 iPhone 및 iPad의 60fps 고화질 영상과 오디오를 무선 미러링합니다.';
 
   @override
   String get iosRefreshEnv => '환경 새로고침';
@@ -4001,14 +3998,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get iosEnvBonjourMissing => 'Bonjour: 미설치 (Windows AirPlay 검색에 필요)';
 
   @override
-  String iosEnvUsbBridgeReady(String tool) {
-    return 'USB 포워더: $tool';
-  }
-
-  @override
-  String get iosEnvUsbBridgeMissing => 'USB 포워더: 없음 (Wi-Fi WDA 사용 가능)';
-
-  @override
   String get iosReceiverNameLabel => 'AirPlay 수신기 이름';
 
   @override
@@ -4051,96 +4040,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get iosAirPlayConsoleTitle => 'AirPlay 수신기 로그';
 
   @override
-  String get iosWdaCardTitle => '순수 소프트웨어 터치 및 키보드 제어 (WDA)';
-
-  @override
-  String get iosWdaCardDesc =>
-      '별도 동글 없이 iOS / iPadOS의 정밀 탭, 스와이프, 스크롤, 키보드 입력 및 하드웨어 버튼을 제어합니다.';
-
-  @override
-  String get iosWdaEndpointLabel => 'WDA 엔드포인트 URL';
-
-  @override
-  String get iosWdaMjpegPortLabel => 'MJPEG 포트';
-
-  @override
-  String get iosWdaAutoForwardUsb => 'USB 포트 자동 전달 (8100 / 9100)';
-
-  @override
-  String get iosWdaConnect => 'WDA 연결';
-
-  @override
-  String get iosWdaConnecting => '연결 중...';
-
-  @override
-  String get iosWdaDisconnect => '연결 해제';
-
-  @override
-  String get iosWdaStatusConnected => 'WDA 연결됨';
-
-  @override
-  String get iosWdaStatusDisconnected => '연결 안 됨';
-
-  @override
-  String get iosWdaTransportMjpeg => '실시간 MJPEG';
-
-  @override
-  String get iosWdaTransportPoll => '스크린샷 동기화';
-
-  @override
-  String get iosWdaUsbForwardedBadge => 'USB 터널';
-
-  @override
-  String get iosWdaCanvasEmptyTitle => 'iOS / iPadOS 대화형 제어 캔버스';
-
-  @override
-  String get iosWdaCanvasEmptyHint =>
-      '위에서 \'WDA 연결\'을 누르면 iPhone / iPad 화면을 직접 클릭, 길게 누르기, 드래그/스와이프, 스크롤, 키보드 입력으로 제어할 수 있습니다.\n팁: 왼쪽 AirPlay 2와 함께 사용하면 60fps 영상·오디오와 정밀 제어를 동시에 누릴 수 있습니다.';
-
-  @override
-  String get iosWdaCanvasInteractionHint =>
-      '클릭 = 탭 · 길게 누르기 = 홀드 · 드래그 = 스와이프 · 휠 = 스크롤';
-
-  @override
-  String get iosWdaActionHome => '홈';
-
-  @override
-  String get iosWdaActionLock => '잠금';
-
-  @override
-  String get iosWdaActionUnlock => '잠금 해제';
-
-  @override
-  String get iosWdaActionVolDown => '음량 -';
-
-  @override
-  String get iosWdaActionVolUp => '음량 +';
-
-  @override
-  String get iosWdaActionRefreshSize => '회전 동기화';
-
-  @override
-  String get iosWdaActionScreenshot => '스크린샷';
-
-  @override
-  String iosWdaScreenshotSaved(String path) {
-    return 'iOS 스크린샷 저장됨: $path';
-  }
-
-  @override
-  String get iosWdaTypeHint => 'iPhone / iPad로 보낼 텍스트 입력 (한글/영문 지원)...';
-
-  @override
-  String get iosWdaSendTextBtn => '전송';
-
-  @override
-  String get iosWdaSetupGuideTitle => 'WDA 제어 설정 방법 (최초 1회)';
-
-  @override
-  String get iosWdaSetupGuideBody =>
-      '1. iPhone / iPad에서 개발자 모드를 켭니다 (설정 → 개인정보 보호 및 보안 → 개발자 모드).\n2. 기기에 Appium WebDriverAgent (WDA)를 설치하고 실행합니다.\n3. USB 연결(iproxy / pymobiledevice3 / go-ios 설치 시 127.0.0.1:8100 자동 전달) 또는 기기의 Wi-Fi WDA URL을 직접 입력하세요.';
-
-  @override
   String get iosTabAirPlay => 'Apple AirPlay';
 
   @override
@@ -4177,17 +4076,17 @@ class AppLocalizationsKo extends AppLocalizations {
   String get iosSourceCustom => '사용자 지정';
 
   @override
-  String get iosOpenIosPanel => '제어 패널 열기';
+  String get iosOpenIosPanel => 'AirPlay 패널 열기';
 
   @override
   String get iosOnboardingBtn => 'iPhone / iPad 미러링';
 
   @override
-  String get iosOnboardingCardTitle => 'iOS / iPadOS 미러링 및 제어 지원';
+  String get iosOnboardingCardTitle => 'iOS / iPadOS AirPlay 2 미러링 지원';
 
   @override
   String get iosOnboardingCardSubtitle =>
-      '서명 없는 AirPlay 2 (60fps+오디오) 및 순수 소프트웨어 WDA 터치/키보드 제어. USB 연결 또는 AirPlay 시작 시 기기 목록에 자동 표시됩니다.';
+      '서명 없는 60fps AirPlay 2 영상·오디오 미러링. USB 연결 또는 AirPlay 시작 시 왼쪽 기기 목록에 자동 표시됩니다.';
 
   @override
   String get guideBtnTooltip => '빠른 시작 및 기능 안내';
@@ -4221,4 +4120,11 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get guideFilesBtn => '파일 관리 안내';
+
+  @override
+  String get iosH265Toggle => 'H.265 / HEVC 고화질 코덱 사용 (2K / 4K)';
+
+  @override
+  String get iosH265Subtitle =>
+      '1080p 초과의 2K / iPad Pro / 4K 해상도에 필요합니다. 검은 화면이 나오면 꺼서 H.264로 전환하세요.';
 }

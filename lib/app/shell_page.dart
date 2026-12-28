@@ -1562,8 +1562,7 @@ class _DeviceSidebarState extends State<_DeviceSidebar> {
                           return _IosDeviceListTile(
                             device: iosDev,
                             selected: isSelected,
-                            isMirroring:
-                                widget.iosAirPlayMirroring || iosDev.hasWda,
+                            isMirroring: widget.iosAirPlayMirroring,
                             onTap: () => widget.onSelectIosDevice(iosDev.id),
                             onDoubleTap: widget.onToggleIosAirPlay,
                           );
