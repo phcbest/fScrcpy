@@ -53,9 +53,9 @@
       <sub>基于原生 <code>--mouse-bind</code> 零延迟映射，内置三键中键多任务等预设</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/05_settings_tray_reconnect.jpg" alt="设置中心 — 中英双语、系统托盘与自动重连" /><br/>
-      <strong>设置中心 · 双语 / 系统托盘 / 断线重连</strong><br/>
-      <sub>中英文秒切、最小化常驻系统托盘与 20 秒意外断连自动恢复投屏</sub>
+      <img src="docs/screenshots/05_settings_tray_reconnect.jpg" alt="设置中心 — 6 语种国际化、系统托盘与自动重连" /><br/>
+      <strong>设置中心 · 6 语种 / 系统托盘 / 断线重连</strong><br/>
+      <sub>支持英 / 简 / 繁 / 日 / 韩 / 西 6 国语言秒切、系统托盘常驻与 20 秒断连自动恢复</sub>
     </td>
   </tr>
 </table>

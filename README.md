@@ -53,9 +53,9 @@
       <sub>Zero-latency scrcpy <code>--mouse-bind</code> presets &amp; keyboard shortcut reference</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/en/05_settings_tray_reconnect.jpg" alt="Settings Center — Bilingual UI, Tray & Auto-Reconnect" /><br/>
-      <strong>Settings Center — Bilingual UI, Tray &amp; Auto-Reconnect</strong><br/>
-      <sub>Instant ZH/EN switching, system tray residency &amp; 20s disconnect auto-recovery</sub>
+      <img src="docs/screenshots/en/05_settings_tray_reconnect.jpg" alt="Settings Center — 6-Language UI, Tray & Auto-Reconnect" /><br/>
+      <strong>Settings Center — 6-Language UI, Tray &amp; Auto-Reconnect</strong><br/>
+      <sub>Instant EN / 简体 / 繁體 / 日本語 / 한국어 / Español switching, tray residency &amp; 20s auto-recovery</sub>
     </td>
   </tr>
 </table>

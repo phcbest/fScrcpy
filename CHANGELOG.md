@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-28
+
+### Highlights / 版本亮点
+
+- **Full Multi-Language i18n / L10n Architecture (6 Mainstream Languages) / 全量 6 语种国际化与标准化 ARB 架构**
+  - Migrated all **1,080** user-facing UI strings, mirroring diagnostics (`ScrcpyErrorDiagnoser`), accent color labels, and background overlay HUD toasts from inline bilingual expressions to standard Flutter `gen-l10n` ARB catalogs (`lib/l10n/`).
+  - Shipped complete, verified translations for **6 mainstream developer languages**: **English (`en`)**, **简体中文 (`zh`)**, **繁體中文 (`zh_Hant`)**, **日本語 (`ja`)**, **한국어 (`ko`)**, and **Español (`es`)**, plus automatic system locale routing (`zh_TW`/`zh_HK`/`zh_MO` → `zh_Hant`, unsupported OS locales → `en` fallback).
+  - Upgraded Settings Center with an instant 6-language `ChoiceChip` selector and added automated L10n completeness tests (`test/l10n/l10n_completeness_test.dart`) enforcing 100% key and `{placeholder}` parity across all 6 catalogs.
+  - 将全项目 1,080 条用户可见文案、投屏错误诊断与悬浮 HUD 提示全面抽离至标准 Flutter `gen-l10n` ARB 词库，内置 **英语、简体中文、繁體中文、日本語、한국어、Español** 六大主流语种与即时热切换，修复非中英系统默认回退中文的问题，并新增全量 L10n 完整性自动化测试。
+
 ## [1.1.1] - 2026-12-22
 
 ### Highlights / 版本亮点
