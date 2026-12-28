@@ -3916,4 +3916,227 @@ class AppLocalizationsKo extends AppLocalizations {
   String mirrorToastActionFailed(String error) {
     return '작업 실패: $error';
   }
+
+  @override
+  String get iosNavTitle => 'iOS / iPadOS';
+
+  @override
+  String get iosNavSubtitleDefault => 'AirPlay 2 + WDA 제어';
+
+  @override
+  String get iosNavSubtitleMirroring => 'AirPlay 미러링 중';
+
+  @override
+  String get iosNavSubtitleListening => 'AirPlay 대기 중...';
+
+  @override
+  String get iosNavSubtitleControlled => 'WDA 제어 연결됨';
+
+  @override
+  String get iosWorkspaceTitle => 'iOS / iPadOS 미러링 및 제어';
+
+  @override
+  String get iosWorkspaceSubtitle =>
+      'Android와 완전 분리: AirPlay 2 무선 미러링 + 순수 소프트웨어 WebDriverAgent (WDA) 터치/키보드 제어.';
+
+  @override
+  String get iosRefreshEnv => '환경 새로고침';
+
+  @override
+  String get iosAirPlayCardTitle => 'AirPlay 2 무선 미러링';
+
+  @override
+  String get iosAirPlayCardDesc =>
+      '케이블·서명 없이 UxPlay를 통해 iPhone 및 iPad의 60fps 화면과 오디오를 미러링합니다.';
+
+  @override
+  String get iosAirPlayStart => 'AirPlay 수신기 시작';
+
+  @override
+  String get iosAirPlayStop => '수신기 중지';
+
+  @override
+  String get iosAirPlayStatusStopped => '중지됨';
+
+  @override
+  String get iosAirPlayStatusStarting => '시작 중...';
+
+  @override
+  String get iosAirPlayStatusListening => 'iPhone / iPad 연결 대기 중';
+
+  @override
+  String get iosAirPlayStatusMirroring => '미러링 중';
+
+  @override
+  String get iosAirPlayStatusError => '오류';
+
+  @override
+  String iosEnvUxPlayReady(String source) {
+    return 'UxPlay 준비됨 ($source)';
+  }
+
+  @override
+  String get iosEnvUxPlayMissing => 'UxPlay를 찾을 수 없음';
+
+  @override
+  String get iosEnvUxPlayMissingHint =>
+      'UxPlay를 설치하거나(Windows: uxplay-windows / MSYS2, macOS: brew install uxplay, Linux: apt install uxplay) 아래에서 실행 파일을 직접 선택하세요.';
+
+  @override
+  String get iosEnvBrowseUxPlay => 'uxplay 선택';
+
+  @override
+  String get iosEnvClearUxPlay => '초기화';
+
+  @override
+  String get iosEnvBonjourNative => 'mDNS: macOS 기본 지원';
+
+  @override
+  String get iosEnvBonjourRunning => 'Bonjour: 실행 중';
+
+  @override
+  String get iosEnvBonjourStopped => 'Bonjour: 중지됨';
+
+  @override
+  String get iosEnvBonjourMissing => 'Bonjour: 미설치 (Windows AirPlay 검색에 필요)';
+
+  @override
+  String iosEnvUsbBridgeReady(String tool) {
+    return 'USB 포워더: $tool';
+  }
+
+  @override
+  String get iosEnvUsbBridgeMissing => 'USB 포워더: 없음 (Wi-Fi WDA 사용 가능)';
+
+  @override
+  String get iosReceiverNameLabel => 'AirPlay 수신기 이름';
+
+  @override
+  String get iosResolutionLabel => '해상도';
+
+  @override
+  String get iosFpsLabel => '프레임 속도';
+
+  @override
+  String get iosAudioToggle => '기기 오디오 전달';
+
+  @override
+  String get iosLowLatencyToggle => '저지연 모드';
+
+  @override
+  String get iosPinToggle => '4자리 PIN 코드 사용';
+
+  @override
+  String get iosPinCodeHint => '숫자 4자리 (비우면 자동 생성)';
+
+  @override
+  String iosActivePinBanner(String pin) {
+    return '현재 AirPlay PIN: $pin';
+  }
+
+  @override
+  String iosConnectedDeviceLabel(String name) {
+    return '연결됨: $name';
+  }
+
+  @override
+  String get iosAirPlayGuideTitle => '미러링 방법 (iPhone 및 iPad)';
+
+  @override
+  String iosAirPlayGuideSteps(String name) {
+    return '1. PC와 iPhone / iPad를 동일한 Wi-Fi에 연결합니다.\n2. 위의 \'AirPlay 수신기 시작\'을 클릭합니다.\n3. iPhone / iPad 제어 센터 → \'화면 미러링\' → \'$name\'을 선택하세요.';
+  }
+
+  @override
+  String get iosAirPlayConsoleTitle => 'AirPlay 수신기 로그';
+
+  @override
+  String get iosWdaCardTitle => '순수 소프트웨어 터치 및 키보드 제어 (WDA)';
+
+  @override
+  String get iosWdaCardDesc =>
+      '별도 동글 없이 iOS / iPadOS의 정밀 탭, 스와이프, 스크롤, 키보드 입력 및 하드웨어 버튼을 제어합니다.';
+
+  @override
+  String get iosWdaEndpointLabel => 'WDA 엔드포인트 URL';
+
+  @override
+  String get iosWdaMjpegPortLabel => 'MJPEG 포트';
+
+  @override
+  String get iosWdaAutoForwardUsb => 'USB 포트 자동 전달 (8100 / 9100)';
+
+  @override
+  String get iosWdaConnect => 'WDA 연결';
+
+  @override
+  String get iosWdaConnecting => '연결 중...';
+
+  @override
+  String get iosWdaDisconnect => '연결 해제';
+
+  @override
+  String get iosWdaStatusConnected => 'WDA 연결됨';
+
+  @override
+  String get iosWdaStatusDisconnected => '연결 안 됨';
+
+  @override
+  String get iosWdaTransportMjpeg => '실시간 MJPEG';
+
+  @override
+  String get iosWdaTransportPoll => '스크린샷 동기화';
+
+  @override
+  String get iosWdaUsbForwardedBadge => 'USB 터널';
+
+  @override
+  String get iosWdaCanvasEmptyTitle => 'iOS / iPadOS 대화형 제어 캔버스';
+
+  @override
+  String get iosWdaCanvasEmptyHint =>
+      '위에서 \'WDA 연결\'을 누르면 iPhone / iPad 화면을 직접 클릭, 길게 누르기, 드래그/스와이프, 스크롤, 키보드 입력으로 제어할 수 있습니다.\n팁: 왼쪽 AirPlay 2와 함께 사용하면 60fps 영상·오디오와 정밀 제어를 동시에 누릴 수 있습니다.';
+
+  @override
+  String get iosWdaCanvasInteractionHint =>
+      '클릭 = 탭 · 길게 누르기 = 홀드 · 드래그 = 스와이프 · 휠 = 스크롤';
+
+  @override
+  String get iosWdaActionHome => '홈';
+
+  @override
+  String get iosWdaActionLock => '잠금';
+
+  @override
+  String get iosWdaActionUnlock => '잠금 해제';
+
+  @override
+  String get iosWdaActionVolDown => '음량 -';
+
+  @override
+  String get iosWdaActionVolUp => '음량 +';
+
+  @override
+  String get iosWdaActionRefreshSize => '회전 동기화';
+
+  @override
+  String get iosWdaActionScreenshot => '스크린샷';
+
+  @override
+  String iosWdaScreenshotSaved(String path) {
+    return 'iOS 스크린샷 저장됨: $path';
+  }
+
+  @override
+  String get iosWdaTypeHint => 'iPhone / iPad로 보낼 텍스트 입력 (한글/영문 지원)...';
+
+  @override
+  String get iosWdaSendTextBtn => '전송';
+
+  @override
+  String get iosWdaSetupGuideTitle => 'WDA 제어 설정 방법 (최초 1회)';
+
+  @override
+  String get iosWdaSetupGuideBody =>
+      '1. iPhone / iPad에서 개발자 모드를 켭니다 (설정 → 개인정보 보호 및 보안 → 개발자 모드).\n2. 기기에 Appium WebDriverAgent (WDA)를 설치하고 실행합니다.\n3. USB 연결(iproxy / pymobiledevice3 / go-ios 설치 시 127.0.0.1:8100 자동 전달) 또는 기기의 Wi-Fi WDA URL을 직접 입력하세요.';
 }

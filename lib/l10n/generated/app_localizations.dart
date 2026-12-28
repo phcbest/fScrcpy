@@ -6609,6 +6609,414 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Action failed: {error}'**
   String mirrorToastActionFailed(String error);
+
+  /// No description provided for @iosNavTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS / iPadOS'**
+  String get iosNavTitle;
+
+  /// No description provided for @iosNavSubtitleDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'AirPlay 2 + WDA Control'**
+  String get iosNavSubtitleDefault;
+
+  /// No description provided for @iosNavSubtitleMirroring.
+  ///
+  /// In en, this message translates to:
+  /// **'AirPlay Mirroring Live'**
+  String get iosNavSubtitleMirroring;
+
+  /// No description provided for @iosNavSubtitleListening.
+  ///
+  /// In en, this message translates to:
+  /// **'AirPlay Listening...'**
+  String get iosNavSubtitleListening;
+
+  /// No description provided for @iosNavSubtitleControlled.
+  ///
+  /// In en, this message translates to:
+  /// **'WDA Control Connected'**
+  String get iosNavSubtitleControlled;
+
+  /// No description provided for @iosWorkspaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS & iPadOS Mirroring & Control'**
+  String get iosWorkspaceTitle;
+
+  /// No description provided for @iosWorkspaceSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Decoupled AirPlay 2 wireless display + pure-software WebDriverAgent (WDA) touch & keyboard control.'**
+  String get iosWorkspaceSubtitle;
+
+  /// No description provided for @iosRefreshEnv.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh Env'**
+  String get iosRefreshEnv;
+
+  /// No description provided for @iosAirPlayCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AirPlay 2 Wireless Mirroring'**
+  String get iosAirPlayCardTitle;
+
+  /// No description provided for @iosAirPlayCardDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Zero-cable, zero-signing 60fps mirroring & audio for iPhone and iPad via UxPlay.'**
+  String get iosAirPlayCardDesc;
+
+  /// No description provided for @iosAirPlayStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start AirPlay Receiver'**
+  String get iosAirPlayStart;
+
+  /// No description provided for @iosAirPlayStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Receiver'**
+  String get iosAirPlayStop;
+
+  /// No description provided for @iosAirPlayStatusStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get iosAirPlayStatusStopped;
+
+  /// No description provided for @iosAirPlayStatusStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting...'**
+  String get iosAirPlayStatusStarting;
+
+  /// No description provided for @iosAirPlayStatusListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening for iPhone / iPad'**
+  String get iosAirPlayStatusListening;
+
+  /// No description provided for @iosAirPlayStatusMirroring.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirroring Live'**
+  String get iosAirPlayStatusMirroring;
+
+  /// No description provided for @iosAirPlayStatusError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get iosAirPlayStatusError;
+
+  /// No description provided for @iosEnvUxPlayReady.
+  ///
+  /// In en, this message translates to:
+  /// **'UxPlay Ready ({source})'**
+  String iosEnvUxPlayReady(String source);
+
+  /// No description provided for @iosEnvUxPlayMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'UxPlay Not Found'**
+  String get iosEnvUxPlayMissing;
+
+  /// No description provided for @iosEnvUxPlayMissingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Install UxPlay (Windows: uxplay-windows / MSYS2; macOS: brew install uxplay; Linux: apt install uxplay) or select the uxplay executable manually.'**
+  String get iosEnvUxPlayMissingHint;
+
+  /// No description provided for @iosEnvBrowseUxPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Select uxplay'**
+  String get iosEnvBrowseUxPlay;
+
+  /// No description provided for @iosEnvClearUxPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get iosEnvClearUxPlay;
+
+  /// No description provided for @iosEnvBonjourNative.
+  ///
+  /// In en, this message translates to:
+  /// **'mDNS: macOS Native'**
+  String get iosEnvBonjourNative;
+
+  /// No description provided for @iosEnvBonjourRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Bonjour: Running'**
+  String get iosEnvBonjourRunning;
+
+  /// No description provided for @iosEnvBonjourStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Bonjour: Stopped'**
+  String get iosEnvBonjourStopped;
+
+  /// No description provided for @iosEnvBonjourMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Bonjour: Missing (Windows requires Bonjour)'**
+  String get iosEnvBonjourMissing;
+
+  /// No description provided for @iosEnvUsbBridgeReady.
+  ///
+  /// In en, this message translates to:
+  /// **'USB Forwarder: {tool}'**
+  String iosEnvUsbBridgeReady(String tool);
+
+  /// No description provided for @iosEnvUsbBridgeMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'USB Forwarder: None (Wi-Fi WDA ready)'**
+  String get iosEnvUsbBridgeMissing;
+
+  /// No description provided for @iosReceiverNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'AirPlay Receiver Name'**
+  String get iosReceiverNameLabel;
+
+  /// No description provided for @iosResolutionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolution'**
+  String get iosResolutionLabel;
+
+  /// No description provided for @iosFpsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame Rate'**
+  String get iosFpsLabel;
+
+  /// No description provided for @iosAudioToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward Device Audio'**
+  String get iosAudioToggle;
+
+  /// No description provided for @iosLowLatencyToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Low-Latency Sync'**
+  String get iosLowLatencyToggle;
+
+  /// No description provided for @iosPinToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Require 4-Digit PIN'**
+  String get iosPinToggle;
+
+  /// No description provided for @iosPinCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'4 digits (blank = random)'**
+  String get iosPinCodeHint;
+
+  /// No description provided for @iosActivePinBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Active AirPlay PIN: {pin}'**
+  String iosActivePinBanner(String pin);
+
+  /// No description provided for @iosConnectedDeviceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected: {name}'**
+  String iosConnectedDeviceLabel(String name);
+
+  /// No description provided for @iosAirPlayGuideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How to Mirror (iPhone & iPad)'**
+  String get iosAirPlayGuideTitle;
+
+  /// No description provided for @iosAirPlayGuideSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Keep PC and iPhone/iPad on the same Wi-Fi.\n2. Click \"Start AirPlay Receiver\" above.\n3. Open Control Center on iPhone/iPad → tap Screen Mirroring → select \"{name}\".'**
+  String iosAirPlayGuideSteps(String name);
+
+  /// No description provided for @iosAirPlayConsoleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AirPlay Receiver Logs'**
+  String get iosAirPlayConsoleTitle;
+
+  /// No description provided for @iosWdaCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pure-Software Touch & Keyboard Control (WDA)'**
+  String get iosWdaCardTitle;
+
+  /// No description provided for @iosWdaCardDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Pixel-accurate tap, swipe, scroll, keyboard typing & hardware keys for iOS and iPadOS — no hardware dongle needed.'**
+  String get iosWdaCardDesc;
+
+  /// No description provided for @iosWdaEndpointLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'WDA Endpoint URL'**
+  String get iosWdaEndpointLabel;
+
+  /// No description provided for @iosWdaMjpegPortLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'MJPEG Port'**
+  String get iosWdaMjpegPortLabel;
+
+  /// No description provided for @iosWdaAutoForwardUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto USB Port Forward (8100 / 9100)'**
+  String get iosWdaAutoForwardUsb;
+
+  /// No description provided for @iosWdaConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect WDA'**
+  String get iosWdaConnect;
+
+  /// No description provided for @iosWdaConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting...'**
+  String get iosWdaConnecting;
+
+  /// No description provided for @iosWdaDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get iosWdaDisconnect;
+
+  /// No description provided for @iosWdaStatusConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'WDA Connected'**
+  String get iosWdaStatusConnected;
+
+  /// No description provided for @iosWdaStatusDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not Connected'**
+  String get iosWdaStatusDisconnected;
+
+  /// No description provided for @iosWdaTransportMjpeg.
+  ///
+  /// In en, this message translates to:
+  /// **'Live MJPEG'**
+  String get iosWdaTransportMjpeg;
+
+  /// No description provided for @iosWdaTransportPoll.
+  ///
+  /// In en, this message translates to:
+  /// **'Screenshot Sync'**
+  String get iosWdaTransportPoll;
+
+  /// No description provided for @iosWdaUsbForwardedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'USB Tunnel'**
+  String get iosWdaUsbForwardedBadge;
+
+  /// No description provided for @iosWdaCanvasEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Interactive iOS / iPadOS Control Canvas'**
+  String get iosWdaCanvasEmptyTitle;
+
+  /// No description provided for @iosWdaCanvasEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect WebDriverAgent above to click, long-press, drag/swipe, scroll, and type directly on your iPhone or iPad screen.\nTip: Pair with AirPlay 2 on the left for 60fps audio/video + WDA precision control.'**
+  String get iosWdaCanvasEmptyHint;
+
+  /// No description provided for @iosWdaCanvasInteractionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Click = Tap · Long-press = Hold · Drag = Swipe · Wheel = Scroll'**
+  String get iosWdaCanvasInteractionHint;
+
+  /// No description provided for @iosWdaActionHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get iosWdaActionHome;
+
+  /// No description provided for @iosWdaActionLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock'**
+  String get iosWdaActionLock;
+
+  /// No description provided for @iosWdaActionUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock'**
+  String get iosWdaActionUnlock;
+
+  /// No description provided for @iosWdaActionVolDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Vol -'**
+  String get iosWdaActionVolDown;
+
+  /// No description provided for @iosWdaActionVolUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Vol +'**
+  String get iosWdaActionVolUp;
+
+  /// No description provided for @iosWdaActionRefreshSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync Rotation'**
+  String get iosWdaActionRefreshSize;
+
+  /// No description provided for @iosWdaActionScreenshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Screenshot'**
+  String get iosWdaActionScreenshot;
+
+  /// No description provided for @iosWdaScreenshotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS screenshot saved: {path}'**
+  String iosWdaScreenshotSaved(String path);
+
+  /// No description provided for @iosWdaTypeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Type text to send to iPhone / iPad (supports CJK & English)...'**
+  String get iosWdaTypeHint;
+
+  /// No description provided for @iosWdaSendTextBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get iosWdaSendTextBtn;
+
+  /// No description provided for @iosWdaSetupGuideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How to Enable WDA Control (One-Time Setup)'**
+  String get iosWdaSetupGuideTitle;
+
+  /// No description provided for @iosWdaSetupGuideBody.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Enable Developer Mode on iPhone/iPad (Settings → Privacy & Security → Developer Mode).\n2. Install & launch Appium WebDriverAgent (WDA) on the device.\n3. Connect over USB with iproxy / pymobiledevice3 / go-ios (auto-forwarded to 127.0.0.1:8100), or enter the device Wi-Fi WDA URL directly.'**
+  String get iosWdaSetupGuideBody;
 }
 
 class _AppLocalizationsDelegate
