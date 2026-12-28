@@ -4139,4 +4139,86 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get iosWdaSetupGuideBody =>
       '1. iPhone / iPad에서 개발자 모드를 켭니다 (설정 → 개인정보 보호 및 보안 → 개발자 모드).\n2. 기기에 Appium WebDriverAgent (WDA)를 설치하고 실행합니다.\n3. USB 연결(iproxy / pymobiledevice3 / go-ios 설치 시 127.0.0.1:8100 자동 전달) 또는 기기의 Wi-Fi WDA URL을 직접 입력하세요.';
+
+  @override
+  String get iosTabAirPlay => 'Apple AirPlay';
+
+  @override
+  String get iosDownloadUxPlay => 'UxPlay 원클릭 다운로드';
+
+  @override
+  String get iosInstallUxPlayBrew => 'Homebrew로 설치';
+
+  @override
+  String get iosImportUxPlayZip => '오프라인 ZIP 가져오기';
+
+  @override
+  String get iosRuntimeCardTitle => 'iOS / iPadOS AirPlay 런타임 (UxPlay)';
+
+  @override
+  String get iosRuntimeCardDesc =>
+      'Windows 배포판에 내장되거나 원클릭으로 다운로드됩니다 (우선순위: 사용자 지정 → 관리 → 내장 → PATH).';
+
+  @override
+  String get iosAirPlayListeningTileTitle => 'AirPlay 대기 중';
+
+  @override
+  String iosAirPlayListeningTileSubtitle(String name) {
+    return '화면 미러링 → $name';
+  }
+
+  @override
+  String get iosSourceBundled => '내장됨';
+
+  @override
+  String get iosSourceManaged => '다운로드됨';
+
+  @override
+  String get iosSourceCustom => '사용자 지정';
+
+  @override
+  String get iosOpenIosPanel => '제어 패널 열기';
+
+  @override
+  String get iosOnboardingBtn => 'iPhone / iPad 미러링';
+
+  @override
+  String get iosOnboardingCardTitle => 'iOS / iPadOS 미러링 및 제어 지원';
+
+  @override
+  String get iosOnboardingCardSubtitle =>
+      '서명 없는 AirPlay 2 (60fps+오디오) 및 순수 소프트웨어 WDA 터치/키보드 제어. USB 연결 또는 AirPlay 시작 시 기기 목록에 자동 표시됩니다.';
+
+  @override
+  String get guideBtnTooltip => '빠른 시작 및 기능 안내';
+
+  @override
+  String get guideDialogTitle => 'fScrcpy 빠른 시작 및 기능 안내';
+
+  @override
+  String get guideDialogSubtitle =>
+      '언제든지 핵심 기능을 확인하고 Android, iOS / iPadOS, IDE 플러그인 및 파일 관리 안내로 바로 이동할 수 있습니다.';
+
+  @override
+  String get guideAndroidTitle => 'Android 미러링 및 무선 디버깅';
+
+  @override
+  String get guideAndroidDesc =>
+      'USB 연결 또는 Android 11+ QR/코드 페어링 후 사이드바 기기를 더블 클릭하면 UHID 키보드와 함께 미러링됩니다.';
+
+  @override
+  String get guideAndroidShortcutsBtn => '단축키 안내';
+
+  @override
+  String get guideIosSettingsBtn => 'iOS 설정';
+
+  @override
+  String get guideFilesTitle => '듀얼 패널 파일 관리, Logcat 및 크래시 타임머신';
+
+  @override
+  String get guideFilesDesc =>
+      '듀얼 패널 드래그 전송, 앱 이름 검색 Logcat, 30초 순환 녹화 및 자동 크래시 스냅샷을 제공합니다.';
+
+  @override
+  String get guideFilesBtn => '파일 관리 안내';
 }

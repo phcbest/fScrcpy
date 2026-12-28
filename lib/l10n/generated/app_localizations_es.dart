@@ -4255,4 +4255,89 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get iosWdaSetupGuideBody =>
       '1. Activa el Modo de desarrollador en iPhone/iPad (Ajustes → Privacidad y seguridad → Modo de desarrollador).\n2. Instala y ejecuta Appium WebDriverAgent (WDA) en el dispositivo.\n3. Conéctalo por USB con iproxy / pymobiledevice3 / go-ios (reenvío automático a 127.0.0.1:8100) o introduce la URL WDA de Wi-Fi.';
+
+  @override
+  String get iosTabAirPlay => 'Apple AirPlay';
+
+  @override
+  String get iosDownloadUxPlay => 'Descargar UxPlay (1 clic)';
+
+  @override
+  String get iosInstallUxPlayBrew => 'Instalar con Homebrew';
+
+  @override
+  String get iosImportUxPlayZip => 'Importar ZIP local';
+
+  @override
+  String get iosRuntimeCardTitle => 'Motor AirPlay iOS / iPadOS (UxPlay)';
+
+  @override
+  String get iosRuntimeCardDesc =>
+      'Incluido en lanzamientos de Windows o descargable en 1 clic (Personalizado → Gestionado → Integrado → PATH).';
+
+  @override
+  String get iosAirPlayListeningTileTitle => 'AirPlay esperando';
+
+  @override
+  String iosAirPlayListeningTileSubtitle(String name) {
+    return 'Duplicar pantalla → $name';
+  }
+
+  @override
+  String get iosSourceBundled => 'Integrado';
+
+  @override
+  String get iosSourceManaged => 'Descargado';
+
+  @override
+  String get iosSourceCustom => 'Personalizado';
+
+  @override
+  String get iosOpenIosPanel => 'Abrir panel de control';
+
+  @override
+  String get iosOnboardingBtn => 'Duplicar iPhone / iPad';
+
+  @override
+  String get iosOnboardingCardTitle =>
+      'Duplicación y control para iOS / iPadOS';
+
+  @override
+  String get iosOnboardingCardSubtitle =>
+      'AirPlay 2 sin firmas (60fps + audio) y control táctil/teclado WDA por software. Conecta por USB o activa AirPlay para verlo en Dispositivos.';
+
+  @override
+  String get guideBtnTooltip => 'Guía rápida y funciones';
+
+  @override
+  String get guideDialogTitle => 'Guía rápida de fScrcpy';
+
+  @override
+  String get guideDialogSubtitle =>
+      'Revisa los flujos principales y accede en cualquier momento a las guías de Android, iOS / iPadOS, IDE y Archivos.';
+
+  @override
+  String get guideAndroidTitle =>
+      'Duplicación Android y depuración inalámbrica';
+
+  @override
+  String get guideAndroidDesc =>
+      'Conecta por USB o empareja con QR/código (Android 11+). Haz doble clic en cualquier dispositivo para duplicar con teclado UHID.';
+
+  @override
+  String get guideAndroidShortcutsBtn => 'Guía de atajos';
+
+  @override
+  String get guideIosSettingsBtn => 'Ajustes iOS';
+
+  @override
+  String get guideFilesTitle =>
+      'Archivos de doble panel, Logcat y Máquina del tiempo';
+
+  @override
+  String get guideFilesDesc =>
+      'Selección por marco y arrastre entre paneles, Logcat a 60fps con selector de apps, grabación en búfer de 30s y paquetes de fallos.';
+
+  @override
+  String get guideFilesBtn => 'Guía de archivos';
 }

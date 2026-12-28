@@ -3163,5 +3163,37 @@
   "iosWdaTypeHint": "Type text to send to iPhone / iPad (supports CJK & English)...",
   "iosWdaSendTextBtn": "Send",
   "iosWdaSetupGuideTitle": "How to Enable WDA Control (One-Time Setup)",
-  "iosWdaSetupGuideBody": "1. Enable Developer Mode on iPhone/iPad (Settings → Privacy & Security → Developer Mode).\n2. Install & launch Appium WebDriverAgent (WDA) on the device.\n3. Connect over USB with iproxy / pymobiledevice3 / go-ios (auto-forwarded to 127.0.0.1:8100), or enter the device Wi-Fi WDA URL directly."
+  "iosWdaSetupGuideBody": "1. Enable Developer Mode on iPhone/iPad (Settings → Privacy & Security → Developer Mode).\n2. Install & launch Appium WebDriverAgent (WDA) on the device.\n3. Connect over USB with iproxy / pymobiledevice3 / go-ios (auto-forwarded to 127.0.0.1:8100), or enter the device Wi-Fi WDA URL directly.",
+  "iosTabAirPlay": "Apple AirPlay",
+  "iosDownloadUxPlay": "1-Click Download UxPlay",
+  "iosInstallUxPlayBrew": "Install via Homebrew",
+  "iosImportUxPlayZip": "Import Offline ZIP",
+  "iosRuntimeCardTitle": "iOS / iPadOS AirPlay Runtime (UxPlay)",
+  "iosRuntimeCardDesc": "Bundled in Windows releases or downloaded on demand into app data dir (Custom → Managed → Bundled → PATH).",
+  "iosAirPlayListeningTileTitle": "AirPlay Listening",
+  "iosAirPlayListeningTileSubtitle": "Screen Mirroring → {name}",
+  "@iosAirPlayListeningTileSubtitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "iosSourceBundled": "Built-in",
+  "iosSourceManaged": "Downloaded",
+  "iosSourceCustom": "Custom",
+  "iosOpenIosPanel": "Open Control Panel",
+  "iosOnboardingBtn": "Mirror iPhone / iPad",
+  "iosOnboardingCardTitle": "iOS & iPadOS Mirroring + Control",
+  "iosOnboardingCardSubtitle": "Zero-signing AirPlay 2 (60fps + audio) & pure-software WDA touch/keyboard control. Plug USB or enable AirPlay to appear in Devices.",
+  "guideBtnTooltip": "Quick Start & Feature Guide",
+  "guideDialogTitle": "fScrcpy Quick Start & Feature Guide",
+  "guideDialogSubtitle": "Review core workflows and jump directly into Android, iOS / iPadOS, IDE Bridge, or Files guides anytime.",
+  "guideAndroidTitle": "Android Mirroring & Wireless Debugging",
+  "guideAndroidDesc": "Plug USB or pair via Android 11+ QR/Code. Double-click any device in the sidebar to cast with UHID keyboard & companion toolbar.",
+  "guideAndroidShortcutsBtn": "Controls Guide",
+  "guideIosSettingsBtn": "iOS Settings",
+  "guideFilesTitle": "MT Dual-Pane Files, Logcat & Crash Time Machine",
+  "guideFilesDesc": "Marquee select & drag-copy across device folders, 60fps Logcat with App Picker, 30s rolling buffer recording & auto crash bundles.",
+  "guideFilesBtn": "Files Guide"
 }

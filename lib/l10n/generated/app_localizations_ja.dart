@@ -4141,4 +4141,86 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get iosWdaSetupGuideBody =>
       '1. iPhone / iPad でデベロッパモードを有効化します（設定 → プライバシーとセキュリティ → デベロッパモード）。\n2. デバイスに Appium WebDriverAgent (WDA) をインストールして起動します。\n3. USB 接続（iproxy / pymobiledevice3 / go-ios があれば 127.0.0.1:8100 へ自動転送）するか、デバイスの Wi-Fi WDA URL を直接入力します。';
+
+  @override
+  String get iosTabAirPlay => 'Apple AirPlay';
+
+  @override
+  String get iosDownloadUxPlay => 'UxPlay をワンクリック導入';
+
+  @override
+  String get iosInstallUxPlayBrew => 'Homebrew でインストール';
+
+  @override
+  String get iosImportUxPlayZip => 'オフライン ZIP を導入';
+
+  @override
+  String get iosRuntimeCardTitle => 'iOS / iPadOS AirPlay ランタイム (UxPlay)';
+
+  @override
+  String get iosRuntimeCardDesc =>
+      'Windows 配布版に同梱、またはワンクリックでダウンロード可能（優先順: カスタム → 管理 → 同梱 → PATH）。';
+
+  @override
+  String get iosAirPlayListeningTileTitle => 'AirPlay 待機中';
+
+  @override
+  String iosAirPlayListeningTileSubtitle(String name) {
+    return '画面ミラーリング → $name';
+  }
+
+  @override
+  String get iosSourceBundled => '内蔵';
+
+  @override
+  String get iosSourceManaged => 'ダウンロード済み';
+
+  @override
+  String get iosSourceCustom => 'カスタム';
+
+  @override
+  String get iosOpenIosPanel => '操作パネルを開く';
+
+  @override
+  String get iosOnboardingBtn => 'iPhone / iPad をミラーリング';
+
+  @override
+  String get iosOnboardingCardTitle => 'iOS / iPadOS ミラーリング＆操作に対応';
+
+  @override
+  String get iosOnboardingCardSubtitle =>
+      '署名不要の AirPlay 2 (60fps+音声) と WDA タッチ・キーボード操作。USB 接続または AirPlay 開始でデバイス一覧に自動表示されます。';
+
+  @override
+  String get guideBtnTooltip => 'クイックガイド・機能一覧';
+
+  @override
+  String get guideDialogTitle => 'fScrcpy クイックスタートガイド';
+
+  @override
+  String get guideDialogSubtitle =>
+      'いつでも主要機能を確認し、Android / iOS / IDE プラグイン / ファイル管理ガイドへ直接移動できます。';
+
+  @override
+  String get guideAndroidTitle => 'Android ミラーリング＆ワイヤレスデバッグ';
+
+  @override
+  String get guideAndroidDesc =>
+      'USB 接続または Android 11+ QR/コードで接続。サイドバーのデバイスをダブルクリックして UHID キーボード付きでミラーリングできます。';
+
+  @override
+  String get guideAndroidShortcutsBtn => '操作ガイド';
+
+  @override
+  String get guideIosSettingsBtn => 'iOS 設定';
+
+  @override
+  String get guideFilesTitle => '2ペインファイル管理・Logcat・クラッシュタイムマシン';
+
+  @override
+  String get guideFilesDesc =>
+      '2ペインのドラッグ操作・アプリ名検索対応 Logcat・30秒リング録画・クラッシュ自動スナップショットを備えています。';
+
+  @override
+  String get guideFilesBtn => 'ファイル操作ガイド';
 }

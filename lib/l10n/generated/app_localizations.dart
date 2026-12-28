@@ -7017,6 +7017,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'1. Enable Developer Mode on iPhone/iPad (Settings → Privacy & Security → Developer Mode).\n2. Install & launch Appium WebDriverAgent (WDA) on the device.\n3. Connect over USB with iproxy / pymobiledevice3 / go-ios (auto-forwarded to 127.0.0.1:8100), or enter the device Wi-Fi WDA URL directly.'**
   String get iosWdaSetupGuideBody;
+
+  /// No description provided for @iosTabAirPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Apple AirPlay'**
+  String get iosTabAirPlay;
+
+  /// No description provided for @iosDownloadUxPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'1-Click Download UxPlay'**
+  String get iosDownloadUxPlay;
+
+  /// No description provided for @iosInstallUxPlayBrew.
+  ///
+  /// In en, this message translates to:
+  /// **'Install via Homebrew'**
+  String get iosInstallUxPlayBrew;
+
+  /// No description provided for @iosImportUxPlayZip.
+  ///
+  /// In en, this message translates to:
+  /// **'Import Offline ZIP'**
+  String get iosImportUxPlayZip;
+
+  /// No description provided for @iosRuntimeCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS / iPadOS AirPlay Runtime (UxPlay)'**
+  String get iosRuntimeCardTitle;
+
+  /// No description provided for @iosRuntimeCardDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Bundled in Windows releases or downloaded on demand into app data dir (Custom → Managed → Bundled → PATH).'**
+  String get iosRuntimeCardDesc;
+
+  /// No description provided for @iosAirPlayListeningTileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AirPlay Listening'**
+  String get iosAirPlayListeningTileTitle;
+
+  /// No description provided for @iosAirPlayListeningTileSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen Mirroring → {name}'**
+  String iosAirPlayListeningTileSubtitle(String name);
+
+  /// No description provided for @iosSourceBundled.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in'**
+  String get iosSourceBundled;
+
+  /// No description provided for @iosSourceManaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get iosSourceManaged;
+
+  /// No description provided for @iosSourceCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get iosSourceCustom;
+
+  /// No description provided for @iosOpenIosPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Control Panel'**
+  String get iosOpenIosPanel;
+
+  /// No description provided for @iosOnboardingBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror iPhone / iPad'**
+  String get iosOnboardingBtn;
+
+  /// No description provided for @iosOnboardingCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS & iPadOS Mirroring + Control'**
+  String get iosOnboardingCardTitle;
+
+  /// No description provided for @iosOnboardingCardSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Zero-signing AirPlay 2 (60fps + audio) & pure-software WDA touch/keyboard control. Plug USB or enable AirPlay to appear in Devices.'**
+  String get iosOnboardingCardSubtitle;
+
+  /// No description provided for @guideBtnTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Start & Feature Guide'**
+  String get guideBtnTooltip;
+
+  /// No description provided for @guideDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'fScrcpy Quick Start & Feature Guide'**
+  String get guideDialogTitle;
+
+  /// No description provided for @guideDialogSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Review core workflows and jump directly into Android, iOS / iPadOS, IDE Bridge, or Files guides anytime.'**
+  String get guideDialogSubtitle;
+
+  /// No description provided for @guideAndroidTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Android Mirroring & Wireless Debugging'**
+  String get guideAndroidTitle;
+
+  /// No description provided for @guideAndroidDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Plug USB or pair via Android 11+ QR/Code. Double-click any device in the sidebar to cast with UHID keyboard & companion toolbar.'**
+  String get guideAndroidDesc;
+
+  /// No description provided for @guideAndroidShortcutsBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Controls Guide'**
+  String get guideAndroidShortcutsBtn;
+
+  /// No description provided for @guideIosSettingsBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS Settings'**
+  String get guideIosSettingsBtn;
+
+  /// No description provided for @guideFilesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MT Dual-Pane Files, Logcat & Crash Time Machine'**
+  String get guideFilesTitle;
+
+  /// No description provided for @guideFilesDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Marquee select & drag-copy across device folders, 60fps Logcat with App Picker, 30s rolling buffer recording & auto crash bundles.'**
+  String get guideFilesDesc;
+
+  /// No description provided for @guideFilesBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Files Guide'**
+  String get guideFilesBtn;
 }
 
 class _AppLocalizationsDelegate

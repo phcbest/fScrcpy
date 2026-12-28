@@ -4104,6 +4104,88 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get iosWdaSetupGuideBody =>
       '1. 在 iPhone / iPad 开启「开发者模式」（设置 → 隐私与安全性 → 开发者模式）。\n2. 在设备上安装并启动 Appium WebDriverAgent (WDA)。\n3. 通过 USB 连接（本机已安装 iproxy / pymobiledevice3 / go-ios 时将自动转发到 127.0.0.1:8100），或直接填写手机局域网 WDA 地址。';
+
+  @override
+  String get iosTabAirPlay => 'iPhone / iPad';
+
+  @override
+  String get iosDownloadUxPlay => '一键下载 UxPlay';
+
+  @override
+  String get iosInstallUxPlayBrew => '通过 Homebrew 安装';
+
+  @override
+  String get iosImportUxPlayZip => '导入离线 ZIP';
+
+  @override
+  String get iosRuntimeCardTitle => 'iOS / iPadOS AirPlay 运行时（UxPlay）';
+
+  @override
+  String get iosRuntimeCardDesc =>
+      'Windows 发行版已内置，也支持随时在线一键下载或导入离线 ZIP（优先级：自定义 → 应用托管 → 内置 → 系统 PATH）。';
+
+  @override
+  String get iosAirPlayListeningTileTitle => 'AirPlay 等待投屏';
+
+  @override
+  String iosAirPlayListeningTileSubtitle(String name) {
+    return '屏幕镜像选择「$name」';
+  }
+
+  @override
+  String get iosSourceBundled => '应用内置';
+
+  @override
+  String get iosSourceManaged => '已下载托管';
+
+  @override
+  String get iosSourceCustom => '自定义';
+
+  @override
+  String get iosOpenIosPanel => '打开操控面板';
+
+  @override
+  String get iosOnboardingBtn => '投屏 iPhone / iPad';
+
+  @override
+  String get iosOnboardingCardTitle => '支持 iOS / iPadOS 投屏与操控';
+
+  @override
+  String get iosOnboardingCardSubtitle =>
+      '零签名 AirPlay 2 高清音画投屏 + 纯软件 WDA 键鼠精准操控；插上 USB 或开启 AirPlay 后自动出现在左侧设备列表。';
+
+  @override
+  String get guideBtnTooltip => '快速上手与功能引导';
+
+  @override
+  String get guideDialogTitle => 'fScrcpy 功能引导与快速上手';
+
+  @override
+  String get guideDialogSubtitle =>
+      '随时回顾核心功能并一键直达 Android、iOS / iPadOS、Android Studio 插件与双栏文件管理引导。';
+
+  @override
+  String get guideAndroidTitle => 'Android 投屏与无线调试';
+
+  @override
+  String get guideAndroidDesc =>
+      '插上 USB 或使用 Android 11+ 扫码/配对码直连；双击左侧任意设备即享高帧投屏、UHID 键盘输入与伴生工具栏。';
+
+  @override
+  String get guideAndroidShortcutsBtn => '投屏快捷键';
+
+  @override
+  String get guideIosSettingsBtn => 'iOS 设置';
+
+  @override
+  String get guideFilesTitle => '双栏文件管理、Logcat 与崩溃时光机';
+
+  @override
+  String get guideFilesDesc =>
+      '支持双栏框选与跨栏拖拽互传、按应用名搜索的 60fps Logcat、30s 环形录屏与崩溃现场自动取证打包。';
+
+  @override
+  String get guideFilesBtn => '文件管理引导';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -8207,4 +8289,86 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get iosWdaSetupGuideBody =>
       '1. 在 iPhone / iPad 開啟「開發者模式」（設定 → 隱私權與安全性 → 開發者模式）。\n2. 在裝置上安裝並啟動 Appium WebDriverAgent (WDA)。\n3. 透過 USB 連線（本機已安裝 iproxy / pymobiledevice3 / go-ios 時將自動轉發到 127.0.0.1:8100），或直接填寫裝置區域網路 WDA 位址。';
+
+  @override
+  String get iosTabAirPlay => 'iPhone / iPad';
+
+  @override
+  String get iosDownloadUxPlay => '一鍵下載 UxPlay';
+
+  @override
+  String get iosInstallUxPlayBrew => '透過 Homebrew 安裝';
+
+  @override
+  String get iosImportUxPlayZip => '匯入離線 ZIP';
+
+  @override
+  String get iosRuntimeCardTitle => 'iOS / iPadOS AirPlay 執行環境（UxPlay）';
+
+  @override
+  String get iosRuntimeCardDesc =>
+      'Windows 發行版已內建，也支援隨時線上免費一鍵下載或匯入離線 ZIP（優先順序：自訂 → 應用託管 → 內建 → 系統 PATH）。';
+
+  @override
+  String get iosAirPlayListeningTileTitle => 'AirPlay 等待投屏';
+
+  @override
+  String iosAirPlayListeningTileSubtitle(String name) {
+    return '螢幕鏡像選擇「$name」';
+  }
+
+  @override
+  String get iosSourceBundled => '應用內建';
+
+  @override
+  String get iosSourceManaged => '已下載託管';
+
+  @override
+  String get iosSourceCustom => '自訂';
+
+  @override
+  String get iosOpenIosPanel => '開啟操控面板';
+
+  @override
+  String get iosOnboardingBtn => '投屏 iPhone / iPad';
+
+  @override
+  String get iosOnboardingCardTitle => '支援 iOS / iPadOS 投屏與操控';
+
+  @override
+  String get iosOnboardingCardSubtitle =>
+      '零簽名 AirPlay 2 高畫質音畫投屏 + 純軟體 WDA 鍵鼠精準操控；插上 USB 或開啟 AirPlay 後自動出現在左側裝置列表。';
+
+  @override
+  String get guideBtnTooltip => '快速上手與功能引導';
+
+  @override
+  String get guideDialogTitle => 'fScrcpy 功能引導與快速上手';
+
+  @override
+  String get guideDialogSubtitle =>
+      '隨時回顧核心功能並一鍵直達 Android、iOS / iPadOS、Android Studio 外掛與雙欄檔案管理引導。';
+
+  @override
+  String get guideAndroidTitle => 'Android 投屏與無線偵錯';
+
+  @override
+  String get guideAndroidDesc =>
+      '插上 USB 或使用 Android 11+ 掃碼/配對碼直連；雙擊左側任意裝置即享高幀投屏、UHID 鍵盤輸入與伴生工具列。';
+
+  @override
+  String get guideAndroidShortcutsBtn => '投屏快速鍵';
+
+  @override
+  String get guideIosSettingsBtn => 'iOS 設定';
+
+  @override
+  String get guideFilesTitle => '雙欄檔案管理、Logcat 與崩潰時光機';
+
+  @override
+  String get guideFilesDesc =>
+      '支援雙欄框選與跨欄拖曳互傳、依應用名稱搜尋的 60fps Logcat、30s 環形錄影與崩潰現場自動打包。';
+
+  @override
+  String get guideFilesBtn => '檔案管理引導';
 }

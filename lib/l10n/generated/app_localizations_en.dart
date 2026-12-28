@@ -4214,4 +4214,87 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get iosWdaSetupGuideBody =>
       '1. Enable Developer Mode on iPhone/iPad (Settings → Privacy & Security → Developer Mode).\n2. Install & launch Appium WebDriverAgent (WDA) on the device.\n3. Connect over USB with iproxy / pymobiledevice3 / go-ios (auto-forwarded to 127.0.0.1:8100), or enter the device Wi-Fi WDA URL directly.';
+
+  @override
+  String get iosTabAirPlay => 'Apple AirPlay';
+
+  @override
+  String get iosDownloadUxPlay => '1-Click Download UxPlay';
+
+  @override
+  String get iosInstallUxPlayBrew => 'Install via Homebrew';
+
+  @override
+  String get iosImportUxPlayZip => 'Import Offline ZIP';
+
+  @override
+  String get iosRuntimeCardTitle => 'iOS / iPadOS AirPlay Runtime (UxPlay)';
+
+  @override
+  String get iosRuntimeCardDesc =>
+      'Bundled in Windows releases or downloaded on demand into app data dir (Custom → Managed → Bundled → PATH).';
+
+  @override
+  String get iosAirPlayListeningTileTitle => 'AirPlay Listening';
+
+  @override
+  String iosAirPlayListeningTileSubtitle(String name) {
+    return 'Screen Mirroring → $name';
+  }
+
+  @override
+  String get iosSourceBundled => 'Built-in';
+
+  @override
+  String get iosSourceManaged => 'Downloaded';
+
+  @override
+  String get iosSourceCustom => 'Custom';
+
+  @override
+  String get iosOpenIosPanel => 'Open Control Panel';
+
+  @override
+  String get iosOnboardingBtn => 'Mirror iPhone / iPad';
+
+  @override
+  String get iosOnboardingCardTitle => 'iOS & iPadOS Mirroring + Control';
+
+  @override
+  String get iosOnboardingCardSubtitle =>
+      'Zero-signing AirPlay 2 (60fps + audio) & pure-software WDA touch/keyboard control. Plug USB or enable AirPlay to appear in Devices.';
+
+  @override
+  String get guideBtnTooltip => 'Quick Start & Feature Guide';
+
+  @override
+  String get guideDialogTitle => 'fScrcpy Quick Start & Feature Guide';
+
+  @override
+  String get guideDialogSubtitle =>
+      'Review core workflows and jump directly into Android, iOS / iPadOS, IDE Bridge, or Files guides anytime.';
+
+  @override
+  String get guideAndroidTitle => 'Android Mirroring & Wireless Debugging';
+
+  @override
+  String get guideAndroidDesc =>
+      'Plug USB or pair via Android 11+ QR/Code. Double-click any device in the sidebar to cast with UHID keyboard & companion toolbar.';
+
+  @override
+  String get guideAndroidShortcutsBtn => 'Controls Guide';
+
+  @override
+  String get guideIosSettingsBtn => 'iOS Settings';
+
+  @override
+  String get guideFilesTitle =>
+      'MT Dual-Pane Files, Logcat & Crash Time Machine';
+
+  @override
+  String get guideFilesDesc =>
+      'Marquee select & drag-copy across device folders, 60fps Logcat with App Picker, 30s rolling buffer recording & auto crash bundles.';
+
+  @override
+  String get guideFilesBtn => 'Files Guide';
 }
