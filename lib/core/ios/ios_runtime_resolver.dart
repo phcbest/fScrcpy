@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'uxplay_runtime_manager.dart';
+
 /// Discovery status of an external iOS helper binary (`uxplay`, `iproxy`, etc.).
 class IosToolStatus {
   const IosToolStatus({
@@ -62,7 +64,7 @@ class IosRuntimeResolver {
 
   Future<IosEnvironmentStatus> inspect({String? customUxPlayPath}) async {
     final uxPlay = await _resolveUxPlay(customUxPlayPath: customUxPlayPath);
-    final bonjour = await _probeBonjour();
+    final bonjour = await _probeBonjour(uxPlayPath: uxPlay.executablePath);
     final (forwarder, kind) = await _resolveUsbForwarder();
     final udids = await _probeUsbDevices(forwarder, kind);
 
@@ -76,6 +78,11 @@ class IosRuntimeResolver {
   }
 
   Future<IosToolStatus> _resolveUxPlay({String? customUxPlayPath}) async {
+    final targetNames = Platform.isWindows
+        ? const <String>['uxplay.exe', 'uxplay-windows.exe']
+        : const <String>['uxplay'];
+
+    // L1: Custom user-configured path.
     final custom = customUxPlayPath?.trim();
     if (custom != null && custom.isNotEmpty) {
       if (File(custom).existsSync()) {
@@ -85,12 +92,8 @@ class IosRuntimeResolver {
           sourceLabel: 'custom',
         );
       }
-      // Allow pointing at a folder containing uxplay(.exe).
-      final candidate = p.join(
-        custom,
-        Platform.isWindows ? 'uxplay.exe' : 'uxplay',
-      );
-      if (File(candidate).existsSync()) {
+      final candidate = _findExecutableRecursively(custom, targetNames);
+      if (candidate != null) {
         return IosToolStatus(
           name: 'uxplay',
           executablePath: candidate,
@@ -99,44 +102,53 @@ class IosRuntimeResolver {
       }
     }
 
-    // Check executable-adjacent bundled folder (`runtime/uxplay/`).
+    // L2: App-managed hot-downloaded runtime (`<AppDataDir>/runtime/uxplay/`).
+    final managed = await const UxPlayRuntimeManager().findManagedExecutable();
+    if (managed != null) {
+      return IosToolStatus(
+        name: 'uxplay',
+        executablePath: managed,
+        sourceLabel: 'managed',
+      );
+    }
+
+    // L3: Release-bundled runtime (`<exeDir>/runtime/uxplay/` + dev fallback).
     final exeDir = p.dirname(Platform.resolvedExecutable);
-    final bundledCandidates = <String>[
-      p.join(
-        exeDir,
-        'runtime',
-        'uxplay',
-        Platform.isWindows ? 'uxplay.exe' : 'uxplay',
-      ),
-      p.join(
-        exeDir,
-        'uxplay',
-        Platform.isWindows ? 'uxplay.exe' : 'uxplay',
-      ),
+    final platformSubdir = Platform.isWindows
+        ? 'windows'
+        : (Platform.isMacOS ? 'macos' : 'linux');
+    final bundledDirs = <String>[
+      p.join(exeDir, 'runtime', 'uxplay'),
+      p.join(exeDir, 'uxplay'),
+      if (Platform.isMacOS)
+        p.normalize(
+          p.join(exeDir, '..', 'Resources', 'runtime', 'uxplay'),
+        ),
+      p.join(Directory.current.path, 'third_party', 'uxplay', platformSubdir),
     ];
-    for (final cand in bundledCandidates) {
-      if (File(cand).existsSync()) {
+    for (final dir in bundledDirs) {
+      final found = _findExecutableRecursively(dir, targetNames);
+      if (found != null) {
         return IosToolStatus(
           name: 'uxplay',
-          executablePath: cand,
+          executablePath: found,
           sourceLabel: 'bundled',
         );
       }
     }
 
-    // Check PATH.
-    final fromPath = await _findOnPath(
-      Platform.isWindows ? 'uxplay.exe' : 'uxplay',
-    );
-    if (fromPath != null) {
-      return IosToolStatus(
-        name: 'uxplay',
-        executablePath: fromPath,
-        sourceLabel: 'PATH',
-      );
+    // L4: System PATH & well-known installation locations.
+    for (final binName in targetNames) {
+      final fromPath = await _findOnPath(binName);
+      if (fromPath != null) {
+        return IosToolStatus(
+          name: 'uxplay',
+          executablePath: fromPath,
+          sourceLabel: 'PATH',
+        );
+      }
     }
 
-    // Check well-known platform installation directories.
     final known = _knownUxPlayPaths();
     for (final cand in known) {
       if (File(cand).existsSync()) {
@@ -151,6 +163,32 @@ class IosRuntimeResolver {
     return const IosToolStatus(name: 'uxplay');
   }
 
+  static String? _findExecutableRecursively(
+    String dirPath,
+    List<String> fileNames,
+  ) {
+    final dir = Directory(dirPath);
+    if (!dir.existsSync()) return null;
+    for (final fileName in fileNames) {
+      final direct = File(p.join(dirPath, fileName));
+      if (direct.existsSync()) return direct.path;
+    }
+    final lowerSet = fileNames.map((f) => f.toLowerCase()).toSet();
+    final preferred = fileNames.first.toLowerCase();
+    try {
+      String? fallback;
+      for (final entity in dir.listSync(recursive: true, followLinks: false)) {
+        if (entity is File) {
+          final base = p.basename(entity.path).toLowerCase();
+          if (base == preferred) return entity.path;
+          if (lowerSet.contains(base)) fallback ??= entity.path;
+        }
+      }
+      if (fallback != null) return fallback;
+    } catch (_) {}
+    return null;
+  }
+
   List<String> _knownUxPlayPaths() {
     if (Platform.isWindows) {
       final localAppData = Platform.environment['LOCALAPPDATA'] ?? '';
@@ -159,7 +197,10 @@ class IosRuntimeResolver {
         if (localAppData.isNotEmpty)
           p.join(localAppData, 'Programs', 'uxplay', 'uxplay.exe'),
         if (localAppData.isNotEmpty)
+          p.join(localAppData, 'Programs', 'uxplay-windows', 'uxplay-windows.exe'),
+        if (localAppData.isNotEmpty)
           p.join(localAppData, 'Programs', 'UxPlay', 'uxplay.exe'),
+        p.join(programFiles, 'uxplay-windows', 'uxplay-windows.exe'),
         p.join(programFiles, 'UxPlay', 'uxplay.exe'),
         r'C:\msys64\ucrt64\bin\uxplay.exe',
         r'C:\msys64\mingw64\bin\uxplay.exe',
@@ -177,7 +218,7 @@ class IosRuntimeResolver {
     ];
   }
 
-  Future<IosBonjourStatus> _probeBonjour() async {
+  Future<IosBonjourStatus> _probeBonjour({String? uxPlayPath}) async {
     if (Platform.isMacOS) {
       return IosBonjourStatus.nativeSupported;
     }
@@ -197,6 +238,15 @@ class IosRuntimeResolver {
           return IosBonjourStatus.installedStopped;
         }
       } catch (_) {}
+
+      // `uxplay-windows` bundles its own `mDNSResponder.exe` + `dnssd.dll`.
+      if (uxPlayPath != null && uxPlayPath.isNotEmpty) {
+        final dir = p.dirname(uxPlayPath);
+        if (File(p.join(dir, 'mDNSResponder.exe')).existsSync() ||
+            File(p.join(dir, 'dnssd.dll')).existsSync()) {
+          return IosBonjourStatus.running;
+        }
+      }
 
       // Fallback check for Bonjour dnssd.dll installation.
       final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';

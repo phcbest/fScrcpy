@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 import 'ios_mirror_config.dart';
 
 /// Lifecycle states for the decoupled AirPlay 2 receiver process (`uxplay`).
@@ -130,11 +132,35 @@ class AirPlayReceiverDriver {
     await stop();
 
     final args = config.toUxPlayArgs();
-    onLog('[airplay] $executablePath ${args.join(' ')}');
+    final exeDir = p.dirname(executablePath);
+    final isUxPlayWindowsWrapper =
+        p.basename(executablePath).toLowerCase() == 'uxplay-windows.exe';
+
+    List<String> launchArgs = args;
+    if (isUxPlayWindowsWrapper) {
+      // `leapbtw/uxplay-windows` reads UxPlay flags from
+      // `%APPDATA%\leapbtw\uxplay-windows\arguments.txt` rather than argv.
+      final appData = Platform.environment['APPDATA'];
+      if (appData != null && appData.isNotEmpty) {
+        final cfgFile = File(
+          p.join(appData, 'leapbtw', 'uxplay-windows', 'arguments.txt'),
+        );
+        await cfgFile.parent.create(recursive: true);
+        final serialized = args
+            .map((a) => a.contains(' ') ? '"$a"' : a)
+            .join(' ');
+        await cfgFile.writeAsString('$serialized\n', flush: true);
+        onLog('[airplay] wrote ${cfgFile.path}: $serialized');
+      }
+      launchArgs = const <String>[];
+    }
+
+    onLog('[airplay] $executablePath ${launchArgs.join(' ')}');
 
     final process = await Process.start(
       executablePath,
-      args,
+      launchArgs,
+      workingDirectory: Directory(exeDir).existsSync() ? exeDir : null,
       runInShell: false,
     );
     _process = process;

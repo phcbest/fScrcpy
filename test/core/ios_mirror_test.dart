@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fscrcpy/core/ios/airplay_receiver_driver.dart';
 import 'package:fscrcpy/core/ios/ios_mirror_config.dart';
 import 'package:fscrcpy/core/ios/ios_usb_forwarder.dart';
+import 'package:fscrcpy/core/ios/usbmuxd_client.dart';
+import 'package:fscrcpy/core/ios/uxplay_runtime_manager.dart';
 import 'package:fscrcpy/core/ios/wda_control_client.dart';
 import 'package:fscrcpy/core/storage/app_settings_store.dart';
 
@@ -310,6 +312,83 @@ void main() {
           'POST /wda/homescreen',
           'GET /screenshot',
         ]),
+      );
+    });
+  });
+
+  group('Pure-Dart UsbmuxdProtocol & FrameDecoder', () {
+    test('encodes htons ports and decodes split Attached/Detached/Result plist frames', () {
+      expect(UsbmuxdProtocol.htons(8100), 0xA41F);
+      expect(UsbmuxdProtocol.htons(9100), 0x8C23);
+
+      const attachedXml = '''<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>MessageType</key><string>Attached</string>
+  <key>DeviceID</key><integer>42</integer>
+  <key>Properties</key><dict>
+    <key>ConnectionType</key><string>USB</string>
+    <key>ProductID</key><integer>4779</integer>
+    <key>SerialNumber</key><string>00008120-001122334455</string>
+  </dict>
+</dict></plist>''';
+      const detachedXml = '''<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>MessageType</key><string>Detached</string>
+  <key>DeviceID</key><integer>42</integer>
+</dict></plist>''';
+      const resultXml = '''<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>MessageType</key><string>Result</string>
+  <key>Number</key><integer>0</integer>
+</dict></plist>''';
+
+      final streamBytes = Uint8List.fromList(<int>[
+        ...UsbmuxdProtocol.encodePlistPacket(resultXml, tag: 1),
+        ...UsbmuxdProtocol.encodePlistPacket(attachedXml, tag: 2),
+        ...UsbmuxdProtocol.encodePlistPacket(detachedXml, tag: 3),
+      ]);
+
+      final decoder = UsbmuxdFrameDecoder();
+      final decodedXmls = <String>[];
+      for (var i = 0; i < streamBytes.length; i += 19) {
+        final end = (i + 19).clamp(0, streamBytes.length);
+        decodedXmls.addAll(decoder.addChunk(streamBytes.sublist(i, end)));
+      }
+      expect(decodedXmls.length, 3);
+
+      final ev0 = UsbmuxdProtocol.parsePlistPayload(decodedXmls[0]);
+      final ev1 = UsbmuxdProtocol.parsePlistPayload(decodedXmls[1]);
+      final ev2 = UsbmuxdProtocol.parsePlistPayload(decodedXmls[2]);
+
+      expect(ev0, isA<UsbmuxdResultEvent>());
+      expect((ev0 as UsbmuxdResultEvent).number, 0);
+
+      expect(ev1, isA<UsbmuxdAttachedEvent>());
+      final dev = (ev1 as UsbmuxdAttachedEvent).device;
+      expect(dev.deviceId, 42);
+      expect(dev.udid, '00008120-001122334455');
+      expect(dev.looksLikeIpad, isTrue);
+
+      expect(ev2, isA<UsbmuxdDetachedEvent>());
+      expect((ev2 as UsbmuxdDetachedEvent).deviceId, 42);
+    });
+  });
+
+  group('UxPlayRuntimeManager asset selection', () {
+    test('selects non-arm64 uxplay-windows.zip on x64 and arm64 zip on ARM64', () {
+      const assets = <Map<String, dynamic>>[
+        {'name': 'uxplay-windows-arm64-UNTESTED.zip'},
+        {'name': 'uxplay-windows.zip'},
+        {'name': 'uxplaywindows-installer.msi'},
+      ];
+
+      expect(
+        UxPlayRuntimeManager.selectWindowsZipAsset(assets, isArm64: false)?['name'],
+        'uxplay-windows.zip',
+      );
+      expect(
+        UxPlayRuntimeManager.selectWindowsZipAsset(assets, isArm64: true)?['name'],
+        'uxplay-windows-arm64-UNTESTED.zip',
       );
     });
   });
