@@ -15,6 +15,7 @@ import '../core/adb/dropped_transfer_classifier.dart';
 import '../core/adb/models/adb_device.dart';
 import '../core/binary/binary_info.dart';
 import '../core/ios/airplay_receiver_driver.dart';
+import '../core/ios/ios_device.dart';
 import '../core/platform/desktop_file_drop_service.dart';
 import '../core/scrcpy/mirror_driver.dart';
 import '../core/scrcpy/scrcpy_launch_config.dart';
@@ -25,6 +26,7 @@ import '../features/bridge/studio_companion_dialog.dart';
 import '../features/devices/device_registry_notifier.dart';
 import '../features/devices/wireless_connect_dialog.dart';
 import '../features/files/device_files_tab.dart';
+import '../features/files/files_manager_guide_dialog.dart';
 import '../features/ios/ios_mirror_notifier.dart';
 import '../features/ios/ios_mirror_workspace.dart';
 import '../features/logcat/device_logcat_tab.dart';
@@ -56,6 +58,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
   String? _consoleFocusedSessionId;
   bool _showSettingsCenter = false;
   bool _showIosWorkspace = false;
+  String? _selectedIosDeviceId;
   SettingsSection _settingsSection = SettingsSection.general;
   bool _ideBannerDismissed = false;
 
@@ -273,17 +276,69 @@ class _ShellPageState extends ConsumerState<ShellPage>
     });
   }
 
-  void _openIosWorkspace() {
+  void _openIosWorkspace([String? deviceId]) {
     setState(() {
       _showSettingsCenter = false;
       _showIosWorkspace = true;
+      if (deviceId != null) {
+        _selectedIosDeviceId = deviceId;
+      }
     });
   }
 
-  void _openWirelessConnect() {
+  void _openWirelessConnect({int initialTab = 0}) {
     showDialog<void>(
       context: context,
-      builder: (_) => const WirelessConnectDialog(),
+      builder: (_) => WirelessConnectDialog(
+        initialTab: initialTab,
+        onOpenIosPanel: () => _openIosWorkspace(),
+      ),
+    );
+  }
+
+  void _openQuickGuide() {
+    final settings = ref.read(appSettingsProvider).value;
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => _AppQuickGuideDialog(
+        onOpenAndroidWireless: () {
+          Navigator.of(dialogCtx).pop();
+          _openWirelessConnect(initialTab: 0);
+        },
+        onOpenMirrorShortcutsGuide: () {
+          Navigator.of(dialogCtx).pop();
+          showDialog<void>(
+            context: context,
+            builder: (_) => MirrorShortcutsGuideDialog(
+              initialPreset:
+                  settings?.mouseBindPreset ?? ScrcpyMouseBindPreset.standard,
+              isFirstTime: false,
+              onSelectPreset: (next) => ref
+                  .read(appSettingsProvider.notifier)
+                  .setMouseBindPreset(next),
+            ),
+          );
+        },
+        onOpenIosAirPlay: () {
+          Navigator.of(dialogCtx).pop();
+          _openWirelessConnect(initialTab: 3);
+        },
+        onOpenIosSettings: () {
+          Navigator.of(dialogCtx).pop();
+          _openSettings(SettingsSection.ios);
+        },
+        onOpenIdeBridge: () {
+          Navigator.of(dialogCtx).pop();
+          _showIdeBridgeDialog();
+        },
+        onOpenFilesGuide: () {
+          Navigator.of(dialogCtx).pop();
+          showDialog<void>(
+            context: context,
+            builder: (_) => const FilesManagerGuideDialog(isFirstTime: false),
+          );
+        },
+      ),
     );
   }
 
@@ -509,15 +564,17 @@ class _ShellPageState extends ConsumerState<ShellPage>
     ];
 
     final iosAirPlay = ref.watch(iosAirPlayProvider);
-    final iosWda = ref.watch(iosWdaControllerProvider);
-    final iosActive = iosAirPlay.isActive || iosWda.isConnected;
-    final iosStatusText = iosAirPlay.status == AirPlayReceiverState.mirroring
-        ? s.t.iosNavSubtitleMirroring
-        : (iosWda.isConnected
-            ? s.t.iosNavSubtitleControlled
-            : (iosAirPlay.isActive
-                ? s.t.iosNavSubtitleListening
-                : s.t.iosNavSubtitleDefault));
+    final iosDevices = ref.watch(managedIosDevicesProvider);
+    final iosReceiverName = ref
+            .watch(appSettingsProvider)
+            .value
+            ?.iosMirrorConfig
+            .normalizedReceiverName ??
+        'fScrcpy';
+    final selectedIosDevice = iosDevices
+            .where((d) => d.id == _selectedIosDeviceId)
+            .firstOrNull ??
+        iosDevices.firstOrNull;
 
     return Scaffold(
       body: Column(
@@ -527,29 +584,46 @@ class _ShellPageState extends ConsumerState<ShellPage>
               children: [
                 _DeviceSidebar(
                   registry: registry,
+                  iosDevices: iosDevices,
+                  iosAirPlayActive: iosAirPlay.isActive,
+                  iosAirPlayMirroring:
+                      iosAirPlay.status == AirPlayReceiverState.mirroring,
+                  iosReceiverName: iosReceiverName,
                   env: envAsync.value,
                   adbEndpoint: activeEndpoint,
                   ideBridge: ideBridge,
                   activeMirrorSerials: activeSerials,
                   settingsSelected: _showSettingsCenter,
                   iosSelected: _showIosWorkspace,
-                  iosActive: iosActive,
-                  iosStatusText: iosStatusText,
+                  selectedIosDeviceId: selectedIosDevice?.id,
                   onSelectDevice: (serial) {
                     setState(() {
                       _showSettingsCenter = false;
                       _showIosWorkspace = false;
+                      _selectedIosDeviceId = null;
                       _filesTargetDir = null;
                     });
                     ref
                         .read(deviceRegistryProvider.notifier)
                         .selectDevice(serial);
                   },
+                  onSelectIosDevice: (deviceId) => _openIosWorkspace(deviceId),
+                  onToggleIosAirPlay: () async {
+                    if (iosAirPlay.isActive) {
+                      await ref
+                          .read(iosAirPlayProvider.notifier)
+                          .stopReceiver();
+                    } else {
+                      await ref
+                          .read(iosAirPlayProvider.notifier)
+                          .startReceiver();
+                    }
+                  },
                   onToggleMirrorDevice: _toggleMirrorForDevice,
                   onDisconnectWireless: _disconnectWireless,
                   onRemoveOfflineDevice: _removeOfflineDevice,
                   onOpenWireless: _openWirelessConnect,
-                  onOpenIosWorkspace: _openIosWorkspace,
+                  onOpenQuickGuide: _openQuickGuide,
                   onOpenIdeBridge: _showIdeBridgeDialog,
                   onOpenSettings: () => _openSettings(SettingsSection.general),
                   onReconnect: () => ref
@@ -598,13 +672,22 @@ class _ShellPageState extends ConsumerState<ShellPage>
                                     ),
                                   )
                                 : _showIosWorkspace
-                                    ? const IosMirrorWorkspace()
+                                    ? IosMirrorWorkspace(
+                                        selectedDevice: selectedIosDevice,
+                                      )
                                     : selected == null
                                     ? _EmptyWorkspace(
                                         registry: registry,
                                         env: envAsync.value,
                                         ideBridge: ideBridge,
+                                        iosAirPlayActive: iosAirPlay.isActive,
                                         onOpenWireless: _openWirelessConnect,
+                                        onOpenIosAirPlay: () =>
+                                            iosAirPlay.isActive
+                                                ? _openIosWorkspace()
+                                                : _openWirelessConnect(
+                                                    initialTab: 3,
+                                                  ),
                                         onOpenIdeBridge: _showIdeBridgeDialog,
                                         onOpenSettings: () => _openSettings(
                                           SettingsSection.runtime,
@@ -1071,40 +1154,50 @@ class _ShellPageState extends ConsumerState<ShellPage>
 class _DeviceSidebar extends StatefulWidget {
   const _DeviceSidebar({
     required this.registry,
+    required this.iosDevices,
+    required this.iosAirPlayActive,
+    required this.iosAirPlayMirroring,
+    required this.iosReceiverName,
     required this.env,
     required this.adbEndpoint,
     required this.ideBridge,
     required this.activeMirrorSerials,
     required this.settingsSelected,
     required this.iosSelected,
-    required this.iosActive,
-    required this.iosStatusText,
+    required this.selectedIosDeviceId,
     required this.onSelectDevice,
+    required this.onSelectIosDevice,
+    required this.onToggleIosAirPlay,
     required this.onToggleMirrorDevice,
     required this.onDisconnectWireless,
     required this.onRemoveOfflineDevice,
     required this.onOpenWireless,
-    required this.onOpenIosWorkspace,
+    required this.onOpenQuickGuide,
     required this.onOpenIdeBridge,
     required this.onOpenSettings,
     required this.onReconnect,
   });
 
   final DeviceRegistryState registry;
+  final List<ManagedIosDevice> iosDevices;
+  final bool iosAirPlayActive;
+  final bool iosAirPlayMirroring;
+  final String iosReceiverName;
   final EnvironmentStatus? env;
   final AdbServerEndpoint adbEndpoint;
   final CompanionBridgeState ideBridge;
   final Set<String> activeMirrorSerials;
   final bool settingsSelected;
   final bool iosSelected;
-  final bool iosActive;
-  final String iosStatusText;
+  final String? selectedIosDeviceId;
   final ValueChanged<String> onSelectDevice;
+  final ValueChanged<String?> onSelectIosDevice;
+  final VoidCallback onToggleIosAirPlay;
   final ValueChanged<ManagedDevice> onToggleMirrorDevice;
   final ValueChanged<String> onDisconnectWireless;
   final ValueChanged<ManagedDevice> onRemoveOfflineDevice;
   final VoidCallback onOpenWireless;
-  final VoidCallback onOpenIosWorkspace;
+  final VoidCallback onOpenQuickGuide;
   final VoidCallback onOpenIdeBridge;
   final VoidCallback onOpenSettings;
   final VoidCallback onReconnect;
@@ -1247,18 +1340,25 @@ class _DeviceSidebarState extends State<_DeviceSidebar> {
   @override
   Widget build(BuildContext context) {
     final registry = widget.registry;
+    final iosDevices = widget.iosDevices;
     final env = widget.env;
     final activeMirrorSerials = widget.activeMirrorSerials;
     final settingsSelected = widget.settingsSelected;
+    final iosSelected = widget.iosSelected;
     final groups = registry.deviceGroups;
 
     final s = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final trackerConnected =
         registry.trackerStatus == AdbTrackerStatus.connected;
+    final totalDevices = groups.length + iosDevices.length;
     final headerCount = groups.length == registry.devices.length
-        ? '${groups.length}'
-        : '${groups.length} · ${s.connectionCountBadge(registry.devices.length)}';
+        ? '$totalDevices'
+        : '$totalDevices · ${s.connectionCountBadge(registry.devices.length + iosDevices.length)}';
+    final showListeningCard =
+        widget.iosAirPlayActive && iosDevices.isEmpty;
+    final combinedItemCount =
+        groups.length + iosDevices.length + (showListeningCard ? 1 : 0);
 
     return SizedBox(
       width: 284,
@@ -1335,6 +1435,22 @@ class _DeviceSidebarState extends State<_DeviceSidebar> {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 4),
+                  Tooltip(
+                    message: s.t.guideBtnTooltip,
+                    child: SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: IconButton(
+                        padding: EdgeInsets.zero,
+                        iconSize: 17,
+                        visualDensity: VisualDensity.compact,
+                        color: colorScheme.onSurfaceVariant,
+                        onPressed: widget.onOpenQuickGuide,
+                        icon: const Icon(Icons.help_outline_rounded),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1376,7 +1492,7 @@ class _DeviceSidebarState extends State<_DeviceSidebar> {
               ),
             ),
             Expanded(
-              child: groups.isEmpty
+              child: combinedItemCount == 0
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
@@ -1392,99 +1508,76 @@ class _DeviceSidebarState extends State<_DeviceSidebar> {
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
-                      itemCount: groups.length,
+                      itemCount: combinedItemCount,
                       separatorBuilder: (_, _) => const SizedBox(height: 6),
                       itemBuilder: (context, index) {
-                        final group = groups[index];
-                        if (!group.hasMultipleConnections) {
-                          final device = group.primaryDevice;
-                          final isSelected = !settingsSelected &&
-                              device.serial == registry.selectedDevice?.serial;
-                          return _DeviceListTile(
-                            device: device,
-                            selected: isSelected,
-                            isMirroring:
-                                activeMirrorSerials.contains(device.serial),
-                            onTap: () => widget.onSelectDevice(device.serial),
-                            onSecondaryTapDown: (pos) =>
+                        if (index < groups.length) {
+                          final group = groups[index];
+                          if (!group.hasMultipleConnections) {
+                            final device = group.primaryDevice;
+                            final isSelected = !settingsSelected &&
+                                !iosSelected &&
+                                device.serial ==
+                                    registry.selectedDevice?.serial;
+                            return _DeviceListTile(
+                              device: device,
+                              selected: isSelected,
+                              isMirroring:
+                                  activeMirrorSerials.contains(device.serial),
+                              onTap: () => widget.onSelectDevice(device.serial),
+                              onSecondaryTapDown: (pos) =>
+                                  _showDeviceContextMenu(context, pos, device),
+                              onToggleMirror: device.state.isReady
+                                  ? () => widget.onToggleMirrorDevice(device)
+                                  : null,
+                            );
+                          }
+
+                          final expanded =
+                              !_collapsedGroupUids.contains(group.deviceUid);
+                          return _DeviceGroupTreeTile(
+                            group: group,
+                            selectedSerial: (settingsSelected || iosSelected)
+                                ? null
+                                : registry.selectedDevice?.serial,
+                            activeMirrorSerials: activeMirrorSerials,
+                            expanded: expanded,
+                            onToggleExpand: () =>
+                                _toggleGroupExpanded(group.deviceUid),
+                            onSelectConnection: widget.onSelectDevice,
+                            onConnectionSecondaryTapDown: (device, pos) =>
                                 _showDeviceContextMenu(context, pos, device),
-                            onToggleMirror: device.state.isReady
-                                ? () => widget.onToggleMirrorDevice(device)
-                                : null,
+                            onToggleMirrorDevice: widget.onToggleMirrorDevice,
+                            onDisconnectWireless: widget.onDisconnectWireless,
                           );
                         }
 
-                        final expanded =
-                            !_collapsedGroupUids.contains(group.deviceUid);
-                        return _DeviceGroupTreeTile(
-                          group: group,
-                          selectedSerial: settingsSelected
-                              ? null
-                              : registry.selectedDevice?.serial,
-                          activeMirrorSerials: activeMirrorSerials,
-                          expanded: expanded,
-                          onToggleExpand: () =>
-                              _toggleGroupExpanded(group.deviceUid),
-                          onSelectConnection: widget.onSelectDevice,
-                          onConnectionSecondaryTapDown: (device, pos) =>
-                              _showDeviceContextMenu(context, pos, device),
-                          onToggleMirrorDevice: widget.onToggleMirrorDevice,
-                          onDisconnectWireless: widget.onDisconnectWireless,
+                        final iosIndex = index - groups.length;
+                        if (iosIndex < iosDevices.length) {
+                          final iosDev = iosDevices[iosIndex];
+                          final isSelected = !settingsSelected &&
+                              iosSelected &&
+                              (widget.selectedIosDeviceId == null ||
+                                  widget.selectedIosDeviceId == iosDev.id);
+                          return _IosDeviceListTile(
+                            device: iosDev,
+                            selected: isSelected,
+                            isMirroring:
+                                widget.iosAirPlayMirroring || iosDev.hasWda,
+                            onTap: () => widget.onSelectIosDevice(iosDev.id),
+                            onDoubleTap: widget.onToggleIosAirPlay,
+                          );
+                        }
+
+                        return _IosAirPlayListeningTile(
+                          receiverName: widget.iosReceiverName,
+                          selected: !settingsSelected && iosSelected,
+                          onTap: () => widget.onSelectIosDevice(null),
                         );
                       },
                     ),
             ),
             Divider(height: 1, color: colorScheme.outlineVariant),
-            ListTile(
-              dense: true,
-              selected: widget.iosSelected,
-              selectedTileColor:
-                  colorScheme.primaryContainer.withValues(alpha: 0.45),
-              leading: Icon(
-                Icons.tablet_mac_rounded,
-                size: 18,
-                color: widget.iosActive
-                    ? Colors.green
-                    : (widget.iosSelected
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant),
-              ),
-              title: Text(
-                s.t.iosNavTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                widget.iosStatusText,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: widget.iosActive
-                      ? Colors.green.shade600
-                      : colorScheme.onSurfaceVariant,
-                ),
-              ),
-              trailing: widget.iosActive
-                  ? Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: Colors.green,
-                        shape: BoxShape.circle,
-                      ),
-                    )
-                  : Icon(
-                      Icons.chevron_right_rounded,
-                      size: 16,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-              onTap: widget.onOpenIosWorkspace,
-            ),
-            Divider(
-              height: 1,
-              color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-            ),
             Builder(
               builder: (context) {
                 final ide = widget.ideBridge;
@@ -2808,7 +2901,9 @@ class _EmptyWorkspace extends StatelessWidget {
     required this.registry,
     required this.env,
     required this.ideBridge,
+    required this.iosAirPlayActive,
     required this.onOpenWireless,
+    required this.onOpenIosAirPlay,
     required this.onOpenIdeBridge,
     required this.onOpenSettings,
     required this.onReconnect,
@@ -2817,7 +2912,9 @@ class _EmptyWorkspace extends StatelessWidget {
   final DeviceRegistryState registry;
   final EnvironmentStatus? env;
   final CompanionBridgeState ideBridge;
+  final bool iosAirPlayActive;
   final VoidCallback onOpenWireless;
+  final VoidCallback onOpenIosAirPlay;
   final VoidCallback onOpenIdeBridge;
   final VoidCallback onOpenSettings;
   final VoidCallback onReconnect;
@@ -2879,6 +2976,12 @@ class _EmptyWorkspace extends StatelessWidget {
                     ),
                   ),
                   if (!adbMissing)
+                    FilledButton.tonalIcon(
+                      onPressed: onOpenIosAirPlay,
+                      icon: const Icon(Icons.tablet_mac_rounded, size: 18),
+                      label: Text(s.t.iosOnboardingBtn),
+                    ),
+                  if (!adbMissing)
                     OutlinedButton.icon(
                       onPressed: onReconnect,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -2886,7 +2989,92 @@ class _EmptyWorkspace extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 20),
+              Material(
+                color: iosAirPlayActive
+                    ? colorScheme.primaryContainer.withValues(alpha: 0.35)
+                    : colorScheme.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: iosAirPlayActive
+                        ? colorScheme.primary.withValues(alpha: 0.45)
+                        : colorScheme.outlineVariant,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onOpenIosAirPlay,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: iosAirPlayActive
+                                ? Colors.green.withValues(alpha: 0.16)
+                                : colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Icon(
+                            Icons.tablet_mac_rounded,
+                            size: 18,
+                            color: iosAirPlayActive
+                                ? Colors.green
+                                : colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.t.iosOnboardingCardTitle,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                s.t.iosOnboardingCardSubtitle,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(
+                          onPressed: onOpenIosAirPlay,
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                          ),
+                          child: Text(
+                            iosAirPlayActive
+                                ? s.t.iosOpenIosPanel
+                                : s.t.iosTabAirPlay,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
               Material(
                 color: ideBridge.isIdeConnected
                     ? colorScheme.primaryContainer.withValues(alpha: 0.35)
@@ -3658,6 +3846,435 @@ class _WorkspaceDragOverlay extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _IosDeviceListTile extends StatelessWidget {
+  const _IosDeviceListTile({
+    required this.device,
+    required this.selected,
+    required this.isMirroring,
+    required this.onTap,
+    required this.onDoubleTap,
+  });
+
+  final ManagedIosDevice device;
+  final bool selected;
+  final bool isMirroring;
+  final VoidCallback onTap;
+  final VoidCallback onDoubleTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected
+          ? colorScheme.primaryContainer.withValues(alpha: 0.55)
+          : colorScheme.surface,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        onDoubleTap: onDoubleTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected
+                  ? colorScheme.primary.withValues(alpha: 0.65)
+                  : colorScheme.outlineVariant.withValues(alpha: 0.6),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: (isMirroring ? Colors.green : colorScheme.primary)
+                      .withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  device.isPad
+                      ? Icons.tablet_mac_rounded
+                      : Icons.phone_iphone_rounded,
+                  size: 18,
+                  color: isMirroring ? Colors.green : colorScheme.primary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            device.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondaryContainer
+                                .withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            device.platformTag,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: colorScheme.onSecondaryContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      device.transportSummary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isMirroring
+                            ? Colors.green.shade700
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isMirroring)
+                Container(
+                  width: 8,
+                  height: 8,
+                  margin: const EdgeInsets.only(left: 6),
+                  decoration: const BoxDecoration(
+                    color: Colors.green,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IosAirPlayListeningTile extends StatelessWidget {
+  const _IosAirPlayListeningTile({
+    required this.receiverName,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String receiverName;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: selected
+          ? cs.primaryContainer.withValues(alpha: 0.55)
+          : cs.surface,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected
+                  ? cs.primary.withValues(alpha: 0.65)
+                  : cs.primary.withValues(alpha: 0.35),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.airplay_rounded, size: 18, color: cs.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.t.iosAirPlayListeningTileTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      s.t.iosAirPlayListeningTileSubtitle(receiverName),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: cs.primary,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppQuickGuideDialog extends StatelessWidget {
+  const _AppQuickGuideDialog({
+    required this.onOpenAndroidWireless,
+    required this.onOpenMirrorShortcutsGuide,
+    required this.onOpenIosAirPlay,
+    required this.onOpenIosSettings,
+    required this.onOpenIdeBridge,
+    required this.onOpenFilesGuide,
+  });
+
+  final VoidCallback onOpenAndroidWireless;
+  final VoidCallback onOpenMirrorShortcutsGuide;
+  final VoidCallback onOpenIosAirPlay;
+  final VoidCallback onOpenIosSettings;
+  final VoidCallback onOpenIdeBridge;
+  final VoidCallback onOpenFilesGuide;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final cs = Theme.of(context).colorScheme;
+
+    return AlertDialog(
+      titlePadding: const EdgeInsets.fromLTRB(22, 18, 16, 6),
+      contentPadding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
+      title: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: cs.primaryContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.auto_awesome_rounded,
+              size: 19,
+              color: cs.primary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.t.guideDialogTitle,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  s.t.guideDialogSubtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded, size: 18),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _QuickGuideCard(
+                icon: Icons.smartphone_rounded,
+                title: s.t.guideAndroidTitle,
+                description: s.t.guideAndroidDesc,
+                actions: [
+                  FilledButton.tonalIcon(
+                    onPressed: onOpenAndroidWireless,
+                    icon: const Icon(Icons.qr_code_2_rounded, size: 15),
+                    label: Text(s.wirelessConnect),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: onOpenMirrorShortcutsGuide,
+                    icon: const Icon(Icons.keyboard_outlined, size: 15),
+                    label: Text(s.t.guideAndroidShortcutsBtn),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _QuickGuideCard(
+                icon: Icons.tablet_mac_rounded,
+                title: s.t.iosOnboardingCardTitle,
+                description: s.t.iosOnboardingCardSubtitle,
+                actions: [
+                  FilledButton.tonalIcon(
+                    onPressed: onOpenIosAirPlay,
+                    icon: const Icon(Icons.airplay_rounded, size: 15),
+                    label: Text(s.t.iosOnboardingBtn),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: onOpenIosSettings,
+                    icon: const Icon(Icons.tune_rounded, size: 15),
+                    label: Text(s.t.guideIosSettingsBtn),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _QuickGuideCard(
+                icon: Icons.hub_rounded,
+                title: s.t.shellAndroidStudioCompanionPlugin,
+                description: s.t.shell1ClickOfflineInstallFor,
+                actions: [
+                  FilledButton.tonalIcon(
+                    onPressed: onOpenIdeBridge,
+                    icon: const Icon(Icons.download_done_rounded, size: 15),
+                    label: Text(s.t.shellInstall),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _QuickGuideCard(
+                icon: Icons.folder_copy_outlined,
+                title: s.t.guideFilesTitle,
+                description: s.t.guideFilesDesc,
+                actions: [
+                  OutlinedButton.icon(
+                    onPressed: onOpenFilesGuide,
+                    icon: const Icon(Icons.menu_book_rounded, size: 15),
+                    label: Text(s.t.guideFilesBtn),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(s.close),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickGuideCard extends StatelessWidget {
+  const _QuickGuideCard({
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.actions,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.7)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: cs.primaryContainer.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, size: 18, color: cs.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.45,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: actions,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
